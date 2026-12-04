@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { constants, zstdCompressSync } from 'node:zlib'
 
 import { apply, lastColdOpen } from './index.js'
+import { installLoadFlight } from './lib/load-flight.js'
 
 let failures = 0
 function check(label, actual, expected) {
@@ -299,6 +300,33 @@ try {
     for await (const _ of c3.follow({ address: { kind: 'session', sessionId: 'w' } }, new AbortController().signal)) { /* 消费完 */ }
     check('未指定时按 500 收窄到 60', seen3[0], 60)
     for (const c of cleaners3) c?.()
+  }
+
+  console.log('用例 9：load-flight 单飞合并与卸载还原')
+  {
+    let calls = 0
+    let release
+    class FakeReader {
+      async loadSource(_persistence, sessionId) {
+        calls += 1
+        await new Promise((resolve) => { release = resolve })
+        return { sessionId, calls }
+      }
+    }
+    const original = FakeReader.prototype.loadSource
+    const reader = new FakeReader()
+    const restore = installLoadFlight({ sessionQuery: { _observations: reader }, diag: () => {} })
+
+    const p1 = reader.loadSource({}, 'session-flight', new AbortController().signal)
+    const p2 = reader.loadSource({}, 'session-flight', new AbortController().signal)
+    await Promise.resolve()
+    release()
+    const [r1, r2] = await Promise.all([p1, p2])
+
+    check('并发读取只调用一次底层 loadSource', calls, 1)
+    check('两个调用方拿到同一份结果', r1 === r2 && r1.sessionId === 'session-flight', true)
+    restore()
+    check('卸载后原型 loadSource 已还原', FakeReader.prototype.loadSource === original, true)
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })
