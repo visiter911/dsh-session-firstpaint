@@ -1,5 +1,77 @@
 # Changelog
 
+## 0.5.5
+
+Two more windowing bugs, both found by enabling it for the first time and watching
+the log. The feature had been shipped disabled since it was written, so neither
+had ever run on a live session.
+
+### `lib/range-reader.js` — index went stale on a growing file
+
+`FrameIndex` recorded `sizeAt` when it built the index, but only `indexOf()`
+(the range reader's entry point) checked it. `readRange()` called directly did
+not, so on an actively-appending session the index stayed pinned at the file
+length from build time:
+
+    WINDOW apply total=46236
+    RANGE-EMPTY id=a84d0598 [46250,46252) 请求 2 条却读到 0 条
+
+`readRange` walked from the anchor to the end of the stale frame list, found
+nothing, and **returned an empty array silently**. The hole fallback counted it
+as a failed reload, the upper-scroll window never filled, and the heap climbed
+from 1,135 MB to 2,090 MB in two minutes. 51 occurrences.
+
+`FrameIndex` now has `refreshIfGrown()`, called at the top of `readRange`: if the
+file grew, rebuild frames and checkpoints. Growth only — a shrunk file is not an
+append and is left alone.
+
+### `lib/windowed-log.js` — `snapshotEvents()` returned undefined placeholders
+
+Windowing clears `log[0..start)` to `undefined`. `snapshotEvents()` without
+arguments returns the whole length, so callers got an array of the right length
+with 98,015 holes in it. Three host callers read every element without a null
+check:
+
+| Site | Call | Failure |
+|---|---|---|
+| `dsh-session-title:288` | `foldSessionTitle(session.snapshotEvents())` | `events.findLast(e => e.type === …)` → TypeError |
+| `dsh-session-title:482` | `collectSessionTitleMessages(events, …)` | `event.seq > throughSeq` → TypeError |
+| `dsh-session:2100` | `fork()` → `buildForkSeed(events, …)` | forks a child with missing history |
+
+Reproduced directly: `Cannot read properties of undefined (reading 'type')`.
+
+**First attempt was wrong.** I made a full-history request permanently unwind
+the session: fill `log`, drop the window state. The log showed `unwindow=1`
+immediately — title generation runs after the first turn of every session, so
+each session stopped being windowed seconds after opening, and the feature
+never paid off.
+
+**Correct approach: fill the copy, not the log.** `snapshotEvents` already
+returns a fresh array (the host does `Object.freeze([...this.log])`), so the
+holes are filled in that array and `session.log` stays windowed. Verified on
+c6fe563f (100,970 events): returned array has zero holes, `log` still has its
+98,015 cleared slots, and all three host paths run without crashing.
+
+Cost is one sequential decode of the cleared span, 9.4 s for a 65 MB session.
+Title generation calls this after every turn, so a single-entry cache keyed on
+`(from, to, total)` makes the second call free: 9,369 ms → 0 ms. The cache holds
+only the most recent snapshot and is invalidated when the session appends, so it
+cannot degrade into "the session is no longer windowed".
+
+### Live verification
+
+After restart, from a clean process:
+
+    WINDOW checked=2 windowed=2 droppedEvents=87440 rollback=0
+           reloads=0/0ms fail=0 holeReads=0 wideHoleReads=0
+           window=2000 enabled=true
+
+    RANGE-EMPTY: 0    (was 51)
+    heap: 494-890 MB  (was 1,135-2,128 MB on the same workload)
+
+The `unwindow=1` in that run is the old code path; it is what the third fix above
+replaces.
+
 ## 0.5.4
 
 Fixes the blank-history regression reported as issue #3: after 0.5.3, opening a
