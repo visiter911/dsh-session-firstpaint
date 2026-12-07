@@ -1,5 +1,119 @@
 # Changelog
 
+## Unreleased (2026-12-08)
+
+**Not released, and deliberately not versioned yet.** `package.json` still says `0.5.9`;
+whether this batch becomes `0.5.10` is undecided, so the heading above intentionally
+carries no version number. Every number below was measured on this tree.
+
+**In this batch:** the four open community PRs **#4 #5 #6 #7** landed as **re-derived
+fixes, not as cherry-picks** (all four are based on `82405ec`/0.5.4 while `main` is eight
+commits ahead), the history-page body overwrite (**BUG-1**) was fixed, and the
+`tokenUsage.totals` residual closed to **zero**.
+
+### In this batch — one line per change
+
+| Item | What landed | Key measurement |
+|---|---|---|
+| **#5** | `fast-load` **throws** `closers-unavailable` and falls back to the original implementation instead of silently using `tail = []`; `stats.coldHit` joins the 60 s reset; `query-fast` actually assigns `PATCHED`, so HMR can now remove the `sessionTimer`; the list-cache expiry test is `seenGeneration >= cachedGeneration` (it used to compare strictly against itself, so `cachedAt` never refreshed and every `list()` fell through) | not re-measured in this batch |
+| **#6** | `range-reader` writes **positive entries only** (a miss is no longer cached permanently), clears `pathCache` on migration, resolves `DSH_HOME` lazily; `tail-read` accepts a tail window when the file carries a torn tail; `frame-split` passes the resolved `limit` instead of the hard-coded `500`; `index.js`'s two `createRangeReader` call sites collapse into the one reused `bodyRangeReader` | the two call sites each built their own instance, contradicting the "same `rangeReader` … (shared frame-index cache)" claim made in the 0.5.4 `lib/history-cap.js` + `index.js` section; not re-measured in this batch |
+| **#7** | `catalog-fast` stops short-circuiting live sessions and resets its 60 s counters; `profile`'s uninstall restores **only its own layer** (`installed` records `timed`, the predicate is `!== timed`); `memo-budget` gains a read-only `reconcile()` | `reconcile()` exists because the host's `persistBatch` / `persistHeader` / `truncateTornTail` delete `coldLogMemo` entries directly, bypassing memoize, so the ledger drifted high; not re-measured in this batch |
+| **#4** | **7 of its 8 items migrated, 1 discarded** — `slim-memo` closes the body-refill loop, `history-cap` no longer needs an active `Session` for cold sessions and subagents, plus the `surface-body` / `surface-body-patch` / `slim-memo` items. Its own registry scheme was **discarded**: `main`'s unified `MARKERS` table is strictly stronger, and the `globalThis` WeakSet marking stays as it is (no own Symbol key anywhere) | not re-measured in this batch; rationale in `DECISIONS.md` D-9 |
+| **BUG-1** | `lib/history-cap.js`: `stripStreams(page.records)` → `stripStreams(result.records)`, `{ ...page }` → `{ ...result }`, and the `result = page` in the catch is gone — an upward-scroll page that crossed a window boundary had its refilled bodies overwritten with the empty ones | real fixture, 16,402 events, 14,247 skeletons after windowing, 664 events on the boundary page: **skeletons 618 → 0**, **blank assistant bodies 1 → 0**, **body characters 130 → 260** (= the disk), **byte-identical to disk 657/664 → 664/664**, **97 → 62 ms** |
+| **tokenUsage** | `lib/compact-log.js` gains `attemptUsageColumns`, sharing one `encodeUsageColumns(rows)` pure function with `assistant/message`; `withUsage(data, usage, type)` takes the event type, and both `_build` and `expectedMaterializedData` call **only** that function, so the probe oracle follows automatically | **all six buckets equal**: `6e78a916` uncachedInput **56,326,732** / output **6,609,273** / cacheRead **4,959,487,104**; `2f6ffdc8` **111,884,971** / **6,480,772** / **2,377,247,648**; per-event increment mismatches **3/2 → 0**; cost **+0.040 B/ev** against a 0.2 B/ev budget (five times under); residency unchanged at **8.48 MB / 88.0 B/ev** |
+
+### Regression guards
+
+`test.mjs` goes from **92** to **141** assertions (1,559 lines / 75,117 B) by merging the
+three suites that came with the PRs — #6 (+7), #7 (+10), #4 (+32) — and renumbering them
+1–20: **141 √ / 0 ×**. The new cases cover the `range-reader` negative cache,
+`frame-split`'s `limit`, `tail-read`'s torn tail, `catalog-fast` on a live session,
+`profile`'s uninstall, marker inheritance, `write-guard` not double-wrapping, the
+history-page body refill, and the `follow` first screen.
+
+### One deviation from PR #4, on purpose
+
+PR #4 assigned `proto[PATCHED] = true`. `persistBatch` is a class method shared by every
+persistence instance, while that flag was stored on the prototype. With a boolean, **any
+additional instance in the same process** (several session roots, or a fresh instance
+after a profile hot reload) would take the "already patched" early return and never get a
+working guard — reproduced as `probe-persistence` R7 going from `throws` to `empty-body`,
+i.e. an empty body silently persisted, twice. The flag now stores
+`{ persistence, sessionsRoot }`, so only a repeat install of the *same* instance plus the
+*same* root is treated as the hot-reload duplicate, while a different instance really
+installs. Measured: a second install on the same instance does not double-wrap, a
+different instance really re-installs, uninstalling the outer layer leaves the inner one
+in place, the final state is fully restored, and `probe-persistence` is back to
+**44/44**. **Note: a single-mount production profile creates one instance, so the boolean
+did not bite in normal operation — this is a defensive correctness fix for a design
+fragility the probe environment exposed, not a production regression.**
+
+### Verification status
+
+| Check | Result |
+|---|---|
+| `node --expose-gc --max-old-space-size=2048 test.mjs` | **141 √ / 0 ×** |
+| `probe-persistence` | **44/44** paths consistent, exit 0 |
+| `probe-compact-contract c6fe563f` | **73/73**, §A host core **68** green, §B diagnostics **5** green, **exit 0** |
+| `probe-compact-log` | **PASS 46** |
+| compact-log residency ratchet (`probe-compact-log`) | **8.48 MB / 88.0 B/ev**, ceiling 9.75 MB √ |
+
+**Not re-run in this batch:** `probe-validators`, `probe-fast-restore`,
+`probe-live-append`, `probe-e2e` — the 0.5.9 rows below stand for the tree they were run
+on, not for this one.
+
+**Real-machine status, stated as it is:** the full columnar run on a real machine is in
+progress; this file does not presume its conclusion.
+
+### Memory, measured honestly
+
+Every **memory gain** this project published before this batch came from **synthetic sessions**.
+On the real session `c6fe563f` (100,975 events / 259.52 MB JSON), read off the **real heap**:
+
+| Basis | Window skeleton | Columnar | Difference |
+|---|---|---|---|
+| **Production first-paint peak** (decode memo included) | **574.82 MB** | **538.06 MB** | **−36.72 MB (−6.4%)** |
+| Minus the ~519 MB memo graph both arms share | **≈56 MB** | **≈19 MB** | **≈3×** |
+| After the container is released too | **22.24 MB** | **11.02 MB** | columnar lower |
+
+- **The ~519 MB is `coldLogMemo`** — the host's decode graph (`COLD_LOG_MEMO_MAX_ENTRIES=2`,
+  deleted by `persistBatch` on every write, i.e. a **hand-off cache**), not the representation.
+  On the same basis `rangeReader` / `frameIndex` is **0.00 MB** (ruled out), and the
+  `Session.seed` copy **does not exist** (releasing it recovers 0.01 MB).
+- **Isolated representation arm** — a separate basis, not comparable to the table above:
+  skeleton **65.64 MB / 695 B/ev** → columnar **9.19 MB / 97 B/ev**, i.e. **7.14×**.
+- √ **Release semantics are equivalent between the two paths** once the probe's own diagnostic
+  locals — which pinned the frozen event graph and made the memo look "unreleased" — are
+  dropped: `snapshotEvents` short-circuits to `compactSnapshot()` for a columnar session, so
+  `eventsSnapshot` stays `undefined`. **Nothing to fix there; this is a check result, not a
+  repair.**
+- × **"Windowing saves memory" is mostly wrong on real sessions**: the payload sits inside the
+  window / keep set (`keep` covers only **1.48%** of the prefix, longest contiguous run
+  **10 events**), so what windowing buys on a large real session is **open speed**
+  (**11 ms vs 80 ms**), not memory.
+- **The columnar log stays off by default, and the reason is a transient peak, not residency.**
+  `dsh-session-title:288` calls `snapshotEvents()` on **every open**; for a columnar session that
+  goes through `compactSnapshot()`, which **materialises a frozen 100k-event array** for the
+  moment. It is collectable and never resident, so it earns no residency credit — but on large
+  sessions it is a **GB-scale transient peak**, and DSH already lives near its 4.2 GB heap limit.
+  Recorded as `DECISIONS.md` D-10.
+
+**In plain words: the memory gains previously written into this file came from synthetic data
+and do not represent real sessions.**
+
+### Fingerprint of this tree
+
+| File | Size | sha256 (first 8) |
+|---|---|---|
+| `index.js` | 76,950 B | `B102670F` |
+| `lib/history-cap.js` | 25,552 B | `B8815F74` |
+| `lib/write-guard.js` | 32,828 B | `456DF740` |
+| `lib/compact-log.js` | 109,313 B | `92B32466` |
+| `test.mjs` | 75,117 B / 1,559 lines | `8277A12A` |
+
+Re-checked with `Get-FileHash` while this entry was written; the numbers above are the ones
+the measurements in this section are bound to.
+
 ## 0.5.9 (2026-12-08)
 
 Released. `package.json` is bumped to `0.5.9` by this entry. Two changes, both measured: the

@@ -1,13 +1,14 @@
 # dsh-session-firstpaint
 
-DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不改宿主任何包文件，卸载即还原。
+DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：不改宿主任何包文件，卸载即还原。
+内存收益的口径与限度见 **3.1**：真实大会话上首屏峰值仍然很高，别按「几十 MB」理解。
 
 当前版本 **0.5.9**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
 [CHANGELOG.md](CHANGELOG.md)，决策依据在 [DECISIONS.md](DECISIONS.md)。
 
 > **先读这三个数字**（都来自本仓库实测，出处见各节）：
 > 单会话常驻 = **常数 × 事件数**，不是 O(1)（`DECISIONS.md` §3）；
-> 10 万事件会话的骨架约 **24–28 MB**（口径见 `DECISIONS.md` §5.2）；
+> 真实大会话（`c6fe563f`，100,975 事件 / 259.52 MB JSON）的**生产首屏峰值是 574.82 MB**（含解码缓存 memo）；
 > 一次「不用缓存、整份读一遍」是 **5,816–5,932 ms**，比 `Session.create` 慢 **2.7 倍**。
 
 ---
@@ -20,13 +21,13 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 |---|---|---|
 | **打开 10 万条的大会话，首屏几乎立刻出来** | 首屏 **67–131 ms**；对照：同样一份日志从头读一遍要 **5,816–5,932 ms** | `DECISIONS.md` §2（整份冷读）；首屏数字见 2.1 主线 1（历史实测，机制未变）、`tools/probe-frame-io.mjs c6fe563f` |
 | **fork（复制）一个 10 万条会话，从等六秒变成眨一下** | `store.fork()` 端到端 **6,798 ms → 157 ms**；被省掉的那一步 `Session.create` **6,818 ms → 91 ms** | `FAST-RESTORE.md` §2.1；`node --expose-gc tools/probe-fast-restore.mjs` |
-| **开着一堆大会话不再吃几个 GB** | 10 万条会话常驻 **≈ 26.6 MB / 100,000 条**（真堆 **278.8–278.9 B/条**）；同一份不处理是 **≈ 133 MB** | `DECISIONS.md` §5.2（B/条）与 §5.1（133 MB）；`node --expose-gc test.mjs` |
+| **开着一堆大会话时，内存到底吃多少（按实测口径）** | 真实会话 `c6fe563f`（100,975 条 / 259.52 MB JSON）的**生产首屏峰值**：骨架 **574.82 MB**、列存 **538.06 MB**——列存只低 **36.72 MB（6.4%）**；扣掉两臂共享的 **~519 MB** `coldLogMemo` 图后 **≈56 MB → ≈19 MB（≈3×）**；表示层隔离臂才是骨架 **65.64 MB** → 列存 **9.19 MB**（**7.14×**） | 见 **3.1** 与 **5.3**；定案见 `DECISIONS.md` D-10 |
 | **同一个会话反复开，内存不叠加** | 三轮「开 → 用 → 关」的堆增量 **7.75 → 2.01 → 0.08 MB**（`DECISIONS.md` §4.3 记录值；本轮复跑 **7.74 → 2.01 → 0.11 MB**，第三轮同样是噪声级） | `DECISIONS.md` §4.3（口径 (c)，`test.mjs` 第 ① 组）；`node --expose-gc test.mjs` |
 | **内存快顶到上限时自己先腾地方，不等着崩** | 兜底阀触发实测 `reclaimed=200MB`（缓存账本口径），真堆 **880 MB → 556 MB（回收 324 MB）** | `CHANGELOG.md` 0.5.8「`memoHeapHighWaterMb` … pressure backstop」节；配置见 4.3 该键 |
-| **不放心可以自己验，也可以一键关掉** | `node --expose-gc test.mjs` **92 √ / 0 ×**；停用只在 profile 里加 `disabled: true`，卸载即还原 | `CHANGELOG.md` 0.5.8 同一节；停用方法见 4.1 |
+| **不放心可以自己验，也可以一键关掉** | `node --expose-gc test.mjs` **141 √ / 0 ×**；停用只在 profile 里加 `disabled: true`，卸载即还原 | `CHANGELOG.md` 0.5.8 同一节；停用方法见 4.1 |
 | **追加对话不会变快，但也不会越聊越慢** | 内存 `session.append` 与 `deriveMessages()` 与不装持平（无加速、无可测劣化）；10 万条窗口化会话里追加 1 条并落盘 **29,660 → 5,367 µs（−81.9%）**，装/不装的**增量不再随会话长度增长**（三档 Δ +1,908 / +1,409 / +1,618 µs） | 见 **5.4 活会话追加（live append）**；`tools/probe-live-append.mjs` |
 
-**代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 12 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
+**代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 13 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
 
 ---
 
@@ -114,8 +115,36 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 构造函数无条件把整个 seed 逐个 `push` 进去（`:1479-1490`），`SurfaceManager` 的 `baseSeq` 被焊死成 0（`:1477`）。
 
 **所以插件只能替换数组里的元素，不能缩短数组**——常驻内存必然是 `常数 × 事件数`。
-骨架做的是把常数从 1,393 B/ev 压到 256 B/ev 量级；列存再压到 71.1 B/ev / 理论下界 ≈10 B/ev。
 **任何「O(1)」「零成本」的说法都是错的**：完整推导与磁盘回填被否决的实测数据见 **[DECISIONS.md](DECISIONS.md)**。
+
+### 3.1 各口径分开列，不可混比（真实会话实测）
+
+会话 `c6fe563f`：**100,975 事件 / 259.52 MB JSON**。**不要跨口径做倍数推理。**
+
+**主表（真 heap）**
+
+| 口径 | 窗口骨架 | 列存 | 差 |
+|---|---|---|---|
+| ① **生产首屏峰值**（含解码缓存 memo） | **574.82 MB** | **538.06 MB** | **−36.72 MB（−6.4%）** |
+| ② **扣掉两臂共享的 ~519 MB memo 图** | **≈56 MB** | **≈19 MB** | **≈3×** |
+| ③ **再放掉容器后的残余** | **22.24 MB** | **11.02 MB** | 列存更低 |
+
+**另两个口径（不可与上表混比）**
+
+| 口径 | 窗口骨架 | 列存 | 说明 |
+|---|---|---|---|
+| ④ **表示层隔离臂**（纯表示真 heap） | **65.64 MB**（695 B/ev） | **9.19 MB**（97 B/ev） | 列存 **7.14×**；只说明「表示」本身 |
+| ⑤ **自报口径**（`residentBytes()`） | 未测量 | **8.48 MB（88 B/ev）** | 模块对自己列的自我申报，**不是 heap 读数**；不可与 ①–④ 或真 heap 的 `278.9 B/ev` 混比 |
+
+**那 ~519 MB 是什么**：`coldLogMemo`（宿主解码图，`COLD_LOG_MEMO_MAX_ENTRIES=2`，`persistBatch` 一写就删 → 本质是**交接缓存**）。同口径下 `rangeReader` / `frameIndex` 缓存为 **0.00 MB**（排除）；`Session.seed` 拷贝**不存在**（清它只掉 0.01 MB）。
+
+**释放语义（已核查，无缺口）**：排除测量假象（探针的诊断局部量自己拉着那份 frozen 事件图）之后，**列存路径的释放语义与窗口化路径等价**——`snapshotEvents` 对列存会话短路走 `compactSnapshot()`（`lib/windowed-log.js:805-824` → `:1586`，注释「不写 `eventsSnapshot`」），`tryCompact` 换 `log` 前置 `undefined`（`:1788`）、`decompact()`（`:1855`）、`tryWindow()`（`:1513`）都有；`eventsSnapshot` 一直是 `undefined`，**不需要修**。（这是核查结论，不是修复记录。）
+
+**诚实限定（这一条决定窗口化到底省什么）**：真实会话里 payload 集中在上文窗口/保留集（`keep` 仅占前缀 **1.48%**、最长连续 run **10 条**），所以窗口化在真实大会话上省的主要是**打开速度**（**11 ms vs 80 ms**），**不是内存**。
+
+**列存为什么默认关：瞬态峰值，不是常驻**——生产里 `dsh-session-title:288` **每次 open 都整段调 `snapshotEvents()`**；列存路径走 `compactSnapshot()` 会**瞬时物化一份 10 万条冻结数组**，可回收、非常驻，但在大会话上是 **GB 级瞬时峰值**来源。叠加 DSH 本来就在 4.2 GB 堆上限附近挣扎，因此**维持默认关闭**（见第六节 #13）。
+
+**一句话**：√ 表示层 7.14×、扣掉共享 memo 后 ≈3×；× 生产首屏峰值只省 6.4%；× 默认开启（瞬态峰值风险未消除）。
 
 ---
 
@@ -187,7 +216,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 
 ### 4.3 配置项（键名与默认值均核对过 `index.js`）
 
-代码默认值取自各模块常量；「当前 profile」列是本机 `C:\Users\cheny\.dsh\profiles\desktop\cordis.patch.yml`（:403-428）的取值。
+代码默认值取自各模块常量；「当前 profile」列取自 `~/.dsh/profiles/<profile>/cordis.patch.yml`（:403-428）。
 
 | 键 | 代码默认 | 当前 profile | 作用 / 解析位置 |
 |---|---|---|---|
@@ -210,7 +239,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:553`）。默认关：窗口语义影响所有读历史的宿主插件 |
 | `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
 | `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:574`）；与窗口化**正交** |
-| `compactEnabled` | **false** | 未配置（= false） | 列式紧凑日志开关（`index.js:473-477`）。**默认关**：ON 路径在现有回归里覆盖率为 0，理由见 `CHANGELOG.md` 0.5.9「Default off」。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量 |
+| `compactEnabled` | **false** | 未配置（= false） | 列式紧凑日志开关（`index.js:473-477`）。**默认关**：ON 路径在现有回归里覆盖率为 0，理由见 `CHANGELOG.md` 0.5.9「Default off」。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量。**内存侧的实测定案**：表示层 7.14×，但生产首屏峰值只省 6.4%，且叠加 `dsh-session-title` 每次 open 的物化瞬时峰值（GB 级）→ 维持默认关（3.1、第六节 #13） |
 | `compactMinEvents` | **3000** | 未配置 | 低于该事件数不建列存（`index.js:488-494`，照抄窗口化的 `MIN_EVENTS` 门槛） |
 | `compactLru` | **2000** | 未配置 | 列存事件 LRU 容量（`index.js:506-512`；对齐 `compact-log.js` 的 `DEFAULT_LRU_CAPACITY`，宿主 `surface.js:609` 的同 seq 同对象规则需要它） |
 | `sessionsRoot` | `<DSH_HOME>/sessions` | 未配置 | 写盘防护与区间读取定位会话文件用；**不传会退化**（`index.js:147`、`:1197`） |
@@ -252,15 +281,31 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | 落盘重载 | fork → 写盘 → `fromRestore` 重读，正文与前缀一致 | PASS |
 | 导出非空 | 真 JSONL/zip 导出 ≥ 基线（正文块数与字符数） | PASS（`session.md` 7.30–9.89 MB） |
 
-### 5.3 内存：常驻不随时间重扩
+### 5.3 内存：真实大会话的绝对量很大，验收口径照旧
+
+**验收口径（仍按 (a)(b)(c)，但 (a)(b) 那两行是合成数据，不可外推）**：
 
 | 口径 | 判据 | 最近实测 |
 |---|---|---|
-| (a) 绝对常驻 MB（主指标） | 每个 n 各报一次真 `heapUsed` | n=1 万/5 万/10 万：**2.47 / 13.30 / 26.40 MB** |
-| (b) 真 heap B/event 斜率 | 独立子进程，**不设上限阈值**（Θ(n) 只能压不能消） | **278.8–278.9 B/ev**（连跑两次；每 10 万条 ≈ 26.6 MB） |
+| (a) 绝对常驻 MB（主指标） | 每个 n 各报一次真 `heapUsed` | n=1 万/5 万/10 万：**2.47 / 13.30 / 26.40 MB** ——**合成数据**口径 |
+| (b) 真 heap B/event 斜率 | 独立子进程，**不设上限阈值**（Θ(n) 只能压不能消） | **278.8–278.9 B/ev**（连跑两次）——**合成数据的真 heap**，不代表真实会话 |
 | (c) 3 轮 GC 收敛 | 第 3 轮增量 ≈ 0 | **7.75 → 2.01 → 0.08 MB**；E2E 另一会话 16.85 / 0.13 / 0.07 MB |
 
-口径定义与「为什么废弃 `B/ev < 30`」见 [DECISIONS.md](DECISIONS.md) §4。
+**真实会话实测（`c6fe563f`，100,975 事件 / 259.52 MB JSON，真 heap）**：
+
+| 口径 | 窗口骨架 | 列存 | 差 |
+|---|---|---|---|
+| ① 生产首屏峰值（含 memo） | **574.82 MB** | **538.06 MB** | **−36.72 MB（−6.4%）** |
+| ② 扣掉两臂共享的 ~519 MB memo 图 | **≈56 MB** | **≈19 MB** | **≈3×** |
+| ③ 再放掉容器后的残余 | **22.24 MB** | **11.02 MB** | 列存更低 |
+
+- 表示层隔离臂（另一套口径，**不可与上表混比**）：骨架 **65.64 MB / 695 B/ev** → 列存 **9.19 MB / 97 B/ev**，列存 **7.14×**。
+- **那 ~519 MB 是 `coldLogMemo`**（宿主解码图，`COLD_LOG_MEMO_MAX_ENTRIES=2`、`persistBatch` 一写就删 → **交接缓存**）。同口径 `rangeReader` / `frameIndex` 缓存 **0.00 MB**（排除）；`Session.seed` 拷贝**不存在**（清它只掉 0.01 MB）。
+- **释放语义无缺口**：排除测量假象后，列存路径的释放语义与窗口化路径**等价**，`eventsSnapshot` 一直是 `undefined`，**不需要修**（见 3.1）。
+- **列存默认关的理由是瞬态峰值**：`dsh-session-title:288` 每次 open 都整段调 `snapshotEvents()`，列存路径的 `compactSnapshot()` 会瞬时物化 10 万条冻结数组（可回收、非常驻，大会话上是 **GB 级瞬时峰值**来源）。见 3.1 与第六节 #13。
+- 自报口径（`residentBytes()` = **8.48 MB / 88 B/ev**）**不是 heap 读数**，不要拿它跟上面任何一格比。
+
+口径定义与「为什么废弃 `B/ev < 30`」见 [DECISIONS.md](DECISIONS.md) §4；本轮定案见 D-10。
 
 ---
 
@@ -344,9 +389,9 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 事件永远不是骨架，探针全程无 `WINDOW-WRITE-SKELETON` / `WRITEGUARD-*` 命中。
 
 **怎么取舍**：写盘延迟敏感的长期对话会话（>3 万条）仍可以用 `windowEnabled: false` 换掉这
-~1.5 ms 常数（代价是常驻内存回到 Θ(n)）；但**不再需要为了「越聊越慢」而关窗口化**——随 n 放大的
-那一段已经没有了。只看首屏、之后不怎么聊的场景，窗口化仍然划算（10 万条：常驻 85.9 MB →
-77.1 MB，见 5.3）。
+~1.5 ms 常数（代价是每个槽位都带真身，常数更大）；但**不再需要为了「越聊越慢」而关窗口化**——
+随 n 放大的那一段已经没有了。只看首屏、之后不怎么聊的场景，窗口化仍然划算，但**理由要写对**：
+真实大会话上它省的主要是**打开速度**（11 ms vs 80 ms），首屏峰值上的内存收益并不大（见 3.1 与 5.3）。
 
 ---
 
@@ -358,7 +403,7 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 |---|---|---|---|
 | 1 | **markdown 导出读实时快照，可能是空白** | `dsh-session-log-export/lib/index.js:922` `sessionMarkdownResponse` → `:930` `sessionQuery.readSession(sessionId)`（live 优先）→ `formatSessionMarkdown` | 会话被窗口化/瘦身后，markdown 导出只剩标题与空段落。**真 JSONL / zip 导出走磁盘，安全**：`:967` `readSessionLogText(deps.sessionPersistence, …)`。→ 需要正文时用 JSONL/zip 导出 |
 | 2 | **`deriveEventMessage` 对 `content.length === 0` 返回 `null`** → 派生历史静默变少 | `dsh-session/lib/index.js:218-231`，关键行 `:226 if (event.data.message.content.length === 0) return null` | 骨架把 `content` 清成 `[]` 后，这些事件**不产出消息且不抛异常**。四会话实测少 **14.4%**（`a84d0598` 7,234/50,122）、**12.3%**（`c6fe563f` 12,419/100,975）、**10.6%**（`6e78a916` 11,271/106,736）、**12.5%**（`2f6ffdc8` 7,121/56,995）。**0.5.7 窗口化主线靠「surface 节点进保留集」规避**（模型可见正文保持真身，E2E「正文逐字节」PASS）；但**列式视图（`compact-log`）上该缺口成立且未修** |
-| 3 | **列式视图：ON 路径未过完整门禁；npm 包不含本体** | `COMPACT-CONTRACT.md` **§Z**（文件里**唯一可引用的运行记录**，钉版 `sha256:d3089863` / 2026-12-08 03:09:37）：`probe-compact-contract` 73 项 = 核心 68 + 诊断 5，**§A 宿主核心 68 项全绿、exit 0**；§B 在 `6e78a916` / `2f6ffdc8` 两会话有 `tokenUsage.totals` 残差（归属 `@deepseek-ai/dsh-token-meter` 的 `addReplacing` (turn,step) 配对判据，**不参与退出码**） | 早期两份互相矛盾的结论（248 项 THROW/SILENT；`B/ev<30`）都是**旧快照，不要引用**。开关默认关；**npm 包排除了 `lib/compact-log.js` / `lib/compact-container.js`**，所以从 npm 装的版本打开 `DSH_FIRSTPAINT_COMPACT=1` **不会生效**，只会打一行 `COMPACT-SKIP lazy-import … ERR_MODULE_NOT_FOUND`（**skip 不是 crash**，已实测）。要跑 ON 路径请用源码仓库 |
+| 3 | **列式视图：ON 路径未过完整门禁；npm 包不含本体** | `COMPACT-CONTRACT.md` **§Z**（文件里**唯一可引用的运行记录**，钉版 `92B32466` / 109,313 B / 2026-12-08）：`probe-compact-contract` 73 项 = 核心 68 + 诊断 5，**§A 宿主核心 68 项全绿、exit 0**；**`tokenUsage.totals` 残差已解决** —— `6e78a916` / `2f6ffdc8` 六桶**逐值相等**、逐事件增量不一致 **3/2 → 0**，§B 现为 **5/5 全绿**（见 **§Z.6.1 / §Z.9**） | 早期两份互相矛盾的结论（248 项 THROW/SILENT；`B/ev<30`）都是**旧快照，不要引用**。开关默认关；**npm 包排除了 `lib/compact-log.js` / `lib/compact-container.js`**，所以从 npm 装的版本打开 `DSH_FIRSTPAINT_COMPACT=1` **不会生效**，只会打一行 `COMPACT-SKIP lazy-import … ERR_MODULE_NOT_FOUND`（**skip 不是 crash**，已实测）。要跑 ON 路径请用源码仓库。**内存侧定案**：表示层 7.14×，但生产首屏峰值只省 6.4%（3.1），另有瞬态峰值风险（#13）——这是默认关的第二个理由 |
 | 4 | **两条读 API 语义不同** | `snapshotEvents()` 无参 → 直接返回骨架（`windowed-log.js` 的 `wantsFullHistory` 分支）；`eventAt(seq)` → 命中骨架会回盘返回真身 | 外围消费者若走无参快照且不补正文，会看到空正文（`CONSUMERS.md` §2 逐条列了受影响的 14 个消费者）；走 `eventAt` 的路径安全 |
 | 5 | 首屏窗口起点不按 `turn/start` 对齐 | `tail-read` 只保证 seq 连续 | 可能从一轮对话中间开始显示，往上滚一屏自动补齐 |
 | 6 | 首屏投影值短暂缺失 | `ProjectionValueStore.seed()` 的 `asOfSeq` 语义 | `todos` / `plan` / `inbox` / `goal` 等 key 在完整读取跑完前读 `undefined` |
@@ -368,6 +413,7 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 | 10 | ~~`memoHeapHighWaterMb` 是**无效配置**~~ **已修复（接上，不是移除）** | 见 4.3 该键行与 4.4 记录 | 原缺陷是「解析了但 `installMemoBudget` 收不到」：现在参数被接收并生效，触发时打 `MEMOBUDGET-PRESSURE … reclaimed=<MB>`；`test.mjs` 有 near-budget 断言守着（`reclaimed` 必须 > 0）。**不要再按「与 heapGuardMb 重复」把它删掉**——GC 收垃圾，不收缓存持有的活对象 |
 | 11 | 文档层面的残留过期结论 | `CONSUMERS.md` §0/§6 说「三处回盘判据只认 `isSlimmedEvent`、对骨架形同虚设」 | **代码已修**：`surface-body.js:255`、`history-cap.js:121`、`write-guard.js:106/187` 均已接 `isSkeletonEvent`（本轮核对）。该报告在这一点上已过期，引用前按符号名复核 |
 | 12 | **「按文档装不上」：只写 `cordis.patch.yml` 不装载** | 本包 `package.json` 的 `dsh.bundle.patch`；宿主 `dsh-app-boot` 只把 `dsh.profile.bundles` 里的包当层来组装；`dsh-plugin-manager` 的 `reconcile()` 只对**本次 install 新加的** dependency 自动 `bundles.push` | **必须把 `dsh-session-firstpaint` 登记进 profile `package.json` 的 `dsh.profile.bundles` 再重启 DSH**；profile 的 `cordis.patch.yml` 只做 config 覆盖（及 `disabled: true` 停用），不能替代装载。步骤见 4.1 |
+| 13 | **列存路径的瞬态峰值风险（不是缺陷，也尚未消除）** | `dsh-session-title:288` **每次 open 都整段调 `snapshotEvents()`**；列存会话走 `compactSnapshot()`（`lib/windowed-log.js:805-824` / `:1586`）会**瞬时物化一份 10 万条冻结数组** | 可回收、**非常驻**，因此不计入任何常驻收益；但大会话上是 **GB 级瞬时峰值**来源，而 DSH 本来就在 4.2 GB 堆上限附近挣扎 → 这是**列存维持默认关闭的主要理由**（`DECISIONS.md` D-10）。另：`eventsSnapshot` 一直是 `undefined`，列存释放语义与窗口化**等价**，**无需修** |
 
 ---
 
@@ -375,7 +421,7 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 
 | 命令 | 结果 | 备注 |
 |---|---|---|
-| `node --expose-gc --max-old-space-size=2048 test.mjs` | exit **0**，**92 √ / 0 ×**（0.5.9 发布复核） | 最终版每个 n 一个独立子进程，真 heap 斜率 **278.8 B/ev**（每 10 万条 ≈ 26.6 MB），全绿 |
+| `node --expose-gc --max-old-space-size=2048 test.mjs` | exit **0**，**141 √ / 0 ×**（本批 2026-12-08 复核；0.5.9 发布复核时为 92） | 最终版每个 n 一个独立子进程，真 heap 斜率 **278.8 B/ev**（**合成数据**口径，不可外推到真实会话；真实会话首屏峰值见 3.1），全绿 |
 | `node --expose-gc --max-old-space-size=2048 tools/probe-live-append.mjs` | **exit 0**（3 档 × A/B × 2 轮 = 12 个子进程，子进程内 `--max-old-space-size=768`） | **活会话追加专项**（第 5.4 节数据来源）：真 `SessionStore` + 真 jsonl 写盘到 `%TEMP%`，A 组不加载插件、B 组完整 `apply()`，丢首样本、A/B 交替。0.5.9 复核轮：100k 追加 1 条 A 3,749 / B 5,367（**Δ +1,618**），20k A 3,665 / B 5,074（**Δ +1,409**），1k A 3,766 / B 5,674（**Δ +1,908**） |
 | `node --expose-gc --max-old-space-size=2048 tools/probe-persistence.mjs` | **44 条路径全一致，exit 0** | 写盘侧全路径；全程只读写 `%TEMP%` 临时根 |
 | `node tools/probe-validators.mjs` | **PASS，exit 0** | 校验链 × 候选最小骨架；输出约 5,310 行 |
@@ -384,18 +430,22 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 | `node --expose-gc --max-old-space-size=2048 tools/probe-fast-restore.mjs` | **61 项全过，exit 0**（0.5.9 发布复核） | 合成 100,001 条 1,770→155 ms；真实 `c6fe563f` 6,933→162 ms |
 | `node tools/probe-frame-io.mjs c6fe563f` | exit 0 | 只读会话文件；磁盘回填否决依据（`DECISIONS.md` §2） |
 | `node --expose-gc tools/proto-compact-log.mjs c6fe563f` | exit **1** | 原型自身有 2 处 THROW（`foldSurface`、`snapshotSessionEvent`），**它是原型、不是回归项** |
-| `node --expose-gc --max-old-space-size=2048 tools/probe-compact-contract.mjs` | **§Z 钉版：73/73，§A 68 项全绿，exit 0**（本次发布**未复跑**，引 `COMPACT-CONTRACT.md` §Z 的钉版运行记录） | 被测版本必须对上指纹 `sha256:d3089863` / 03:09:37，否则引用无效；§B 的 green **不等于** `token-meter` 已适配 |
+| `node --expose-gc --max-old-space-size=2048 tools/probe-compact-contract.mjs` | **73/73，§A 68 项全绿，§B 5 项全绿，exit 0**（本批复跑 `c6fe563f`；被测指纹 `lib/compact-log.js` = **109,313 B / `92B32466`**） | §B 已 **5/5 全绿**，`token-meter` **已适配**（原先的 `tokenUsage.totals` 残差已修，六桶逐值相等，见 `COMPACT-CONTRACT.md` §Z.6.1 / §Z.9）。引用时仍须标注上表指纹，否则无效 |
 
 **注意事项**
 
 - `probe-e2e.mjs` **一次只跑一个会话**。多目标连跑会因
   `service "sessions" has been registered at <root>` 崩掉（任务说明已记录，本轮未复现，故只跑单会话）。
-- 所有探针都是**只读**：会话目录 `C:\Users\cheny\.dsh\sessions` 只被 `readFileSync`，
+- 所有探针都是**只读**：会话目录 `<DSH_HOME>/sessions` 只被 `readFileSync`，
   写盘只发生在 `%TEMP%/firstpaint-e2e-*` 等临时根并自行 `rmSync`。
-- 0.5.9 这五条结果对应 2026-12-08 **03:50–03:56 的一次串行运行**（`--expose-gc --max-old-space-size=2048`，
-  无并发、不用 6144），跑的就是本发布树的最终代码（`lib/compact-log.js` 指纹 `d3089863`、
-  `lib/write-guard.js` 指纹 `2F03BD4D`）。更早 01:14–01:25 那批数字是**并发修改中的中间态**，
-  项目数与输出细节都可能已漂移，**不要混用**。
+- **两轮口径分开写，不要混用**：
+  - **0.5.9 发布轮**：2026-12-08 **03:50–03:56** 的一次串行运行（`--expose-gc --max-old-space-size=2048`，
+    无并发、不用 6144），跑的是**当时那棵发布树**——`lib/compact-log.js` 指纹 `d3089863`、
+    `lib/write-guard.js` 指纹 `2F03BD4D`；表里标「0.5.9 发布复核」的行属于这一轮。
+  - **2026-12-08 本批复核轮**：本批改动**之后**的树——`lib/compact-log.js` 指纹
+    **`92B32466` / 109,313 B**、`lib/write-guard.js` 指纹 **`456DF740` / 32,828 B**、
+    `test.mjs` 指纹 **`8277A12A` / 75,117 B**；表里标「本批 … 复核」的行属于这一轮。
+  - 更早 01:14–01:25 那批数字是**并发修改中的中间态**，项目数与输出细节都可能已漂移，**不要混用**。
 
 ---
 

@@ -266,7 +266,7 @@ if (seed !== void 0) for (const [index, source] of seed.entries()) {
 | 1 | **列式视图能否通过宿主全部访问形态** | **两份报告结论互相矛盾**：`COMPACT-CONTRACT.md` 判**不通过**（248 项：OK 216 / THROW 24 / SILENT-WRONG 8，两处缺陷都在 `tool/result`，判「阻塞上线」）；`COMPACT-FIX.md` 判**除 `B/ev<30` 外全绿**。两份都是**旧快照**，测量期间 `lib/compact-log.js` 一直在被并发修改 | 另一 agent 正在改 `lib/compact-log.js`；**重跑 `tools/probe-compact-contract.mjs` 后才有定论** |
 | 2 | 列存的 `B/ev` 到底是 71.1 还是 42.4 | 同一文件两个快照（`COMPACT-FIX.md:310`）：71.1 →（冷消息改骨架）→ 42.4；建议的 `header.tools` 池化再 **−4.8** → 37.6（**未实施**） | 同上 |
 | 3 | `deriveEventMessage` 静默少 10~14% 派生历史 | `COMPACT-CONTRACT.md` §4.2 在四个真实会话上实测（14.4% / 12.3% / 10.6% / 12.5%），是**列式骨架 vs 宿主语义**的契约冲突；0.5.7 窗口化主线靠「surface 节点进保留集」规避（E2E「正文逐字节」PASS） | 需要随 #1 一起定 |
-| 4 | 列式日志是否上线 | **尚未接入** `index.js`：`compact-log.js` 目前只被 `tools/probe-compact-log.mjs` / `tools/probe-compact-contract.mjs` / `tools/_diag*.mjs` 引用 | 待 #1/#2 有定论 |
+| 4 | 列式日志是否上线 | ~~**尚未接入** `index.js`（旧记录，已作废）~~ → **已接线、默认关**：`index.js:473-477` 的 `resolveCompactEnabled()`、`lib/windowed-log.js:488-489` 的动态 import、`index.js:1557-1574` 传 `compact` 选项 | **已定案，不再未决**：默认关的理由见 D-10（表示层 7.14×，但生产首屏峰值只省 6.4%，且叠加 `dsh-session-title` 每次 open 的瞬态物化峰值） |
 
 > 硬约束提醒：本文件不裁决 #1。**「契约不通过」与「已转绿」同时写在仓库里，就是当前的真实状态。**
 
@@ -468,7 +468,7 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 
 | 项 | 实测值 | 怎么测出来的 |
 |---|---|---|
-| 对端机器 | `13600K` / Windows 11 专业版 / AMD64 | `$env:COMPUTERNAME` + 系统属性 |
+| 对端机器 | `<remote-host>` / Windows 11 专业版 / AMD64 | `$env:COMPUTERNAME` + 系统属性 |
 | C 盘容量 | **413 GB** | `Get-Volume` 的 `Size` |
 | DSH 版本 | **0.2.2-rc.5** | 装在 `%LOCALAPPDATA%\Programs\DeepSeek Harness` |
 | 装机体积 | **29,614 文件 / 1,527.2 MB** | 递归 `Get-ChildItem -File`：条目数 + `Length` 求和 |
@@ -615,14 +615,14 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 
 **九、一次操作事故与永久规则（写进来是为了防止复发）**
 
-**事故**：把只该经 `ssh` 下发到远端（`13600K`）的重启脚本**在本机直接执行**。脚本里有一句**不带目标机限定**的
+**事故**：把只该经 `ssh` 下发到远端（`<remote-host>`）的重启脚本**在本机直接执行**。脚本里有一句**不带目标机限定**的
 `Get-Process -Name 'DeepSeek Harness' | Stop-Process -Force`，于是**把本机 DSH 杀了两次**（是脚本自己杀自己，不是崩溃）。
 
 **规则（三条，永久生效）**：
 
-1. 远端脚本**只能**经 `ssh dev-107 "powershell -NoProfile -EncodedCommand <b64>"` 下发，**禁止本机直跑**。
+1. 远端脚本**只能**经 `ssh <remote-host> "powershell -NoProfile -EncodedCommand <b64>"` 下发，**禁止本机直跑**。
 2. 任何含进程终止/重启的脚本，**第一行**必须是目标机守卫：
-   `if ($env:COMPUTERNAME -ne '13600K') { Write-Error "refusing to run on $env:COMPUTERNAME"; exit 9 }`。
+   `if ($env:COMPUTERNAME -ne '<remote-host>') { Write-Error "refusing to run on $env:COMPUTERNAME"; exit 9 }`。
 3. **本机永久禁止** `Stop-Process -Name 'DeepSeek Harness'`（含任何等价写法）。
 
 **总结论**：这轮真机验证**关闭了四个未知**，**仍开着三个未知**。
@@ -647,6 +647,86 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 
 ---
 
+### 7.6 D-9：本批社区 PR 的合并口径 —— 取缺陷清单，不取代码
+
+**定案**：PR #4 / #5 / #6 / #7 **一条都不 cherry-pick**，全部按缺陷清单在本仓库重做。四个 PR
+的提交头分别是 `389b8bb` / `5a9f183` / `1ad96fa` / `8781afa`，**base 全是 `82405ec`（0.5.4）**，
+而 `main` 已领先 8 个提交；其中至少两处会回退 **0.5.5 的线上事故修复**与 **0.5.9 的判据重写**，
+按 hunk 合入就是回退。三个「为什么」逐条记在下面，以后再遇到同批 PR 不必重新论证。
+
+**一、为什么只部分合入 PR #4（8 条里 7 条迁移、1 条丢弃）**
+
+PR #4 的价值在**缺陷清单**，不在代码。
+
+| # | PR #4 的写法 | 本批处置 | 理由 |
+|---|---|---|---|
+| ① | 往事件对象挂自有 Symbol 键 `SLIMMED_EVENT` | **丢弃** | 0.5.7 起已改 `globalThis` 上的 WeakSet（`lib/slim-events.js:160` `REGISTRY_KEY = Symbol.for('dsh.sessionFirstpaint.markers')`、`:168` `skeletons`、`:172` `slimmed`）；主树现在用统一的 `MARKERS` 表 |
+| ②a | `history-cap.stripStreams(page.records)` | **迁移** | 即本批 BUG-1 那一处 |
+| ②b | 冷会话 / 子代理翻页不再依赖活动 `Session` | **迁移** | — |
+| ③④⑤⑥⑦ | `seedLooksSlim` 单块启发式、回盘失败仍 `markLoaded`、`write-guard` 两处、`slim-memo` 重复瘦身、`index.js` 补正文分支 | **迁移** | ⑤ 的两个 hunk 必须重做，见下条 |
+
+- **`slim-events` 结构落后两代**：PR #4 的 ① 直接合入会把标记方式退回「往事件对象挂自有 Symbol
+  键」，而宿主 lossless JSON 正是被这个写法破坏的（0.5.7 缺陷 A/C）。**保留**主树的 `globalThis`
+  WeakSet 标记 —— 主树**没有任何自有 Symbol 键写法**。
+- **注册表方案丢弃**：PR #4 自带的注册表结构弱于主树 `MARKERS` 统一表，不引入。
+- **`write-guard` 会抹掉 0.5.9 两处判据**：PR #4 的 ⑤ 基于 0.5.4 的 `write-guard`；0.5.9 已在同一
+  文件重写 `liveGuardHint()`（O(n) 扫描 → `isLiveSkeleton(seq)` **点查闭包**）并新增**列存前缀判据**
+  （`compactWriteHint` 优先，且「即使没命中也不许遍历容器」的双保险）。按 hunk 合入会**同时删掉
+  这两处** → 回到 O(n) 写盘、列存会话被遍历。
+
+**二、为什么偏离 PR #4 修改 `PATCHED`（有意偏离）**
+
+| 项 | 内容 |
+|---|---|
+| PR #4 的写法 | `proto[PATCHED] = true`（布尔） |
+| 为什么不行 | `persistBatch` 是**类方法、被所有 persistence 实例共享**（宿主 `dsh-session-persistence-jsonl/lib/index.js:2921`，属 `class JsonlSessionPersistence`，`:2403`），而标记存在**原型**上。布尔值让 `installWriteGuard` 变成「原型全局只装一次」 |
+| 后果 | 同进程里**第二个及之后**的实例走早退分支，拿到**空卸载函数** → 护栏实际未装 → 空正文静默落盘。`probe-persistence` 的 R7 从 `throws` 变成 `empty-body`，**复现两次** |
+| 本批写法 | 去重键 `{ persistence, sessionsRoot }`（`lib/write-guard.js:653`）：只有「同实例 + 同 root」才跳过（`:161-163`），卸载只归还自己那份标记（`:675-677`） |
+| 实测 | 同实例二次安装不叠包 √；换实例真的重装 √；外层卸载后内层仍在 √；最终完全还原 √；`probe-persistence` 回到 **44/44** |
+| **范围声明** | 生产是**单挂载单实例**（宿主 `:3634 apply(ctx, config)` → `:3642 new JsonlSessionPersistence(...)`，`config.root` 单个，profile 只挂一次），**布尔写法在正常运行下没有咬到**。这是**探针环境暴露的设计脆弱点 + 防御性正确性修复**，**不是生产回归**，不要写成「线上事故」 |
+
+**三、为什么拒绝删除 `refreshIfGrown()`**
+
+PR #6 的分叉（`1ad96fa`，base 0.5.4）里没有这个调用。它是在 **0.5.5** 为一次**线上事故**加的修复
+（`lib/range-reader.js:197` 定义、`:334` 在 `readRange()` 顶部调用）：活会话持续 append 时
+`readRange()` 走的是构建期的陈旧帧索引，`RANGE-EMPTY` 出现 **51 次**、**空数组静默返回**，上翻
+窗口填不满、空洞回退被计为失败重载，堆在两分钟内从 **1,135 MB** 涨到 **2,090 MB**
+（`CHANGELOG.md` 0.5.5「`lib/range-reader.js` — index went stale on a growing file」节）。
+
+本批只取 PR #6 的三处 I/O 边界修复（只写正缓存 / `frame-split` 传 `limit` / torn tail），
+**帧索引增长刷新这条不删**：它是 0.5.9 已落地的修复，删掉等于回退。
+
+---
+
+### 7.7 D-10：内存收益按实测口径定案 —— 列存维持默认关闭
+
+**定案**：`compactEnabled` **维持 `false`**。不因为「表示层 7.14×」就打开列存。
+
+**证据（真实会话 `c6fe563f`，100,975 事件 / 259.52 MB JSON，全部真 heap）**：
+
+| 口径 | 窗口骨架 | 列存 | 差 |
+|---|---|---|---|
+| 生产首屏峰值（含 memo） | **574.82 MB** | **538.06 MB** | **−36.72 MB（−6.4%）** |
+| 扣掉两臂共享的 ~519 MB memo 图 | **≈56 MB** | **≈19 MB** | **≈3×** |
+| 再放掉容器后的残余 | **22.24 MB** | **11.02 MB** | 列存更低 |
+
+- √ **表示层隔离臂**（另一套口径，不可与上表混比）：骨架 **65.64 MB / 695 B/ev** → 列存 **9.19 MB / 97 B/ev**，**7.14×**。
+- √ 扣掉共享 memo 图后 **≈3×**：列存的表示侧收益是真的，但**不能直接换算成首屏峰值收益**。
+- × 生产首屏峰值只省 **6.4%**。
+- **那 ~519 MB 是什么**：`coldLogMemo`（宿主解码图，`COLD_LOG_MEMO_MAX_ENTRIES=2`，`persistBatch` 一写就删 → 本质是**交接缓存**），不是「表示」。同口径下 `rangeReader` / `frameIndex` 缓存 **0.00 MB**（排除）；`Session.seed` 拷贝**不存在**（清它只掉 0.01 MB）。
+- **列存默认关的理由是瞬态峰值，不是常驻收益**：生产里 `dsh-session-title:288` **每次 open 都整段调 `snapshotEvents()`**；列存会话走 `compactSnapshot()`（`lib/windowed-log.js:805-824` → `:1586`）会**瞬时物化一份 10 万条冻结数组**——**可回收、非常驻**，所以不计入任何常驻收益，但在大会话上是 **GB 级瞬时峰值**来源。DSH 本来就在 4.2 GB 堆上限附近挣扎，这一条足以定案。
+- √ **释放语义无缺口（核查结论，不是修复记录）**：排除测量假象（探针自身的诊断局部量拉着那份 frozen 事件图，`tools/probe-memo-residency.mjs:184-185`）之后，列存路径与窗口化路径的释放语义**等价**：`snapshotEvents` 对列存会话短路走 `compactSnapshot()`、`tryCompact` 换 `log` 前置 `undefined`（`:1788`）、`decompact()`（`:1855`）、`tryWindow()`（`:1513`）都有，`eventsSnapshot` 一直是 `undefined`，**不需要修**。
+
+**方法论教训（这一条比结论更值钱）**：早先 `564.09 MB / 527.43 MB` 那轮读数**都还挂着解码图**（`coldLogMemo` 仍然可达），两臂的差值被同一块共享持有者淹掉，于是误判为「列存被稀释」。**做 A/B 必须先剥离共享持有者**（先清 memo、清容器、再放掉探针自己的诊断局部量），否则量到的是持有者，不是被比较的实现。同理，「清 memo 只掉一点点」这种读数在剥离前**不能**当作「还有一块未释放内存」的证据。
+
+**口径纪律**：
+- × 自报口径（`residentBytes()` 的 **8.48 MB / 88 B/ev**）与真 heap **不可混比**；`278.9 B/ev` 是**合成数据**的真 heap，也不能外推到真实会话。
+- × 合成数据结论不可外推：旧文档「窗口化省内存 **26.4 MB / 100k**」来自 payload 均匀且小的合成数据；真实会话首屏峰值是 **574.82 MB**。
+- √ 引用任何内存数字必须带口径（生产首屏峰值 / 扣 memo 后 / 容器残余 / 表示层隔离臂 / 自报口径）。
+- √ **诚实限定**：真实会话里 payload 集中在上文窗口/保留集（`keep` 仅占前缀 **1.48%**、最长连续 run **10 条**），所以窗口化在真实大会话上省的主要是**打开速度**（**11 ms vs 80 ms**），**不是内存**。
+
+---
+
 ## 8. 变更记录
 
 | 日期 | 变更 |
@@ -655,3 +735,5 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 | 2026-12-08 | 补记 D-4（fork 快路径）/ D-5（memo 堆高水位兜底阀）/ D-6（provenance 泄漏修复）三项 0.5.8 定案；原 §7「变更记录」顺延为 §8 |
 | 2026-12-08 | D-7 补记 0.5.9 修复：`liveGuardHint` 改按 seq 点查闭包，O(n) 扫描消除；记录否决「缓存骨架 seq 表」的四条就地改写方向、等价性对拍（400 例 / 命中 79 / 不一致 0）与修复后实测；Open 里划掉 O(n) 扫描、保留「常数项未拆行」 |
 | 2026-12-08 | 补记 D-8（真机验证，第二台 Windows 机器）：宿主镜像逐条 diff=0；插件装载规则（`dsh.profile.bundles` 是硬要求，四种反例全不装载，附 CR-only 日志计数坑）；四套离线回归（92 √ / PASS / 53-53 / 43-44+1 n/a）；冷开 A/B 中位 11 ms vs 80 ms = 7.3×（附三条打折项）；`session/disposed` 抵达插件 fiber；宿主 live append ≈780× 放大已排除插件；两条可复用宿主机制（裸建会话不落盘 / CDP 拿不到宿主 `ctx`）；三项未验证；一次操作事故与三条永久规则。**明确本轮验证对象是 0.5.8 候选树，不是 0.5.9** |
+| 2026-12-08 | 新增 D-9：本批社区 PR 的合并口径 —— **取缺陷清单，不取代码**。#4/#5/#6/#7 全部按缺陷重做、不 cherry-pick（四个 PR 的 base 都是 `82405ec`/0.5.4，`main` 领先 8 个提交）；PR #4 **部分合入**（8 条 7 迁移 1 丢弃：丢弃自有 Symbol 键方案与自带注册表结构，保留主树 `MARKERS` 统一表 + `globalThis` WeakSet 标记）；**有意偏离** PR #4，把 `PATCHED` 从布尔改为 `{ persistence, sessionsRoot }`（探针 R7 复现 `throws → empty-body`；`probe-persistence` 回到 44/44；单挂载生产未咬到，属防御性正确性修复，不是生产回归）；**拒绝**删除 `refreshIfGrown()`（0.5.5 线上事故修复，删掉等于回退） |
+| 2026-12-08 | 新增 D-10：内存收益按实测口径定案 —— **列存维持默认关闭**（真实会话 `c6fe563f`：生产首屏峰值 574.82 → 538.06 MB，只省 **6.4%**；扣掉两臂共享的 ~519 MB `coldLogMemo` 图后 ≈56 → ≈19 MB（**≈3×**）；放掉容器后残余 22.24 → 11.02 MB；表示层隔离臂 65.64 → 9.19 MB 为 **7.14×**）；确定性理由改为**瞬态峰值**（`dsh-session-title:288` 每次 open 调 `snapshotEvents()`，列存走 `compactSnapshot()` 瞬时物化 10 万条冻结数组，GB 级但可回收、非常驻）；记录 `564.09 / 527.43` 那轮读数因未剥离解码图而误判「列存被稀释」的方法论教训，以及「自报口径与真 heap 不可混比、合成数据不可外推」的口径纪律。**列存释放语义经核查与窗口化路径等价、`eventsSnapshot` 一直是 `undefined`、无需修（核查结论，非修复；此前「还有内存未释放」的读数系探针自身诊断局部量造成的测量假象，已排除）** |

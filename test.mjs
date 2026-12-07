@@ -12,10 +12,10 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { constants, zstdCompressSync } from 'node:zlib'
 
 // ==========================================================================
@@ -35,9 +35,27 @@ import { constants, zstdCompressSync } from 'node:zlib'
 // 输出：最后一行 JSON `{ n, resident, skels, logLen, before, after }`
 // ==========================================================================
 
-/** 宿主模块根目录（DSH 安装目录下的 @deepseek-ai）。 */
-const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+/**
+ * 宿主模块根目录（DSH 安装目录下的 `@deepseek-ai`）。
+ *
+ * 默认由**通用环境变量** `LOCALAPPDATA` 拼出——不含用户名、不写死盘符路径；
+ * 装在别处时用 `DSH_HOST_MODULES` 覆盖。拼出来的目录必须真实存在，否则直接
+ * 报错退出：换机器 / 换安装位置时不能静默 import 失败、只跑一半用例。
+ */
+const HOST_ROOT = (process.env.DSH_HOST_MODULES
+  ?? join(
+    process.env.LOCALAPPDATA ?? '',
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh',
+    'node_modules', '@deepseek-ai',
+  )).replace(/\\/gu, '/')
+
+if (!existsSync(HOST_ROOT)) {
+  console.error(
+    `未找到宿主模块目录：${HOST_ROOT}\n`
+    + '请设置 DSH_HOST_MODULES=<DSH>/resources/app/dsh/node_modules/@deepseek-ai',
+  )
+  process.exit(1)
+}
 
 /** 在纯净子进程里量一个 n 的窗口化骨架常驻堆，返回退出码。 */
 async function runMemWorker(n) {
@@ -128,6 +146,10 @@ if (MEM_WORKER_AT !== -1) {
 }
 
 const { apply, lastColdOpen } = await import('./index.js')
+// 这三个必须在 worker 早退之后才 import（与 index.js 同理：worker 里纯属白做）。
+const { createRangeReader } = await import('./lib/range-reader.js')
+const { installFrameSplit } = await import('./lib/frame-split.js')
+const { readTailEventsFromFile } = await import('./lib/tail-read.js')
 
 let failures = 0
 function check(label, actual, expected) {
@@ -417,6 +439,171 @@ try {
     for await (const _ of c3.follow({ address: { kind: 'session', sessionId: 'w' } }, new AbortController().signal)) { /* 消费完 */ }
     check('未指定时按 500 收窄到 60', seen3[0], 60)
     for (const c of cleaners3) c?.()
+  }
+
+  console.log('用例 9：range-reader 不写入负缓存、文件迁移重定位与 DSH_HOME 支持')
+  {
+    const homeA = join(dir, 'dsh-home-a')
+    const sessionsA = join(homeA, 'sessions')
+    const sid = 'session-range-test'
+    const ws1 = join(sessionsA, 'ws1', sid)
+    mkdirSync(join(sessionsA, 'ws1'), { recursive: true })
+
+    const prevDshHome = process.env.DSH_HOME
+    process.env.DSH_HOME = homeA
+    try {
+      const rr = createRangeReader({ diag: () => {} })
+      // 1. 首次找不到时不应永久负缓存
+      check('首次不存在返回 undefined', rr({ id: sid }, 0, 1), undefined)
+
+      // 2. 落盘后同一 reader 实例应立刻定位成功
+      mkdirSync(ws1, { recursive: true })
+      const ev = { type: 'user/message', seq: 0, time: 1, data: { id: 'u0', role: 'user', content: [{ type: 'text', text: 'range-ok' }] } }
+      writeLog(ws1, { version: 4, id: sid, createdAt: 1, cwd: 'G:\\x', isSeeded: false, delegationDepth: 0 }, [[ev]])
+      const found1 = rr({ id: sid }, 0, 1)
+      check('新建落盘后同一 reader 命中（无负缓存）', found1?.[0]?.data?.content?.[0]?.text, 'range-ok')
+
+      // 3. 文件迁移到 ws2 后，ENOENT 应同步失效 pathCache 并重新定位。
+      //    Windows 不允许 rename 到已存在的目录（POSIX 允许），所以 ws2 不预先创建，
+      //    改名后路径仍是 `<root>/ws2/<sid>`，语义与 PR 一致。
+      renameSync(join(sessionsA, 'ws1'), join(sessionsA, 'ws2'))
+      const found2 = rr({ id: sid }, 0, 1)
+      check('迁移目录后重新定位成功', found2?.[0]?.data?.content?.[0]?.text, 'range-ok')
+    } finally {
+      if (prevDshHome === undefined) delete process.env.DSH_HOME
+      else process.env.DSH_HOME = prevDshHome
+    }
+  }
+
+  console.log('用例 10：frame-split 遵守 eventsPerFrame 配置')
+  {
+    const encodedFrames = []
+    class FakePersistence {
+      constructor() { this.compression = 'zstd' }
+      async encodeMaterialization(_meta, _inherited, events) {
+        encodedFrames.push(`header:${events.length}`)
+        return Buffer.from(`H:${events.length}\n`)
+      }
+      async encodeEventBatch(events) {
+        encodedFrames.push(`batch:${events.length}`)
+        return Buffer.from(`B:${events.length}\n`)
+      }
+    }
+    const fp = new FakePersistence()
+    const stopSplit = installFrameSplit({ persistence: fp, eventsPerFrame: 10, diag: () => {} })
+    const batch25 = Array.from({ length: 25 }, (_, i) => ({ seq: i }))
+    await fp.encodeMaterialization({ id: 's' }, 0, batch25)
+    check('25 条事件按 limit=10 切为 header+10+10+5', encodedFrames, ['header:0', 'batch:10', 'batch:10', 'batch:5'])
+    stopSplit()
+  }
+
+  console.log('用例 11：tail-read 遇到末尾 torn tail 仍走尾部切片读取')
+  {
+    const tornPath = join(dir, 'torn-tail.jsonl.zstd')
+    const skippableSize = 4 * 1024 * 1024 + 16384
+    const skipHdr = Buffer.alloc(8)
+    skipHdr.writeUInt32LE(0x184D2A50, 0)
+    skipHdr.writeUInt32LE(skippableSize, 4)
+    const skipFrame = Buffer.concat([skipHdr, Buffer.alloc(skippableSize)])
+    const tailEvents = makeEvents(60)
+    const tailFrames = []
+    for (let i = 0; i < tailEvents.length; i += 15) tailFrames.push(frame(tailEvents.slice(i, i + 15)))
+    const tornResidue = Buffer.from([0x28, 0xb5, 0x2f])
+    writeFileSync(tornPath, Buffer.concat([frame([JSON.stringify(header)]), skipFrame, ...tailFrames, tornResidue]))
+
+    const res = await readTailEventsFromFile({ path: tornPath, maxMessages: 30, turnWindow: 3 })
+    check('torn tail 时仍命中尾部读取（fromFileStart=false）', res?.fromFileStart, false)
+    check('torn tail 时仅读取 4MB 尾窗而非全文件', res?.bytesRead, 4 * 1024 * 1024)
+    check('torn tail 时返回完整末尾 cursor', res?.cursor, tailEvents.at(-1).seq)
+  }
+
+  console.log('用例 12：catalog-fast 在 live 会话时不短路（退回原实现读取内存态）')
+  {
+    const { installCatalogFastPath } = await import('./lib/catalog-fast.js')
+    const cacheDir = join(dir, 'projcache')
+    mkdirSync(cacheDir, { recursive: true })
+    const sid = 'session-cat-live'
+    writeFileSync(join(cacheDir, `${sid}.json`), JSON.stringify({
+      record: {
+        rows: {
+          subagentCatalog: {
+            ver: 6,
+            seq: 10,
+            val: {
+              inheritedEventCount: 0,
+              head: { values: [{ version: 1, childId: 'disk-old', childCreatedAt: 1 }], previous: null },
+            },
+          },
+        },
+      },
+    }))
+
+    // 用临时模块名 list-children.js 触发白名单调用栈，只测 live vs cold 分支
+    const callerPath = join(dir, 'list-children.js')
+    writeFileSync(callerPath, 'export function callObserve(q, id) { return q.observeSession(id) }\n')
+    const { callObserve } = await import(pathToFileURL(callerPath).href)
+
+    const liveMap = new Map()
+    class FakeQuery {
+      async observeSession(id) {
+        return { source: 'live-orig', header: { id }, projections: { values: { subagentCatalog: [{ id: 'mem-new' }] } } }
+      }
+    }
+    const q = new FakeQuery()
+    const stopCat = installCatalogFastPath({ sessionQuery: q, sessions: liveMap, cacheDir, diag: () => {} })
+
+    // 冷会话：命中磁盘缓存快捷路径
+    const coldRes = await callObserve(q, sid)
+    check('冷会话 list-children 命中磁盘 projcache', coldRes.projections.values.subagentCatalog[0]?.id, 'disk-old')
+
+    // live 会话：退回原实现读取内存最新状态
+    liveMap.set(sid, { id: sid })
+    const liveRes = await callObserve(q, sid)
+    check('live 会话退回原实现而不返回过期磁盘缓存',
+      [liveRes.source, liveRes.projections.values.subagentCatalog[0]?.id], ['live-orig', 'mem-new'])
+    stopCat()
+  }
+
+  console.log('用例 13：profile installQueryProbe 卸载时不覆写后装的 query-fast 包装')
+  {
+    const { installQueryProbe } = await import('./lib/profile.js')
+    const { installQueryFastPath } = await import('./lib/query-fast.js')
+    class FakePersistence { async list() { return [] } }
+    class FakeQuery {
+      async readSurface() { return {} }
+      async readSession() { return { session: {}, inheritedEventCount: 0, events: [] } }
+      async listSessions() { return [] }
+    }
+    const qp = new FakePersistence()
+    const qq = new FakeQuery()
+    const origSurface = FakeQuery.prototype.readSurface
+    const origReadSession = FakeQuery.prototype.readSession
+
+    // 顺序一：先卸载内层 probe → 不能把外层 query-fast 的 readSession 覆盖成 origReadSession
+    const stopProbe1 = installQueryProbe({ sessionQuery: qq, diag: () => {} })
+    const probeReadSession1 = FakeQuery.prototype.readSession
+    const stopFast1 = installQueryFastPath({ sessionQuery: qq, persistence: qp, diag: () => {} })
+    const fastReadSession1 = FakeQuery.prototype.readSession
+
+    stopProbe1()
+    check('未被外层接管的 readSurface 已还原', FakeQuery.prototype.readSurface === origSurface, true)
+    check('已被 query-fast 接管的 readSession 未被 probe 覆盖',
+      FakeQuery.prototype.readSession === fastReadSession1, true)
+    stopFast1()
+    check('再卸载 query-fast 后退回其捕获的 probeReadSession',
+      FakeQuery.prototype.readSession === probeReadSession1, true)
+    // 清理回 origReadSession 以便继续验证逆序卸载
+    Object.defineProperty(FakeQuery.prototype, 'readSession', {
+      value: origReadSession, writable: true, configurable: true, enumerable: false,
+    })
+
+    // 顺序二：先卸载外层 query-fast，再卸载内层 probe → 回到 origReadSession
+    const stopProbe2 = installQueryProbe({ sessionQuery: qq, diag: () => {} })
+    const stopFast2 = installQueryFastPath({ sessionQuery: qq, persistence: qp, diag: () => {} })
+    stopFast2()
+    stopProbe2()
+    check('正常逆序卸载后 readSession 完全回到 origReadSession',
+      FakeQuery.prototype.readSession === origReadSession, true)
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })
@@ -1061,6 +1248,327 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
     check('没到水位时不产生 PRESSURE', lines.some((line) => line.startsWith('MEMOBUDGET-PRESSURE')), false)
     check('没到水位时不记泄压命中', st.pressureHits, 0)
     handle.stop()
+  }
+
+  // ---- 5. 宿主直接删 coldLogMemo 后的账本对账（PR #7）----
+  // 宿主的 persistBatch / persistHeader / truncateTornTail 会绕过 memoizeStoredLog
+  // 直接 coldLogMemo.delete(id)，这里守「账本跟着归零」且「不去篡改宿主 Map」。
+  console.log('\nmemo 账本对账（宿主直接删除 coldLogMemo 条目）')
+  {
+    const { installMemoBudget } = await import('./lib/memo-budget.js')
+    const memo = new Map()
+    class FakePersistence {
+      constructor() { this.coldLogMemo = memo }
+      memoizeStoredLog(id, value) { memo.set(id, value) }
+    }
+    const p = new FakePersistence()
+    const mb = installMemoBudget({ persistence: p, diag: () => {}, budgetBytes: 50 * MB })
+    p.memoizeStoredLog('s1', { events: [{ seq: 0 }, { seq: 1 }] })
+    p.memoizeStoredLog('s2', { events: [{ seq: 0 }] })
+    check('写入两条后账本 entries=2', mb.stats().entries, 2)
+
+    // 模拟宿主 persistBatch 直接 coldLogMemo.delete(id)
+    memo.delete('s1')
+    memo.delete('s2')
+    const afterHostDelete = mb.stats()
+    check('宿主删缓存后对账 entries 归零', afterHostDelete.entries, 0)
+    check('宿主删缓存后对账 usedBytes 归零', afterHostDelete.usedBytes, 0)
+    check('未篡改宿主 coldLogMemo.delete 方法', memo.delete === Map.prototype.delete, true)
+    mb.stop()
+  }
+}
+
+// ==========================================================================
+// 第五部分：slim-memo 正文补全闭环（PR #4，迁移到 0.5.9 结构）
+//
+// 守的是 issue #3：历史会话 / 热开 / 翻页正文全空。PR #4 的 8 条诉求里
+// 6 条在 0.5.9 仍然成立，这里逐条上锁。另 2 条（标记改 WeakSet / 冷会话
+// `prepare` 识别）早已在主树落地，用例只在前面「缺陷 A/C」处守着
+// `snapshotJsonValue` 不许变 undefined —— 那是本 PR 最危险的「合入即回退」
+// 陷阱，任何把标记退回自有 Symbol 键的改动都会把它打红。
+// ==========================================================================
+{
+  const { slimEvent, isSlimmedEvent } = await import('./lib/slim-events.js')
+  const { installSlimMemo } = await import('./lib/slim-memo.js')
+  const { installSurfaceBody, seedLooksSlim } = await import('./lib/surface-body-patch.js')
+  const { SurfaceBodyLoader, SURFACE_LOADED } = await import('./lib/surface-body.js')
+  const { installWriteGuard, isPlaceholderBody } = await import('./lib/write-guard.js')
+  const { installHistoryCap } = await import('./lib/history-cap.js')
+
+  const root = mkdtempSync(join(tmpdir(), 'firstpaint-refill-'))
+  try {
+    const slimHeader = (id) => ({ version: 4, id, createdAt: 1, cwd: 'C:\\x', isSeeded: false, delegationDepth: 0 })
+
+    console.log('\n用例 14：瘦身标记继承，且仍然零自有 Symbol 键（PR #4 诉求 1）')
+    {
+      const origUser = {
+        type: 'user/message',
+        seq: 0,
+        time: 1,
+        surfaceOp: 'append',
+        data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'image', source: { kind: 'file' } }, { type: 'text', text: '真实文本' }] },
+      }
+      const once = slimEvent(origUser)
+      const twice = slimEvent(once)
+      check('首次瘦身带标记', isSlimmedEvent(once), true)
+      check('二次瘦身继承标记（否则写盘防护漏判空正文）', isSlimmedEvent(twice), true)
+      check('二次瘦身仍零自有 Symbol 键', Reflect.ownKeys(twice).every((k) => typeof k !== 'symbol'), true)
+      if (host !== undefined) {
+        // 陷阱本身：宿主 `snapshotJsonValue` 拒绝任何自有 Symbol 键。
+        check('snapshotJsonValue(二次瘦身) 不是 undefined（陷阱守门）', host.values.snapshotJsonValue(twice) !== undefined, true)
+      }
+      const ptc = slimEvent({
+        type: 'tool/ptc-dispatch',
+        seq: 1,
+        time: 2,
+        data: { name: 'exec', content: [{ type: 'text', text: '工具输出' }] },
+      })
+      check('tool/ptc-dispatch 瘦身后也带标记', isSlimmedEvent(ptc), true)
+      check('ptc-dispatch 的 content 被清成空数组', ptc.data.content, [])
+      if (host !== undefined) {
+        check('snapshotJsonValue(瘦身 ptc-dispatch) 不是 undefined', host.values.snapshotJsonValue(ptc) !== undefined, true)
+      }
+    }
+
+    console.log('用例 15：slim-memo 跳过已瘦身条目（PR #4 诉求 2）')
+    {
+      const memo = new Map()
+      class FakePersistence {
+        constructor() { this.coldLogMemo = memo }
+        memoizeStoredLog(id, stored) { memo.set(id, stored) }
+      }
+      const persistence = new FakePersistence()
+      const slimMemo = installSlimMemo({ persistence, diag: () => {} })
+      const orig = {
+        type: 'user/message',
+        seq: 0,
+        time: 1,
+        data: { id: 'u1', role: 'user', content: [{ type: 'text', text: '正文' }] },
+      }
+      persistence.memoizeStoredLog('s1', { events: [orig] })
+      const first = memo.get('s1')
+      check('首次瘦身打上 slim=true', first.slim, true)
+      check('首次瘦身事件进标记表', isSlimmedEvent(first.events[0]), true)
+      persistence.memoizeStoredLog('s2', first)
+      const second = memo.get('s2')
+      check('已瘦身对象直接透传（不再产生第二份拷贝）', second === first, true)
+      check('透传事件标记仍在', isSlimmedEvent(second.events[0]), true)
+      const stats = slimMemo.stats()
+      check('透传计入 skipped', stats.skipped, 1)
+      check('透传不重复累加 slimmed', stats.slimmed, 1)
+      slimMemo.stop()
+    }
+
+    console.log('用例 16：seed 改认标记，不再靠单块空文本猜（PR #4 诉求 3）')
+    {
+      const slimMulti = slimEvent({
+        type: 'assistant/message',
+        seq: 0,
+        time: 1,
+        data: {
+          turn: 1,
+          step: 1,
+          message: {
+            id: 'a1',
+            role: 'assistant',
+            content: [
+              { type: 'reasoning', text: '想' },
+              { type: 'text', text: '答' },
+              { type: 'tool-call', callId: 'c1', name: 't' },
+            ],
+          },
+          stream: [],
+        },
+      })
+      check('认出多块 / 混合块瘦身事件（旧启发式漏判）', seedLooksSlim([slimMulti]), true)
+      check('未瘦身的 seed 判 false', seedLooksSlim([{
+        type: 'user/message', seq: 1, time: 1, data: { id: 'u2', role: 'user', content: [{ type: 'text', text: 'x' }] },
+      }]), false)
+      check('宿主本来就空的单块空文本不再误判为瘦身', seedLooksSlim([{
+        type: 'user/message', seq: 2, time: 1, data: { id: 'u3', role: 'user', content: [{ type: 'text', text: '' }] },
+      }]), false)
+
+      let loader1 = 0
+      let loader2 = 0
+      class FakeSessions {
+        prepare(_id, options) {
+          return { id: 's', log: [...(options?.seed ?? [])], derived: [], derivedNodes: 0, derivedGeneration: 0, surface: { nodes: [0] } }
+        }
+      }
+      const sessions = new FakeSessions()
+      const stop1 = installSurfaceBody({
+        sessions,
+        loader: { load: () => { loader1 += 1; return true }, snapshot: () => ({ nodes: 0, replaced: 0, ms: 0 }) },
+        diag: () => {},
+      })
+      const stop2 = installSurfaceBody({
+        sessions,
+        loader: { load: () => { loader2 += 1; return true }, snapshot: () => ({ nodes: 0, replaced: 0, ms: 0 }) },
+        diag: () => {},
+      })
+      sessions.prepare('s', { seed: [slimMulti] })
+      check('重复安装后切换到新 holder.loader（旧代码写 existing.loader 无效）', [loader1, loader2], [0, 1])
+      stop2()
+      stop1()
+    }
+
+    console.log('用例 17：回盘失败不锁死会话，可重试（PR #4 诉求 4）')
+    {
+      const realMulti = {
+        type: 'assistant/message',
+        seq: 0,
+        time: 1,
+        data: {
+          turn: 1,
+          step: 1,
+          message: { id: 'a1', role: 'assistant', content: [{ type: 'text', text: '真身正文' }] },
+          stream: [],
+        },
+      }
+      const missing = new SurfaceBodyLoader({ sessionsRoot: root, diag: () => {} })
+      const missingSession = {
+        id: 'session-not-on-disk',
+        log: [slimEvent(realMulti)],
+        derived: [],
+        derivedNodes: 0,
+        derivedGeneration: 0,
+        surface: { nodes: [0] },
+      }
+      check('文件不存在时回盘返回 false', missing.load(missingSession), false)
+      check('失败时不写 SURFACE_LOADED（否则永不再试）', missingSession[SURFACE_LOADED], undefined)
+
+      const retryDir = join(root, 'ws1', 'session-retry')
+      mkdirSync(retryDir, { recursive: true })
+      writeLog(retryDir, slimHeader('session-retry'), [[realMulti]])
+      const retrySession = {
+        id: 'session-retry',
+        log: [slimEvent(realMulti)],
+        derived: [],
+        derivedNodes: 0,
+        derivedGeneration: 0,
+        surface: { nodes: [0] },
+      }
+      const retry = new SurfaceBodyLoader({ sessionsRoot: root, diag: () => {} })
+      check('文件落盘后同一 session 重试成功', retry.load(retrySession), true)
+      check('重试补回正文', retrySession.log[0].data.message.content[0].text, '真身正文')
+      check('补全后才打 SURFACE_LOADED', retrySession[SURFACE_LOADED], true)
+    }
+
+    console.log('用例 18：write-guard 认 tool/ptc-dispatch 且不叠包（PR #4 诉求 5）')
+    {
+      const ptcSlim = slimEvent({
+        type: 'tool/ptc-dispatch',
+        seq: 0,
+        time: 1,
+        data: { name: 'exec', content: [{ type: 'text', text: '工具输出' }] },
+      })
+      check('isPlaceholderBody 认出瘦身 ptc-dispatch（旧白名单漏放）', isPlaceholderBody(ptcSlim), true)
+      check('isPlaceholderBody 对普通事件仍为 false', isPlaceholderBody({ type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } }), false)
+
+      class FakeWriter {
+        async persistBatch() { return 'written' }
+      }
+      const writer = new FakeWriter()
+      const original = FakeWriter.prototype.persistBatch
+      const stop1 = installWriteGuard({ persistence: writer, sessionsRoot: root, diag: () => {} })
+      const afterFirst = FakeWriter.prototype.persistBatch
+      const stop2 = installWriteGuard({ persistence: writer, sessionsRoot: root, diag: () => {} })
+      check('二次安装不叠包（PATCHED 真的赋值了）', FakeWriter.prototype.persistBatch === afterFirst, true)
+
+      let threw
+      try {
+        await writer.persistBatch({ id: 'session-nofile' }, [ptcSlim])
+      } catch (error) {
+        threw = /WRITEGUARD|seq gap|refus/i.test(String(error?.message ?? '')) ? 'refused' : String(error?.message)
+      }
+      check('补不到真身时整批拒绝，绝不把空 content 写盘', threw, 'refused')
+
+      stop2()
+      stop1()
+      check('卸载后还原 persistBatch', FakeWriter.prototype.persistBatch === original, true)
+    }
+
+    console.log('用例 19：历史页补正文不被 stripStreams 抹空，冷会话也补（PR #4 诉求 6）')
+    {
+      const sid = 'session-hist-refill'
+      const sessionDir = join(root, 'ws1', sid)
+      mkdirSync(sessionDir, { recursive: true })
+      const realEvents = [
+        { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+        { type: 'user/message', seq: 1, time: 2, surfaceOp: 'append', data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '问题正文' }] } },
+        { type: 'assistant/message', seq: 2, time: 3, surfaceOp: 'append', data: { turn: 1, step: 1, message: { id: 'a1', role: 'assistant', source: { kind: 'assistant' }, content: [{ type: 'text', text: '回答正文' }] }, stream: [{ type: 'chunk', chunk: { type: 'text-delta', text: '答' } }] } },
+        { type: 'turn/end', seq: 3, time: 4, data: { turn: 1, reason: { kind: 'completed' } } },
+      ]
+      writeLog(sessionDir, slimHeader(sid), [realEvents])
+      const slimRecords = realEvents.map((event) => ({ type: 'event', event: slimEvent(event) }))
+      class FakeHistory {
+        constructor() { this.ctx = { sessions: new Map() } }
+        async events() { return { records: slimRecords, hasMore: false } }
+      }
+      const history = new FakeHistory()
+      const rangeReader = createRangeReader({ sessionsRoot: root, diag: () => {} })
+      const stopCap = installHistoryCap({
+        sessionController: { historyController: history },
+        trimStream: true,
+        rangeReader,
+        diag: () => {},
+      })
+      const page = await history.events({ address: { kind: 'session', sessionId: sid }, beforeSeq: 4 })
+      check('冷会话（store 里没有实例）也补回 user 正文', page.records[1].event.data.content[0].text, '问题正文')
+      check('补回的 assistant 正文没被 stripStreams 抹掉', page.records[2].event.data.message.content[0].text, '回答正文')
+      check('补回后的 assistant.stream 仍被裁成空数组', page.records[2].event.data.stream, [])
+      stopCap()
+    }
+
+    console.log('用例 20：follow 首屏补正文（热未收窄 / 冷回退，PR #4 诉求 7）')
+    {
+      const sid = 'session-follow-refill'
+      const sessionDir = join(root, 'ws2', sid)
+      mkdirSync(sessionDir, { recursive: true })
+      const realEvents = [
+        { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+        { type: 'user/message', seq: 1, time: 2, surfaceOp: 'append', data: { id: 'u1', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '首屏正文' }] } },
+        { type: 'turn/end', seq: 2, time: 3, data: { turn: 1, reason: { kind: 'completed' } } },
+      ]
+      writeLog(sessionDir, slimHeader(sid), [realEvents])
+      const slimSnapshot = {
+        type: 'snapshot',
+        cursor: 2,
+        records: realEvents.map((event) => ({ type: 'event', event: slimEvent(event) })),
+        hasMore: false,
+        assistantStream: { revision: 0 },
+      }
+
+      const openOnce = async ({ cold }) => {
+        class FakeController {
+          async *follow() { yield slimSnapshot }
+        }
+        const controller = new FakeController()
+        const cleaners = []
+        apply({
+          logger: { info: () => {}, warn: () => {} },
+          sessions: { get: () => (cold ? undefined : { id: sid }) },
+          sessionPersistence: { root, stat: async () => undefined },
+          sessionQuery: {},
+          effect: (fn) => { cleaners.push(fn()) },
+          get sessionController() { return controller },
+        }, { maxMessages: 60 })
+        const out = []
+        for await (const frame of controller.follow(
+          { address: { kind: 'session', sessionId: sid }, maxMessages: 30 },
+          new AbortController().signal,
+        )) out.push(frame)
+        for (const clean of cleaners) clean?.()
+        return out
+      }
+
+      const warm = await openOnce({ cold: false })
+      check('热未收窄分支的 snapshot 正文已补回', warm[0].records[1].event.data.content[0].text, '首屏正文')
+      const coldOut = await openOnce({ cold: true })
+      check('冷回退分支的 snapshot 正文已补回', coldOut[0].records[1].event.data.content[0].text, '首屏正文')
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true })
   }
 }
 

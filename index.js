@@ -152,6 +152,39 @@ function sessionsRootPath() {
 }
 
 /**
+ * 解析「会话日志根目录」。
+ *
+ * ## 优先用宿主自己报的根（PR #4 诉求 7）
+ *
+ * `sessionPersistence.root` 是宿主真正的落盘根，满足三种本插件猜不到的场景：
+ *   - 隔离 `DSH_HOME`（测试/多实例）：环境变量与本插件进程可能不是同一套；
+ *   - 自定义数据目录（宿主配置里改过路径）；
+ *   - 宿主内部把 root 归一化过（相对路径 / 大小写 / 符号链接）。
+ *
+ * 猜错的后果不是「慢」而是「补不到正文」：`range-reader` 只认
+ * `<root>/<workspace>/<id>/session.v4.jsonl.zstd`，根错了就是一片
+ * `RANGE-MISS`，界面永久空白，写盘防护还会因此整批拒绝。
+ *
+ * 顺序：`config.sessionsRoot`（显式覆盖，留给测试/排障）→ 宿主 root →
+ * 本插件按 `DSH_HOME` 推导（与诊断日志同一套解析，保证同树）。
+ *
+ * @param {object} ctx - 插件上下文。
+ * @param {object | undefined} config - 插件配置。
+ * @returns {string} 会话根目录。
+ */
+function resolveSessionsRoot(ctx, config) {
+  if (typeof config?.sessionsRoot === 'string' && config.sessionsRoot !== '') return config.sessionsRoot
+  let hostRoot
+  try {
+    hostRoot = ctx?.sessionPersistence?.root
+  } catch {
+    hostRoot = undefined
+  }
+  if (typeof hostRoot === 'string' && hostRoot !== '') return hostRoot
+  return sessionsRootPath()
+}
+
+/**
  * 诊断日志缓冲：**绝不**在关键路径上做同步文件 I/O。
  *
  * 旧实现每行都 `statSync` + `appendFileSync`：前者是同步 syscall，
@@ -832,10 +865,9 @@ let refilledTotal = 0
  *
  * @param {object} frame - `follow` 产出的帧。
  * @param {string | undefined} sessionId - 会话 id。
- * @param {object} ctx - 插件上下文。
  * @returns {object} 补过的帧（无需补时原样返回）。
  */
-function refillSnapshotBodies(frame, sessionId, ctx) {
+function refillSnapshotBodies(frame, sessionId) {
   if (bodyRangeReader === undefined || sessionId === undefined) return frame
   if (frame?.type !== 'snapshot' || !Array.isArray(frame.records)) return frame
 
@@ -853,17 +885,17 @@ function refillSnapshotBodies(frame, sessionId, ctx) {
   }
   if (need === 0) return frame
 
-  let session
-  try {
-    session = ctx?.sessions?.get(sessionId)
-  } catch {
-    return frame
-  }
-  if (session === undefined) return frame
-
+  // ## 不再要求会话是「活会话」（PR #4 诉求 7）
+  //
+  // 早先要 `ctx.sessions.get(sessionId)` 拿到 Session 实例，拿不到就整帧
+  // 放弃补正文。但热会话在 resume 之前、以及冷回退路径里，store 里都可能
+  // 还没有实例 —— 于是「有瘦身事件但补不回来」变成永久空白。
+  //
+  // `rangeReader` 只用 `session.id` 定位文件（`locate()` 按
+  // `<root>/<workspace>/<id>/` 逐个 workspace 找），所以传 `{ id }` 就够。
   let real
   try {
-    real = bodyRangeReader(session, lo, hi + 1)
+    real = bodyRangeReader({ id: sessionId }, lo, hi + 1)
   } catch {
     return frame
   }
@@ -1020,7 +1052,7 @@ function installPatch(ctx, config, prefetch) {
           // 后续切换就不会再来 abort 这条流（否则界面刚渲染就被打断）。
           if (entry !== undefined) entry.settled = true
         }
-        yield refillSnapshotBodies(frame, sessionId, ctx)
+        yield refillSnapshotBodies(frame, sessionId)
       }
       return
     }
@@ -1110,17 +1142,21 @@ function installPatch(ctx, config, prefetch) {
         return
       }
 
-      // 尾部读没成功：回到原实现，先启动再把它的首帧原样转交。
+      // 尾部读没成功：回到原实现，先启动再把它的首帧转交（若有瘦身事件同样补正文）。
+      //
+      // PR #4 诉求 7：这条回退分支早先原样透传。但「尾部读失败」恰恰常发生在
+      // 瘦身会话上（`coldLogMemo` 命中时文件句柄/索引状态与常规路径不同），
+      // 一旦透传，用户看到的就是整屏空正文。
       if (startInner()) {
         try {
           const first = await pending
           if (first.done === true) return
-          yield first.value
+          yield refillSnapshotBodies(first.value, sessionId)
           for (;;) {
             if (aborted()) return
             const next = await inner.next()
             if (next.done === true) return
-            yield next.value
+            yield refillSnapshotBodies(next.value, sessionId)
           }
         } finally {
           await inner.return?.(undefined)
@@ -1129,7 +1165,12 @@ function installPatch(ctx, config, prefetch) {
       }
     }
 
-    yield* original.call(this, request, merged)
+    // 兜底透传：同样逐帧补正文（PR #4 诉求 7）。
+    // 这条分支覆盖「热会话无需收窄」「非会话地址」「冷开尾部读与启动双双失败」
+    // 三种情形，早先直接 `yield*` 透传，瘦身会话首屏必空。
+    for await (const frame of original.call(this, request, merged)) {
+      yield refillSnapshotBodies(frame, sessionId)
+    }
   }
 
   Object.defineProperty(proto, 'follow', {
@@ -1260,6 +1301,8 @@ export function apply(ctx, config) {
   //
   // 成本：正常发消息的批次是 1~2 条新事件（不含占位），零开销。只有批量
   // 补写历史那种本不该发生的情形才会回盘。
+  const sessionsRoot = resolveSessionsRoot(ctx, config)
+
   let writeGuard = () => {}
   ctx.effect(
     () => {
@@ -1269,7 +1312,7 @@ export function apply(ctx, config) {
         // `rangeReader` 靠它定位 `~/.dsh/sessions/<ws>/<id>/session.v4.jsonl.zstd`。
         // 不传时每次回盘都是 `RANGE-MISS` → 骨架一律补不到 → 整批被拒
         // （曾经是「一律丢弃」，那会写出 seq 空洞、让会话永久不可读）。
-        sessionsRoot: config?.sessionsRoot ?? sessionsRootPath(),
+        sessionsRoot,
         // 按 id 取活动 Session：写盘防护靠它把「同 seq 在内存里是骨架」的
         // 克隆体也认出来（WeakSet 标记不跨 structuredClone 边界）。
         // 没有这层，克隆过的骨架会被当成合法的空消息写进磁盘，
@@ -1307,7 +1350,7 @@ export function apply(ctx, config) {
   //   试过「只看 shadowedSeqs 预测」，18 个会话里 15 个精确、3 个各差 1 条。
   //   replace 的嵌套语义与 sourceEventSeqs 的引用关系耦合，启发式复刻不了。
   //   老老实实跑 fold —— Session 构造本来就会跑，只是拿 surface.nodes 而已。
-  const surfaceLoader = new SurfaceBodyLoader({ diag })
+  const surfaceLoader = new SurfaceBodyLoader({ sessionsRoot, diag })
   let surfaceBody = () => {}
   ctx.effect(
     () => {
@@ -1338,7 +1381,7 @@ export function apply(ctx, config) {
   //
   // `rangeReader` 与窗口化日志共用同一个实例：帧索引按会话 LRU 缓存，
   // 两处复用能省掉重复建索引（实测 48062 帧的会话建索引约 30 ms）。
-  bodyRangeReader = createRangeReader({ diag })
+  bodyRangeReader = createRangeReader({ sessionsRoot, diag })
   ctx.effect(
     () => installHistoryCap({
       sessionController: ctx.sessionController,
@@ -1432,7 +1475,9 @@ export function apply(ctx, config) {
   // （43.5 MB 文件、82,444 行、峰值堆 +342 MB），而需要的 catalog 事件只有 240 条。
   // 磁盘投影缓存里已有折叠好的结果，命中即返回；非 list-children 调用方一律走原实现。
   ctx.effect(
-    () => installCatalogFastPath({ sessionQuery: ctx.sessionQuery, diag }),
+    // 通过 `sessions` 判 live：磁盘 projcache 只反映已落盘的投影，live 会话内存里
+    // 可能刚派生了子代理还没刷新到缓存，命中它会返回过期列表，必须退回原实现。
+    () => installCatalogFastPath({ sessionQuery: ctx.sessionQuery, sessions: ctx.sessions, diag }),
     'session-firstpaint: catalog fast path',
   )
   // 会话列表 header 缓存：`persistence.list()` 每次 2.0~2.7 秒（2,072 个会话），
@@ -1565,7 +1610,10 @@ export function apply(ctx, config) {
         fastRestore: resolveFastRestore(config),
         // 按区间读取（双滑窗的「上翻窗」数据源）：只解压涉及的那几百个帧，
         // 实测 1500 条约 100 ms，单条约 5 ms。不再全量回盘。
-        rangeRead: createRangeReader({ diag }),
+        // **复用上方的 `bodyRangeReader`**（历史页补全与 follow 补正文共用的那个实例）：
+        // 两处共用同一个帧索引 LRU 缓存（实测 48062 帧的会话建索引约 30 ms）。
+        // 这里若再 `createRangeReader` 一次，等于每处各建一份索引，白花这 30 ms。
+        rangeRead: bodyRangeReader,
         // 列存（形态 B）：只对**只读会话**接管 log。默认关；
         // 关掉时下面三个参数完全不生效，也不装载列存模块（惰性 import）。
         compact: compactEnabled,
