@@ -18,7 +18,116 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { constants, zstdCompressSync } from 'node:zlib'
 
-import { apply, lastColdOpen } from './index.js'
+// ==========================================================================
+// 子进程 worker 分支（`--mem-worker <n>`）——必须留在**主测试流程之前**
+//
+// 硬指标那一节必须在**全新进程**里量 heap：同进程里上一轮 `Session.create`
+// 的深拷贝/冻结产物还没被 GC 回收，量下一个 n 时 `base` 被抬高、`resident`
+// 被压小（实测 100k 只报 0.49 MB，斜率变成负数）。
+//
+// 这个 worker 以前是 `tools/mem-worker.mjs`，但 `tools/` **不进发布包** ——
+// 干净 clone 上 `node --expose-gc test.mjs` 会在这里挂 5 项（3 个 n 各一条
+// + 单调递增 + 斜率有限，斜率还会算成 NaN）。所以 worker 改成**跑 test.mjs
+// 自己**：命中 `--mem-worker` 就先量、打印一行 JSON、`process.exit(0)`，
+// 不进主测试流程，也不 import `./index.js`（那些副作用在 worker 里纯属白做）。
+//
+// 用法：node --expose-gc test.mjs --mem-worker <n>
+// 输出：最后一行 JSON `{ n, resident, skels, logLen, before, after }`
+// ==========================================================================
+
+/** 宿主模块根目录（DSH 安装目录下的 @deepseek-ai）。 */
+const HOST_ROOT = process.env.DSH_HOST_MODULES
+  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+
+/** 在纯净子进程里量一个 n 的窗口化骨架常驻堆，返回退出码。 */
+async function runMemWorker(n) {
+  if (!Number.isInteger(n) || n <= 0) {
+    console.error('用法：node --expose-gc test.mjs --mem-worker <n>')
+    return 2
+  }
+
+  const { installWindowedLog } = await import('./lib/windowed-log.js')
+  const { isSkeletonEvent } = await import('./lib/slim-events.js')
+
+  const base = `file:///${HOST_ROOT.replace(/^\/+/, '')}`
+  const { Session } = await import(`${base}/dsh-session/lib/index.js`)
+
+  const gc3 = () => {
+    for (let i = 0; i < 3; i++) globalThis.gc()
+    return process.memoryUsage().heapUsed
+  }
+
+  /** 造一个「真实形态」会话：绝大多数是 log-only，约 10% 是 surface 消息。 */
+  function makeLive(count, tag) {
+    const out = []
+    let s = 0
+    const push = (e) => { e.seq = s++; out.push(e) }
+    push({
+      type: 'system/message', time: 1, surfaceOp: 'append',
+      data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
+    })
+    while (s < count) {
+      push({ type: 'turn/start', time: 2 + s, data: { turn: 1 } })
+      push({ type: 'step/start', time: 3 + s, data: { turn: 1, step: s } })
+      if (s % 10 === 0) {
+        push({
+          type: 'user/message', time: 4 + s, surfaceOp: 'append',
+          data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+        })
+      }
+    }
+    return out.slice(0, count)
+  }
+
+  class MemStore {
+    constructor(events) {
+      this.map = new Map()
+      this.src = events
+    }
+    prepare(id, options) {
+      const meta = options?.meta ?? { version: 4, id, createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+      const session = Session.create(id, options?.seed, meta, options?.inheritedEventCount, [])
+      session.header = meta
+      session.__src = this.src
+      this.map.set(id, session)
+      return session
+    }
+  }
+
+  const header = { version: 4, id: 'session-mem', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+
+  const before = gc3()
+  let events = makeLive(n, `s${n}`)
+  const store = new MemStore(events)
+  const handle = installWindowedLog({
+    sessions: store,
+    windowEvents: 2000,
+    enabled: true,
+    rangeRead: (session, from, to) => (session.__src ?? []).slice(from, to).map((e) => structuredClone(e)),
+    diag: () => {},
+  })
+  const live = store.prepare('session-mem', { seed: events, meta: header })
+  let skels = 0
+  for (const e of live.log) if (isSkeletonEvent(e)) skels += 1
+  const logLen = live.log.length
+
+  // 切断全部指向「原始完整事件数组」的引用，否则量到的是两份数据。
+  events = null
+  store.src = null
+  live.__src = null
+  handle.stop()
+
+  const after = gc3()
+  console.log(JSON.stringify({ n, resident: after - before, skels, logLen, before, after }))
+  return 0
+}
+
+const MEM_WORKER_AT = process.argv.indexOf('--mem-worker')
+if (MEM_WORKER_AT !== -1) {
+  process.exit(await runMemWorker(Number(process.argv[MEM_WORKER_AT + 1])))
+}
+
+const { apply, lastColdOpen } = await import('./index.js')
 
 let failures = 0
 function check(label, actual, expected) {
@@ -326,9 +435,7 @@ try {
 //                            / image/offload: image index 0 does not exist
 // ==========================================================================
 
-/** 宿主模块根目录（DSH 安装目录下的 @deepseek-ai）。 */
-const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+// `HOST_ROOT` 已在文件顶部（worker 分支之前）定义，这里与 worker 共用同一份。
 
 /** 加载宿主模块；拿不到就跳过这一部分（换机器跑离线测试时不至于全红）。 */
 async function loadHost() {
@@ -727,17 +834,19 @@ if (host === undefined) {
     // zstd 帧粒度下（48,544 帧装 100,975 条，中位数 2 条/帧）一次全量遍历
     // 要 5,816 ms，比 `Session.create` 还慢 2.7 倍，故只能走 Θ(n) + 小常数。
     {
-      // 每个 n 都在**全新子进程**里量（tools/mem-worker.mjs）。
+      // 每个 n 都在**全新子进程**里量 —— 子进程跑的就是本文件自己的
+      // `--mem-worker <n>` 分支（以前是 `tools/mem-worker.mjs`，但 `tools/`
+      // 不进发布包，干净 clone 上这一节会整片挂掉）。
       //
       // 为什么不能同进程连测：上一轮 `Session.create` 的深拷贝/冻结产物在量
       // 下一个 n 的 `base` 时还没被 GC 回收，`base` 被抬高、`resident` 被压小
       // —— 实测 100k 那一行只报 0.49 MB，斜率算成 −7.3 B/ev（负数）。
       // `tools/host-contract.mjs` 早记过这条方法论：**每形态独立子进程，
       // 纯净进程里才是真值**。
-      const workerPath = fileURLToPath(new URL('./tools/mem-worker.mjs', import.meta.url))
+      const selfPath = fileURLToPath(import.meta.url)
       const rows = []
       for (const n of [10000, 50000, 100000]) {
-        const run = spawnSync(process.execPath, ['--expose-gc', workerPath, String(n)], {
+        const run = spawnSync(process.execPath, ['--expose-gc', selfPath, '--mem-worker', String(n)], {
           encoding: 'utf8', timeout: 600000,
         })
         // worker 末尾打印一行 JSON：{ n, resident, skels, logLen, before, after }

@@ -25,7 +25,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | **内存快顶到上限时自己先腾地方，不等着崩** | 兜底阀触发实测 `reclaimed=200MB`（缓存账本口径），真堆 **880 MB → 556 MB（回收 324 MB）** | `CHANGELOG.md` 0.5.8「`memoHeapHighWaterMb` … pressure backstop」节；配置见 4.3 该键 |
 | **不放心可以自己验，也可以一键关掉** | `node --expose-gc test.mjs` **92 √ / 0 ×**；停用只在 profile 里加 `disabled: true`，卸载即还原 | `CHANGELOG.md` 0.5.8 同一节；停用方法见 4.1 |
 
-**代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 11 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
+**代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 12 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
 
 ---
 
@@ -119,7 +119,51 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 
 ## 四、开关与配置
 
-### 4.1 停用（不改代码）
+### 4.1 启用（必须登记 `dsh.profile.bundles`）与停用（不改代码）
+
+**本包是 bundle 型插件，装载只认 profile `package.json` 的 `dsh.profile.bundles`。**
+`package.json` 里声明了 `dsh.bundle.patch: ./cordis.patch.yml`，宿主启动时只把 **`dsh.profile.bundles` 数组里的
+每个包当成一层**来组装，再读该层自己的 `cordis.patch.yml`（本包是 `- insert: - id: session-firstpaint`）。
+**没进这个数组 = 这一层根本不参与组装**，所以下面这些做法实测都装不上（远端干净机器逐条试过）：
+
+| 只做了这一步 | 结果 |
+|---|---|
+| profile `cordis.patch.yml` 加 `- id: session-firstpaint` + `name:` + `config:` + `disabled: false` | **不装载** |
+| 再把 `<profile>\node_modules\dsh-session-firstpaint` 做成指向包目录的 junction | **不装载** |
+| 再在 profile `package.json` 的 `dependencies` 写 `"link:…"`，并用宿主自带 pnpm 真 `install`（产出 `.modules.yaml` / `pnpm-lock.yaml`） | **不装载** |
+| **把包名写进 `dsh.profile.bundles`** | **立刻装载** |
+
+> 为什么容易踩：`dsh-plugin-manager` 的 `reconcile()` 只对**本次 install 新加的 dependency** 自动
+> `bundles.push(name)`（`@deepseek-ai/dsh-plugin-manager/lib/index.js`；函数里有 `if (beforeDeps.has(name)) continue`）。
+> 用 `link:` / junction / 手改 `dependencies` 装上时它已是「已有依赖」，**不会**替你登记。
+
+**正确步骤（三步，缺一不可）**
+
+1. 让包在 profile 里可解析：profile `package.json` 的 `dependencies` 加
+   `"dsh-session-firstpaint": "link:<本包绝对路径>"`（或 `file:` / npm 版本号），并在 profile 目录用宿主自带 pnpm 真装一次
+   （`<安装目录>\resources\runtime\primary-runtime\dependencies\node\bin\node.exe`；同目录 `versions.json` 里有 pnpm 版本）。
+2. 把包名登记进 **`dsh.profile.bundles`**：
+
+   ```json
+   {
+     "dependencies": { "dsh-session-firstpaint": "link:C:/path/to/dsh-session-firstpaint" },
+     "dsh": { "profile": { "bundles": ["@deepseek-ai/dsh-base", "…", "dsh-session-firstpaint"] } }
+   }
+   ```
+
+3. **重启 DSH**（`dsh.profile.bundles` 变化不是热重载）。
+
+**profile 的 `cordis.patch.yml` 只负责配置覆盖，不负责装载**——`id` / `name` / `config` 是给已组装条目用的：
+
+```yaml
+- id: session-firstpaint
+  name: dsh-session-firstpaint
+  config:
+    maxMessages: 80
+    windowEnabled: true
+```
+
+#### 停用（不改代码）
 
 在 profile 的 `cordis.patch.yml` 里该条目加 `disabled: true`：
 
@@ -231,6 +275,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | 9 | provenance 的 `session/disposed` 在**真实宿主**里未验证 | `PROVENANCE-LEAK.md` 「剩余风险 5」 | 收不到 disposed 时由 `PROVENANCE_MAX=64` 的 LRU 兜底（最坏 64 × 3.47 MB ≈ 222 MB） |
 | 10 | ~~`memoHeapHighWaterMb` 是**无效配置**~~ **已修复（接上，不是移除）** | 见 4.3 该键行与 4.4 记录 | 原缺陷是「解析了但 `installMemoBudget` 收不到」：现在参数被接收并生效，触发时打 `MEMOBUDGET-PRESSURE … reclaimed=<MB>`；`test.mjs` 有 near-budget 断言守着（`reclaimed` 必须 > 0）。**不要再按「与 heapGuardMb 重复」把它删掉**——GC 收垃圾，不收缓存持有的活对象 |
 | 11 | 文档层面的残留过期结论 | `CONSUMERS.md` §0/§6 说「三处回盘判据只认 `isSlimmedEvent`、对骨架形同虚设」 | **代码已修**：`surface-body.js:255`、`history-cap.js:121`、`write-guard.js:106/187` 均已接 `isSkeletonEvent`（本轮核对）。该报告在这一点上已过期，引用前按符号名复核 |
+| 12 | **「按文档装不上」：只写 `cordis.patch.yml` 不装载** | 本包 `package.json` 的 `dsh.bundle.patch`；宿主 `dsh-app-boot` 只把 `dsh.profile.bundles` 里的包当层来组装；`dsh-plugin-manager` 的 `reconcile()` 只对**本次 install 新加的** dependency 自动 `bundles.push` | **必须把 `dsh-session-firstpaint` 登记进 profile `package.json` 的 `dsh.profile.bundles` 再重启 DSH**；profile 的 `cordis.patch.yml` 只做 config 覆盖（及 `disabled: true` 停用），不能替代装载。步骤见 4.1 |
 
 ---
 
