@@ -1,5 +1,394 @@
 # Changelog
 
+## 0.5.8 (2026-12-08)
+
+Released. `package.json` says `0.5.8` (unchanged by this entry — the version was already
+bumped before the docs were brought in line). Each included change carries the measurement
+that justifies it.
+
+**In this version:** fork/restore fast path (`Session.fromRestore(…, 'shared-frozen')`), the
+`memoHeapHighWaterMb` pressure backstop actually wired in, the provenance leak fix
+(`releaseProvenance` now called), the acceptance metric switched to real heap, and the docs
+that record the disk-backfill ruling.
+
+**Not in this version:** the columnar compact log (`lib/compact-log.js`) — still a prototype,
+not wired into `index.js`, contract verdict unresolved. Deferred to 0.5.9; its notes are moved
+to the "Not in this version" section below rather than dropped.
+
+**Verification status (stated honestly):** the offline probes are green, per the records kept in
+this repo — `test.mjs` **92 √ / 0 ×**, `probe-persistence` **44/44**, `probe-validators` **PASS**,
+`probe-fast-restore` **61 checks**, `probe-provenance-leak` **exit 0**, `probe-e2e` on `2f6ffdc8`
+**exit 0** with **17 checks** all PASS (`E2E.md` §1.0; the older `19 × 4 = 76/76` figure came from
+a now-retired `record()` counting convention, `E2E.md` §0.3 note). The **real-machine check — an
+independent DSH install on a second Windows machine — was NOT completed when this version was
+frozen.** So this entry claims **no** on-line validation and **no** real-host pass; the offline
+probes run on the system `node` v26.7.0 (see the「运行时口径」paragraph in `README.md`), not on the host's own
+v24.21.0 runtime.
+
+### fork/restore fast path — `Session.fromRestore(…, 'shared-frozen')`
+
+`SessionStore.fork` spent ~97% of its time in `snapshotJsonValue` + `deepFreeze` on a seed
+that is already the parent session's deeply frozen log. `Session.create` is intercepted for
+seeds the plugin has just registered (a `WeakSet`), and those are switched to the host's
+restore channel: every validation still runs, nothing is copied or frozen.
+
+Measured (`tools/probe-fast-restore.mjs`, 61 checks, exit 0): synthetic 100,001-event fork
+**1,770 ms → 155 ms** (11.4×); real `c6fe563f` (100,975 events) **6,933 → 162 ms**, rerun
+**7,316 → 168 ms** (~43×). Body and surface nodes stay `isDeepStrictEqual` with the baseline,
+and the fast path shares the parent's event objects (`log[i] === parent.log[i]`). Unfrozen,
+partially frozen or non-JSON seeds **SKIP** back to the host copy path with a diagnostic.
+
+### provenance leak fixed — bounded, with an LRU backstop
+
+`MARKERS.provenance` is a `globalThis` map keyed by sessionId; windowing registered one
+`Map` entry per skeleton and nothing ever released it. Only the fork path accumulated:
+one 100k-event skeletonisation is 3.47 MB, i.e. **+3.50 MB per fork, unbounded** — 20 forks
+cost +70 MB and never came back.
+
+Now three layers: `session/disposed` → `releaseProvenance`, `PROVENANCE_MAX = 64` LRU
+(with hit-promotion so a session that is writing is not evicted), and a one-shot
+`sweepProvenance` with a 30 s age gate at install time (a `prepare` → `enter` gap makes a
+plain liveness check delete live entries).
+
+Measured: **+3.50 MB/fork → +0.022 MB/fork**; 20 forks **+70 MB → +0.44 MB**; with no
+`disposed` events at all the map plateaus at 64 entries (≈222 MB worst case).
+
+### Acceptance metric switched to real heap
+
+The old "skeleton resident MB" was `Buffer.byteLength(JSON.stringify(event))` — JSON text,
+which is 1.8–2.1× smaller than the real heap, so every reported `B/event` was about half the
+truth. The metric is now: **(a)** absolute resident MB per n, the primary number; **(b)**
+real-heap `B/event` slope, measured in **one fresh child process per n** and recorded
+honestly with **no upper threshold** (Θ(n) is forced by `seq = log.length`, so the slope can
+only be reduced, never removed); **(c)** 3-round GC convergence.
+
+Measured this run: n = 10k / 50k / 100k → **2.47 / 13.30 / 26.40 MB** (slope **278.8–278.9
+B/event**, two consecutive runs, both green); 3-round increments **7.75 → 2.01 → 0.08 MB**.
+`B/ev < 30` is retired: 30 is an arbitrary
+number, and the only ways to reach it trade host semantics for it. Definition, including why
+the metric must still be kept: `DECISIONS.md` §4.
+
+### Disk backfill ruled out by measurement
+
+New probe `tools/probe-frame-io.mjs` (read-only). On `c6fe563f`: 100,975 events live in
+**48,544 zstd frames**, p50 **2 events/frame** (p90 4). One full cold traversal (decompress +
+`JSON.parse` every line) costs **5,816–5,932 ms**, which is **2.7× slower** than
+`Session.create` (2,192 ms) — so "keep the prose on disk and read it back on demand" has a
+floor above the slowest path it was supposed to replace. The host's largest single read-back
+span is 13,468 events → **~7,400 frames**, so a frame LRU cannot cover it either (512 frames
+→ a single span misses ≈6,900 frames ≈830 ms, derived). The proxy view therefore keeps an
+in-memory columnar backing and the answer to "why not O(1)" is recorded once, with sources:
+`DECISIONS.md` §2–§3.
+
+### `memoHeapHighWaterMb` was silently dropped — now wired as the pressure backstop
+
+The defect was real: `index.js` parsed `memoHeapHighWaterMb` and passed `heapHighWaterBytes` into
+`installMemoBudget`, which did not accept that parameter, and `MEMO_BUDGET_DEFAULTS` had no such
+field — so the value was silently discarded and the key did nothing.
+
+Fixed by **wiring it in, not deleting it**: `lib/memo-budget.js` now has
+`DEFAULT_HEAP_HIGH_WATER_BYTES = 2600 MB` and `PRESSURE_COOLDOWN_MS = 10000 ms`, plus
+`relievePressure()`, which evicts the decode cache to `budget / 2` when `heapUsed` is above the
+water mark. Diagnostics: `MEMOBUDGET-PRESSURE heap=… used=… after=… reclaimed=… highWater=…
+entries=… hits=…`, `MEMOBUDGET-ARMED … pressureHighWater=…`, and `stats()` now reports
+`heapHighWaterBytes` / `pressureHits` / `pressureReclaimedBytes`.
+
+**Why it must stay, even though its water mark is above `heapGuardMb`**: `heapGuardMb` triggers
+`HeapProfiler.collectGarbage`, which can only reclaim *garbage*. Decode results still referenced
+by `coldLogMemo` are fully reachable, so GC reclaims none of them. This backstop instead calls
+`evictTo(budget / 2)` — it actively drops those references — and is therefore the only action
+that actually lowers the heap. A backstop water mark above the GC water mark is the design, not
+dead code.
+
+Measured near budget (not the degenerate case that once logged `used=10MB`): with the 500 MB
+budget filled, inserting 20 MB produced
+`MEMOBUDGET-PRESSURE heap=903MB used=420MB after=220MB reclaimed=200MB` and the real heap went
+**880 MB → 556 MB** (**324 MB reclaimed**) while a 300 MB ballast stayed reachable throughout.
+Regression: `node --expose-gc test.mjs` **92 √ / 0 ×** (including the near-budget assertions that
+require `reclaimed > 0`), `probe-persistence` **44/44**, `probe-validators` **PASS**.
+
+### Not in this version — columnar compact log (`lib/compact-log.js`), deferred to 0.5.9
+
+`lib/compact-log.js` is **not part of 0.5.8**: still a prototype, still not wired into
+`index.js`, host-contract verdict still unresolved. The notes below are moved out of the
+release body verbatim so 0.5.9 does not have to rediscover them.
+
+`asView()` returns a read-only Proxy over an in-memory columnar store: typed-array scalar
+columns, a `StringArena` for strings, sparse indexes for rare types, and event objects
+materialized on demand and discarded. The older "slim event" representation was one JS
+object per slot; the information actually needed is `type` (1-byte enum), `time`,
+`surfaceOp` and rarely `sourceEventSeqs`, so the object is not needed at rest.
+
+Measured `residentBytes()` on `c6fe563f` (100,975 events): **71.1 B/event** (≈6.9 MB) at
+the snapshot `COMPACT-FIX.md` was written against, **42.4 B/event** after cold message
+types moved to skeletons (`COMPACT-FIX.md:310`). The typed-array floor of the same
+representation is **≈10 B/event** (`tools/proto-compact-log.mjs`: 0.96 MB of arrays for
+100,976 events = 9.5 B/event, arrays only). For scale: a 0.5.7 skeleton measures
+**256–288 B/event** and a real-sized event **1,393 B/event** (synthetic equivalents; mixes
+and sources in `DECISIONS.md` §5.2).
+
+**It is not wired into `index.js`**, and its host-contract verdict is unresolved:
+`COMPACT-CONTRACT.md` fails it (248 checks = 216 OK / 24 THROW / 8 SILENT-WRONG, two defects
+around `tool/result`), while `COMPACT-FIX.md` reports everything green apart from the
+`B/ev < 30` check that has since been retired. Both are old snapshots taken while
+`lib/compact-log.js` was being edited. **Do not cite either as the current verdict.**
+
+### Open
+
+- Columnar view: host-contract verdict unresolved and the module is not wired.
+- `deriveEventMessage` returns `null` when `content.length === 0`; on a columnar view that
+  silently drops **10–14%** of derived history (14.4 / 12.3 / 10.6 / 12.5% on four real
+  sessions). The 0.5.7 windowing line avoids this by keeping surface nodes as real events.
+
+## 0.5.7
+
+0.5.6's skeleton was `{type, seq, time, data: {}}`. Legal JSON, dense array,
+every traversal works — and **it crashed the host on at least seven paths**.
+Compression was never the constraint: the plugin was unusable.
+
+| Consumer | 0.5.6 error (reproduced on real host modules, real sessions) |
+|---|---|
+| `foldSessionTitle` | `TypeError: state.messageSeqs is not iterable` |
+| `snapshotSessionEvent` (user/message) | `lacks an identified message` |
+| `snapshotSessionEvent` (assistant/message) | `invalid settlement fields` |
+| `snapshotSessionEvent` (request/header) | `header must be an object` |
+| `Session.create(seed)` | `seed event at index N has an invalid event envelope` |
+| `ToolHistoryProjection.apply` | `Cannot read properties of undefined` |
+| `token-meter` | `has no matching step/start event` |
+
+`foldSessionTitle` is on the session-list title path, so the user-visible symptom
+was simply **"session unavailable"**.
+
+### Skeletons now pass every host validator
+
+Two changes:
+
+**1. Some types are never shrunk** (`FULL_EVENT_TYPES`): `session/title`,
+`request/header`, `request/context`, `compaction/summary`, `compaction/prune`,
+`image/offload`, plus `session/end-seed`. Their `data` is read *directly* by host
+folds, and they are rare — on a 100,975-event session: title 1, header 225,
+context 25, compaction 282. Under 1% of the bytes.
+
+**2. Everything else becomes a shape-legal skeleton**: message events keep
+`id / role / source(kind[,callId,toolCallId]) / content: []`, `assistant/message`
+adds `turn / step / stream: []`; non-message events keep **every scalar** and only
+collapse arrays to `[]` and objects to `{}`.
+
+Scalars must survive because host folds use them as join keys:
+`token-meter:556` matches `assistant/message.turn/step` against `step/start`,
+`dsh-time-context` reads `user/message.source.kind`, `api-session-controller:971`
+reads `source.rpcId`, `sessionTitleUserMessageOf` needs `source.kind === "user"`.
+
+### Window keep-set now covers every seq the host reads back
+
+`computeWindow` keeps, in addition to the tail window:
+
+| Added | Why |
+|---|---|
+| `FULL_EVENT_TYPES` + `session/end-seed` | host folds read their `data` directly; `Session` reads `log[inherited].data.inherited` |
+| `developer/message.data.headerSeq` | `assertDeveloperHeader:335` reads the header back |
+| `surface.nodes` | `deriveMessages` reads `this.log[seq]` |
+| `tool/result` replace events **and** their shadowed seqs | `assertToolResultRewrite:395` deep-compares old vs new; a skeleton has a different field set so the compare always fails (`tool/result surface replacement may change only content`) |
+| `image/offload.data.targets[].seq` | `imageOffloadProjection.project()` reads those messages' image blocks; error otherwise: `image/offload: image index 0 does not exist` |
+| `command/done.data.sourceEventSeq` | format migration reads the source |
+
+The `image/offload` gap was found on session `6e78a916` (106,736 events, 43
+offsets pointing at seqs that were **earlier than the tail window and shadowed**
+by a later replace, so they were never final surface nodes).
+
+### Markers moved off the event object (defect A / C)
+
+0.5.6 hung a **non-enumerable own Symbol** on each skeleton. Host
+`snapshotJsonValue` requires `Reflect.ownKeys(value)` to be all enumerable string
+keys, so any own Symbol returns `undefined`:
+
+    snapshotJsonValue(sk)                        -> undefined
+    Session.create('x',[sk],header,0,[])
+      -> seed event at index 0 is not losslessly JSON-serializable
+
+That killed `Session.create(snapshotEvents())` **and `fork()`**. `SLIMMED_EVENT`
+had the same defect with a *larger* blast radius: `slim-memo` keeps slimmed events
+in `coldLogMemo` and hands them to `Session.create` on cold read, so it broke
+**without windowing even being enabled**.
+
+Both markers are now a `WeakSet`/`WeakMap` in a **global singleton registry**
+(`Symbol.for('dsh.sessionFirstpaint.markers')` on `globalThis`), so hot reload
+does not lose track of already-skeletonised slots — a module-local WeakSet would
+make `eventAt` stop refilling after a reload and silently return empty prose.
+
+Because a marker never survives a copy boundary, **write safety no longer relies
+on it**. See below.
+
+### Disk safety: explicit entry interception, not "serialization fails"
+
+Using "serializer rejects it" as the corruption guard was fragile — any path that
+strips the marker (`structuredClone`, spread, JSON round-trip, a host refactor)
+becomes **silent permanent empty-body corruption**, and persistence confirmed
+such a file **re-reads with zero errors**, so it is undetectable afterwards.
+
+Three layers, all inside the plugin:
+
+| Layer | Entry | Behaviour |
+|---|---|---|
+| `rehydrateSeed` | `prepare(id, {seed})` — covers `create`, `fork`, subagent fork | refills every skeleton from disk by seq; **throws** if any cannot be refilled |
+| `rehydrateForWrite` | `persistBatch` / `materialize` — the live append path that does **not** go through `prepare` | refills, or **rejects the whole batch** if any skeleton cannot be refilled |
+| `write-guard` | same two methods | also recognises inherited segments by seq against the live log, and synthetic `skeleton-<seq>` ids that survive cloning |
+
+`appendUnstoredSuffix` (`agent-loop:1676`) slices `session.log` straight into a
+write batch, so layer 2 is required: `prepare` never sees it.
+
+**Dropping is never allowed either.** 0.5.7 initially dropped the odd skeleton it
+could not refill. The host requires an append batch to be `seq`-contiguous from
+`observedLength`; a missing entry does **not** make `append()` throw — it resolves,
+and the session becomes **permanently unreadable**:
+
+    row 1 has seq gap (expected 1, got 2)
+
+That is strictly worse than the empty-body corruption this whole layer defends
+against: an empty body still parses and can be refilled; a seq gap destroys the
+log. So `write-guard.repairBatch` now calls `refuseBatch` at all three failure
+points (read threw / read empty / a specific seq unrepaired) and **throws**, which
+fails `append()` and leaves the disk untouched. Verified: new session → nothing
+written at all; materialized session → `0,1,2` stays contiguous; a refillable
+skeleton is still repaired (`WRITEGUARD-REPAIRED`), so this is not a blanket
+refusal.
+
+`index.js` also now passes `sessionsRoot` to `installWriteGuard`. It previously
+omitted it, so the internal `rangeReader` fell back to its own default and — with
+`DSH_HOME` overridden — every repair became `RANGE-MISS`, every skeleton
+unrepaired, and therefore every such batch corrupted. Repair now actually works.
+
+### The write hook sees clones, so provenance must be stored, not inferred
+
+Fixing the above exposed a deeper problem: **`persistBatch` / `materialize` are
+invoked with a deep copy of the batch, never the original events.**
+
+    dsh-session-persistence-jsonl:119  const batch = materializeAppendBatch(events)   // snapshotJsonValue
+    dsh-session-persistence-jsonl:236  await storage.persistBatch(header, batch, …)   // ← hook here
+
+The clone happens at 119/214; the hook runs at 236. Consequences:
+
+- `isSkeletonEvent(clone)` → **always false** (a `WeakSet` does not know the copy)
+- `skeletonSourceOf(clone)` → **always undefined** (`WeakMap` likewise)
+- only the synthetic `id: "skeleton-<seq>"` survives, because it is a plain string
+
+So **any guard installed on `persistBatch` structurally cannot recognise a
+skeleton by marker or by source lookup.** An earlier attempt to group repairs by
+`skeletonSourceOf` inside the write guard was therefore dead on arrival — it
+silently degraded to "everything belongs to this session" and kept failing with
+`RANGE-MISS`.
+
+The fix stores provenance where it is still knowable. `prepare` and `tryWindow`
+are the only places that hold the original events, so windowing records
+`sessionId → Map<seq, sourceId>` into a process-global registry
+(`MARKERS.provenance`), and the write guard looks it up **by id**, which is
+immune to cloning. Two fallbacks cover the id-mismatch case (a caller that
+prepares `s-child` but persists `s-child-disk`): a reverse lookup by `seq`
+(`provenanceSourceBySeq`), then the in-event marker for callers that still hold
+originals.
+
+Impact of the bug this fixes: a windowed session of ≥3000 events could be forked
+in memory correctly, but **the child could never be persisted** — every write was
+rejected as `read-empty`, i.e. "forking a large session does not work". Verified
+repaired: the child now reads back with the real body (`SECRET-SHADOWED-BODY`
+restored from the parent file), no synthetic `skeleton-<n>` id leaks to disk, and
+the diag shows `WG:RANGE id=<parent>` where it used to show `RANGE-MISS` on the
+child.
+
+`rehydrateSeed`/`rehydrateForWrite` group skeletons **by source session** and read
+only each group's own range. A single "first skeleton's source" was wrong for
+`fork`-of-`fork`: a grandchild's seed mixes parent-owned and self-owned seqs, and
+one range cannot cover both. A skeleton carrying **no** source marker is counted
+separately (`WINDOW-SEED-NO-SOURCE`) and rejected, so "marker lost in a copy" is
+never confused with "file does not have it".
+
+**A cloned seed is rejected by `prepare`, not just by the write guard.**
+`isSkeletonEvent` is a `WeakSet`, so it does not survive `structuredClone` /
+spread / JSON round-trip. `rehydrateSeed` used to classify on that alone, meaning a
+cloned skeleton seed looked like ordinary events and was accepted — disk stayed
+safe *only* because `write-guard` caught it later. That is one backstop too few for
+an irreversible failure, so `rehydrateSeed` also recognises the synthetic
+`id: "skeleton-<seq>"`, which is the one skeleton trait that survives every copy
+(`hasSyntheticId` is now shared from `slim-events.js` by both call sites). A clone
+has lost its `WeakMap` source too, so it cannot be refilled: `prepare` now fails
+early with `WINDOW-SEED-CLONED` instead of silently proceeding.
+
+### fork no longer fails (defect D)
+
+`fork()` builds the child's `meta` as `{cwd?, isSeeded:true}` — **it does not
+carry `parentSession`** (`B.header.parentSession === undefined`). Since
+`encodeMaterialization` writes every event handed to it (`eventLines(events)`),
+the child's own file *does* contain the inherited prefix, so inherited seqs are
+correctly attributed to the child file itself.
+
+The real bug was different: `prepare` rehydrated the seed from the parent — and
+therefore *knew* each seq's true source — then threw that knowledge away before
+re-windowing the fresh child. `prepare` now passes that `seq → source` map into
+`tryWindow`.
+
+An earlier attempt also skipped windowing a freshly-rehydrated session. That
+looked safe but broke the chain: the child stayed fully resident, so its
+`snapshotEvents()` returned no skeletons and the provenance for *its* children
+disappeared. Windowing is now skipped **only** when no provenance exists at all.
+
+Inherited-segment events that have no provenance (they were real events in the
+parent's keep set, so they never carried a marker) are **kept intact rather than
+speculatively attributed**. Guessing "parent or grandparent" would write to the
+wrong file. They are rare — `WINDOW-NO-PROVENANCE` reports the count, and
+`skeletonNoProvenance` is kept in the periodic summary so degradation is visible
+in production rather than only during a one-off investigation.
+
+Verified: `A→B→C→D` four levels deep, all windowed, every skeleton refillable from
+its recorded source, `dropped=0`, body byte-identical after reload, plus
+reopen-window-refork.
+
+### Memory is bounded, honestly
+
+Compression is no longer the acceptance criterion; **resident memory not growing
+with session size** is. The skeleton is still O(n) — `session.log` is a dense
+array the host requires — just with a small constant.
+
+Measured on synthetic sessions shaped like real ones (mostly log-only events,
+~10% surface messages):
+
+| Events | Skeletons | Skeleton resident | B/event |
+|---|---|---|---|
+| 10,000 | 8,000 | 0.65 MB | 68 |
+| 50,000 | 48,000 | 3.34 MB | 70 |
+| 100,000 | 98,000 | 6.70 MB | 70 |
+
+Slope **≈ 70 B/event** → ~6.7 MB per 100k-event session, ~67 MB per million. On
+real sessions the full skeleton (including keep-set originals) is **53.8 MB /
+559 B per event / 20.7%** of a 259.5 MB / 100,975-event log, and **50.6 MB /
+497 B per event / 23.4%** of a 216.3 MB / 106,736-event log. 0.5.6 reached 3.2%
+but crashed the host on seven paths, so the comparison is not meaningful.
+
+Three open caches are now hard-capped:
+
+| Cap | Value | Why |
+|---|---|---|
+| `MAX_RANGES` | 2 | normal history browsing |
+| `WIDE_MAX_RANGES` | **8** (was 32) | 32 × 4,000 × 2.7 KB ≈ 345 MB, and they were *never released* |
+| `MAX_RANGES_BYTES` | 64 MB | stops "few segments but each huge" |
+
+Wide fill (fork / title generation) marks its segments and releases them in a
+`finally` — previously one fork left the entire history resident forever. Measured
+3-round open: `4.97 → 0.09 → -0.05 MB`, converging.
+
+`test.mjs` covers all three numbers and is re-runnable:
+`node --expose-gc test.mjs`.
+
+### Also fixed
+
+`surface-body.mayNeedBody`, `history-cap.refillPageBodies` and
+`write-guard.isPlaceholderBody` only recognised `SLIMMED_EVENT`. Skeletons on
+those paths were therefore invisible: surface nodes would never get their prose
+back (`deriveMessages` → empty → `400 empty_message_content`), and history pages
+older than the tail window would render permanently blank.
+
+The window state symbol is now `Symbol.for(...)` so a hot reload sees the same
+state and probes/tests can read `ranges` / `rangesBudget`.
+
 ## 0.5.6
 
 Windowing cleared old slots to `undefined`. That broke the host's assumption that

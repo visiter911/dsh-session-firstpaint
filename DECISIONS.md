@@ -1,0 +1,368 @@
+# DECISIONS — 架构定案记录
+
+> 记录 **2026-12-08** 定下的架构决定，重点是回答一年后一定会被重新问起的那句话：
+> **「为什么不干脆把正文留在磁盘上、用的时候再读（O(1) 常驻）？」**
+>
+> 本文所有数字都标注了「实测 / 推算」与出处。**口径分歧处并列陈述，不裁决**。
+> 只读审计报告（`HOST-CONTRACT.md`、`MEMORY.md`、`COMPACT-*.md` 等）是一手材料，本文是它们的索引与结论固化，不替代它们。
+
+- **定案日期**：2026-12-08（Asia/Shanghai）
+- **落盘**：2026-12-08
+- **被测代码**：本仓库 `package.json` = `0.5.7`；`lib/windowed-log.js`（mtime `2026-12-08T01:01:28`）、`lib/compact-log.js`（当日仍在被另一 agent 并发修改，见 §6）
+- **环境**：Windows / Node **v26.7.0** / 真实会话 `c6fe563f`（100,975 条事件 / 72.37 MB zstd，只读）
+
+---
+
+## 0. 一页结论
+
+| # | 定案 | 一句话理由 |
+|---|---|---|
+| **D-1** | 代理视图（`lib/compact-log.js` 的 `asView()`）的 backing 用**内存列存**，**不建磁盘按需回填** | 磁盘回填在宿主真实的 zstd 帧粒度下比直接全量解码还慢，且没有可用的缓存粒度 |
+| **D-2** | **Θ(n) 不可消除**，只能压常数；任何「O(1) 常驻」的说法都是错的 | 宿主把 `seq` 定义成 `log.length`，并要求 `session.log` 是稠密、下标=seq 的完整数组 |
+| **D-3** | 验收口径改为 **(a) 绝对常驻 MB + (b) 真 heap B/event 斜率（只记录不设阈值）+ (c) 3 轮 GC 收敛 ≈ 0**，**废弃 `B/ev < 30`** | `B/ev` 是一个任意数，不适合当验收线；但它是 Θ(n) 下唯一可控的量，所以必须留作度量 |
+| **D-4** | fork 的 seed 若「前缀全冻结 + 未冻结段只是 ≤64 条后缀」，就把 `Session.create` 换成 `Session.fromRestore(seed, 'shared-frozen')`：**校验一项不减，深拷贝与深冻结全免** | 真实会话 `Session.create` 单步 **6,818 ms → 91 ms**、端到端 `fork()` **6,798 → 157 ms**（`FAST-RESTORE.md`） |
+| **D-5** | `memoHeapHighWaterMb` 保留并接成 `evictTo(budget / 2)` 的**堆压力兜底阀**，且**水位允许高于 `heapGuardMb`** | `heapGuardMb` 触发的 GC 只收垃圾，收不掉被 `coldLogMemo` 引用的活对象；只有主动弃引用才真正降堆 |
+| **D-6** | provenance 表的生命周期由**三层强制兜住**：`session/disposed` → `PROVENANCE_MAX = 64` LRU → 装好时 `sweepProvenance` | `releaseProvenance` 原先**零调用**，每次 fork **+3.50 MB 无界**；修后 **+0.022 MB/fork** |
+
+---
+
+## 1. D-1：代理视图的 backing 用内存列存
+
+**定案**：`lib/compact-log.js` 的 `asView()` 返回的只读代理视图，其数据来源是**进程内的列式存储**（typed array 标量列 + 字符串 arena + 稀有类型索引），事件对象在访问时**临时构造、用完即弃**。
+
+**明确不做**：不建立「磁盘文件 → 按需回填」的 backing。也就是说：
+
+- × 不做「视图元素未命中时同步读盘解压帧」
+- × 不做「按帧 LRU 缓存解压结果」
+- × 不做「把代理视图当成稀疏句柄、指向磁盘偏移」
+
+**影响面**：`lib/compact-log.js` 的存储层与 `asView()`；对 `lib/windowed-log.js` 的骨架方案没有影响（那是另一条主线，见 §3）。
+
+---
+
+## 2. 否决「磁盘按需回填」的实测依据
+
+### 2.1 测量方法
+
+- **探针**：`tools/probe-frame-io.mjs`（**本次新增**，只读：仅 `readFileSync` 会话文件 + `zstdDecompressSync`，不写任何文件）
+- **对象**：`c6fe563f` / `session.v4.jsonl.zstd`，100,975 条事件，**72.37 MB**
+- **四组测量**：
+  1. 线性扫描 zstd 帧边界（与宿主 `scanZstdFrames` 同算法），统计帧数、每帧事件数、压缩/解压尺寸；
+  2. **顺序解压全部帧**（只解压、不 parse）；
+  3. **一次完整冷全量遍历** = 逐帧 `zstdDecompress` + `JSON.parse` 全部行（模拟「不用缓存、老老实实读一遍」）；
+  4. 随机点读未命中（随机帧解压）的耗时分布 + 「宿主最大回读跨度跨多少帧」。
+- **复跑**：`node tools/probe-frame-io.mjs c6fe563f`（十几秒，exit 0）
+
+### 2.2 帧结构：帧很多，每帧只有 2 条事件
+
+| 指标 | 实测值 |
+|---|---|
+| 帧数 | **48,544** |
+| 每帧事件数 | **p50 = 2，p90 = 4，max = 15**（首帧 1 条 = header 行） |
+| 每帧压缩字节 | p50 = 643 B，p90 = 3,577 B，max = 98,008 B |
+| 解压后总字节 | 259.62 MB |
+| 单帧解压后最大 | 620.96 KB（**巨帧**：历史文件里存在单帧装数万条事件的形态，`lib/frame-split.js` 只影响新写入） |
+
+> 这张表是整个否决的依据：**帧不是「一批事件」，基本是「一两行日志」**。
+> 任何以帧为单位的缓存/回填，粒度都粗到没有意义（想取 1 条也要解 2 条，命中率被帧边界割碎）。
+
+### 2.3 一次冷全量遍历 5,816–5,932 ms，比 `Session.create` 慢 2.7 倍
+
+| 测量 | 首次实测（记录值） | 本次复跑 |
+|---|---|---|
+| 顺序解压全部 48,544 帧 | **5,988 ms**（0.12 ms/帧） | **6,177 ms**（0.13 ms/帧） |
+| **完整冷全量遍历**（解压 + `JSON.parse` 全部 100,976 行，失败 0 行） | **5,816 ms** | **5,932 ms** |
+| 单帧解压 | p50 = **0.06 ms** / p90 = **0.12 ms** / max = 16.16 ms | 同左（p50/p90 一致） |
+| 对照：宿主的 `Session.create`（同样 10 万条） | **2,192 ms** | 未复跑（见下注） |
+
+**比值**：5,816 / 2,192 = **2.65×**；本次复跑的 5,932 → **2.71×**。即「不用缓存、每次要用就读一遍盘」**比现在最慢的那条路还慢 2.7 倍**。
+「实测」列的两个数都来自真实运行的探针；差异是机器负载抖动，量级一致。
+
+> **2,192 ms 的出处要说清**：它是 2026-12-08 定案时使用的 `Session.create` 对照值（本任务说明给出）。
+> 仓库里没有单独记录这一次 `Session.create` 测量；交叉核对只有一条：`test.mjs:728` 写「一次全量遍历要
+> 5,816 ms，比 `Session.create` 还慢 2.7 倍」→ 反推 `Session.create ≈ 2,154 ms`，与 2,192 在 2% 内一致。
+> 若要把它变成完全可核对的一手数字，需要补一条「只测 `Session.create`」的探针（**未做**）。
+
+> 为什么它比 `Session.create` 还慢：`Session.create` 是一次「读 + 解 + parse + 建对象」，而
+> 全量遍历是「48,544 次解压调用 + 100,976 次 JSON.parse」——**调用次数被帧数放大**。
+> 帧越多、单帧越小，按帧回填的固定开销越是主导项。
+
+### 2.4 宿主一次回读跨度 13,468 条 → 跨 6,961–7,461 帧，按帧 LRU 覆盖不了
+
+宿主真实存在**远距离回读**：`developer/message.data.headerSeq` 与 `surface.sourceEventSeqs` 会回读很久之前的事件，**实测最大回读跨度 13,468 条**（`COMPACT-CONTRACT.md` §4.3）。
+
+| 指标 | 实测值 |
+|---|---|
+| 回读跨度 | 13,468 条事件 |
+| 该跨度跨多少帧 | **p50 = 7,082，p90 = 7,389，max = 7,461**（首次记录 6,961–7,469，区间一致） |
+| 覆盖它所需的帧 LRU 容量 | **≈ 7,400 帧** |
+
+反向算：若把帧 LRU 定为 **512 帧**（≈ 1,065 条事件，解压后约 2.74 MB，不含 JS 对象）：
+
+- 一次跨度回读 **miss ≈ 7,082 − 512 ≈ 6,570 帧**（p50）到 **≈ 6,900 帧**（取记录值 7,400 − 512）
+- 按单帧 p90 **0.12 ms** 计，**≈ 790–830 ms**（**推算**，不是实测：实测只给了单帧分布，没跑「512 帧 LRU 下的整次跨度回读」）
+
+### 2.5 结论：三条独立的否决理由
+
+1. **延迟否决**：一次完整冷全量遍历 **5,816–5,932 ms**，比 `Session.create` 的 2,192 ms **慢 2.7 倍**。回填方案的下界就是「把这一遍再走一次」，不可能比它更快。
+2. **粒度否决**：48,544 帧装 100,975 条，**中位数 2 条/帧**。帧级缓存的命中率被帧边界割碎，做任何「按帧」的优化都等于「按 2 条」。
+3. **容量否决**：宿主真实回读跨度 13,468 条 → 跨 **≈7,400 帧**。想覆盖就要 7,400 帧的 LRU（内存账另算），给 512 帧则一次跨度回读 miss ≈6,900 帧 **≈830 ms**（推算）。
+
+---
+
+## 3. 为什么 Θ(n) 不可消除（宿主契约，三条源码）
+
+> 结论先行：**`session.log` 必须是「稠密、长度=事件数、下标=seq」的完整数组**。
+> 插件只能替换数组里的元素（骨架/列存视图），不能缩短数组，也不能把数组变成稀疏容器。
+> 因此常驻内存必然是 `常数 × n`，只能压常数。
+
+### 3.1 `seq = log.length` 契约
+
+`@deepseek-ai/dsh-session/lib/index.js:1553-1555`：
+
+```js
+/** The next event's sequence number — always the log length (the `seq = log.length` contiguity contract). */
+get seq() {
+    return SessionLogOffset(this.log.length);
+}
+```
+
+`seq` 不是「下一个可用编号」，而是**数组长度本身**。宿主全链（`snapshotEvents` / `foldSurface` / `deriveMessages` / 各种 `seq === index` 断言）都建立在这个等式上。
+→ 稀疏容器、分页窗口、「只放尾部」都不成立：长度一旦不等于事件总数，宿主立刻错位。
+
+### 3.2 baseSeq 焊死 0，而 `SurfaceManager` 本来支持滑窗
+
+`@deepseek-ai/dsh-session/lib/index.js:1477`：
+
+```js
+this.surfaceManager = new SurfaceManager(this.log, SessionLogOffset(0), projections);
+```
+
+对照 `@deepseek-ai/dsh-session/lib/types/surface.js:496`：
+
+```js
+/** @param log - Contiguous complete log or loaded event window. @param baseSeq - Absolute sequence of the window's first event. */
+constructor(log, baseSeq = SessionLogOffset(0), projections = []) {
+```
+
+`SurfaceManager` **本身是支持「加载事件窗口」的**（`baseSeq` 就是窗口首事件的绝对 seq，`types/surface.js:492-500` 的 docstring 明确写了 "loaded event window"）。
+但 `Session` 构造函数**把 baseSeq 焊死成 0**，即：只要走 `new Session(...)`，窗口化就必须提供从 0 开始的完整稠密数组。
+→ 想利用滑窗能力，只能改宿主构造函数。**这是宿主契约，不是插件能绕的**（本仓库的硬约束：只动插件、不动宿主）。
+
+### 3.3 构造函数无条件把整个 seed 推进 `log`
+
+`@deepseek-ai/dsh-session/lib/index.js:1479-1490`：
+
+```js
+if (seed !== void 0) for (const [index, source] of seed.entries()) {
+    const snapshot = mode === "snapshot" ? snapshotJsonValue(source) : source;
+    if (snapshot === void 0) throw new Error(`seed event at index ${index} is not losslessly JSON-serializable`);
+    assertSessionEventEnvelope(snapshot, index);
+    if (snapshot.seq !== index) throw new Error(...);   // 「seed must be contiguous from 0」
+    ...
+    this.log.push(mode === "snapshot" ? deepFreeze(snapshot) : snapshot);
+}
+```
+
+- **无条件**：没有「只收尾部」的分支；
+- **从 0 连续**：`snapshot.seq !== index` 直接抛；
+- **逐个 push**：`log.length` 随 seed 长度增长，于是 `seq` 也随之增长。
+
+### 3.4 推论
+
+| 想要 | 现实 |
+|---|---|
+| O(1) 常驻（不随事件数增长） | × 不可能：`log.length ≡ 事件数`，每个槽位至少 8 B 指针 + 一个对象 |
+| 稀疏数组 / `undefined` 占位 | × 已证伪：0.5.6 试过，宿主 `foldSurface` 立刻崩（`Cannot read properties of undefined (reading 'seq')`） |
+| 只驻留尾部窗口 + 按需回盘 | × 被 §2 实测否决（比全量解码慢 2.7 倍） |
+| **Θ(n) + 更小的常数** | √ 唯一可行路径，也是「窗口化骨架 → 列存」的全部工作方向 |
+
+> **一句话给一年后的自己**：不要为了「O(1)」去改存储形态；要改就改宿主
+> `Session` 的构造契约（`baseSeq` 解封 + `seq` 语义）——那是另一个项目，且会破坏所有外围消费者。
+
+---
+
+## 4. 验收口径（2026-12-08 定案）
+
+### 4.1 三条口径
+
+| 口径 | 内容 | 为什么 |
+|---|---|---|
+| **(a) 绝对常驻 MB** | 每个会话规模 n 各报一次真实 `heapUsed` 增量 | **主验收数**。用户直接感受到的是「几个 GB」，不是 B/ev |
+| **(b) 真 heap B/event 斜率** | 用**独立子进程**量 n = 1 万 / 5 万 / 10 万，报斜率；**诚实记录，不设上限阈值** | Θ(n) 下斜率只能压不能消；设一个绝对阈值等于自欺 |
+| **(c) 3 轮 GC 收敛 ≈ 0** | 三轮 `open → 用 → 丢弃`，第 3 轮增量 ≈ 0 | 用户红线：**不随时间重扩**。这是唯一能证伪「泄漏」的指标 |
+
+**关于 (b) 的方法论硬要求**：每个 n 必须在**全新子进程**里量（`tools/mem-worker.mjs`）。
+同进程连测会把上一轮 `Session.create` 还没回收的深拷贝算进 `base`，实测 10 万条那行只报 `0.49 MB`、斜率算成 `−7.3 B/ev`（负数）——这就是「旧口径失效」的直接证据（记录于 `test.mjs:730-736` 的注释），也是改成子进程测量的原因。
+
+### 4.2 明确废弃 `B/ev < 30`
+
+`tools/probe-compact-log.mjs` 曾有一条检查项 `B/事件 < 30`（`COMPACT-FIX.md` §4 把它列为「唯一红项」，当时自报 42.4 B/ev）。**该阈值已废弃**，理由：
+
+1. **30 是任意数**。它既不是宿主限制，也不是用户能感知的量；降 `B/ev` 的可行手段（砍骨架保留标量、改字典编码）**都要拿宿主语义正确性去换**——`COMPACT-FIX.md` §5 结论三把这三条路的风险逐条列过。
+2. **同一个 `B/ev` 在不同口径下差 8 倍**（70 / 162.8 / 256 / 288 / 551，见 §5.2）。拿一个随口径漂移的数当验收线，等于把验收线交给测量方法。
+3. **它挡不住真正的回归**。真正要挡的是「常驻随会话规模重扩」（(a) 与 (c)），不是常数偏大。
+4. 依据在代码里早就写了：`lib/windowed-log.js:1087-1088`「用户已明确压缩率不再是验收线，真正的验收线是「常驻不随会话规模重扩」」。
+
+**但 `B/ev` 必须留作度量**：Θ(n) 已经不可消除，那么「每事件多少字节」就是唯一可控量，也是比较两种实现（骨架 vs 列存）的唯一同尺度指标。**留度量、去阈值**。
+
+### 4.3 执行点（可核对的落点）
+
+| 口径 | 落点 |
+|---|---|
+| (a)(b)(c) 的定案注释 | `test.mjs:720-728`（「验收口径（2026-12-08 定案）」+「为什么不是 O(1)」） |
+| (b) 不设阈值 | `test.mjs:780`：`斜率是有限正数（Θ(n) 诚实线性，不设上限阈值）` |
+| (a) 主验收数 | `test.mjs:778`：`常驻随 n 严格递增（绝对常驻 MB 是主验收数）` |
+| (c) 3 轮收敛 | `test.mjs` 第 ① 组；最近一次实测 3 轮增量 `7.75 → 2.01 → 0.08 MB` |
+
+> **关于 `test.mjs:780` 的一次 exit 1（必须说清，否则会被误读成「指标不稳」）**：
+> 我首次运行时 `test.mjs` 正被并发重写到一半（`test.mjs` mtime `01:15:11`，`tools/mem-worker.mjs` `01:16:48` 才落版），
+> 跑的是**同进程测量旧口径的中间态**：10 万条那行测得 `0.49 MB / 5 B/ev`、斜率 `−7.4`。
+> `0.49 MB` 正是 §4.1 所说「上一轮 `Session.create` 的深拷贝/冻结产物在量 `base` 时还没回收」的**污染特征值**，
+> 不是测量抖动。**最终版（每个 n 独立子进程）连续两次运行均 exit 0，斜率 278.8 / 278.9 B/ev。**
+> 因此 (b) 是可以当红线用的指标；要防的是「在改到一半的中间态上读指标」，不是指标本身。
+
+---
+
+## 5. 分层对照表（100,000 事件）
+
+### 5.1 主表
+
+| 层级 | 每条常数 | 10 万条常驻 | 实测 / 推算 | 出处与口径 |
+|---|---|---|---|---|
+| 全量事件（不处理） | **1,393 B/ev** | ≈ **133 MB**（132.9 MiB） | **实测** | `HOST-CONTRACT.md` §4.2/4.3：合成「真实量级 `assistant/message` 等价体」的**堆**占用。真会话实测更高（`MEMORY.md`：5,161–5,438 B/ev） |
+| 0.5.7 骨架（每槽一个 JS 对象） | **256 B/ev** | ≈ **24.4 MB** | **实测** | `tools/proto-compact-log.mjs:6`；`HOST-CONTRACT.md` §4.2 `v057-user` = 256、`v057-mixed` = 288。真会话实测 551–559（见 §5.2） |
+| 内存列存 + 惰性事件构造（`compact-log` 自报口径） | **71.1 B/ev** | ≈ **6.9 MB** | **实测（旧快照，待终版复核）** | `COMPACT-FIX.md:310` 记录的前一快照；同文件 00:53 快照为 **42.4 B/ev**（见 §5.2、§6） |
+| 理论列存下界（纯 typed array） | **≈10 B/ev** | ≈ **1.0 MB** | **推算** | `tools/proto-compact-log.mjs:15`；本次 `proto-compact-log.mjs` 实测 typed array 本体 **0.96 MB / 100,976 条 = 9.5 B/ev**（**仅数组本体**，不含字典、`materialize` 临时对象与稀有索引） |
+
+**读法**：这一列是「单会话 `session.log` 的驻留量」，**不含** `range-reader` 的帧索引与文件 Buffer（external 内存）。任何条数下的常驻量 = 常数 × n，**没有拐点**。
+
+### 5.2 口径分歧（并列，不裁决）
+
+同一个「骨架」在仓库里有五个数字，**都真、口径不同**。引用时必须带口径，否则会互相打架：
+
+| B/ev | 出处 | 口径 |
+|---|---|---|
+| **70** | `CHANGELOG.md` 0.5.7「Memory is bounded, honestly」 | **合成会话**、`MAX_EVENTS` 配比偏低（10 万条 → 6.70 MB） |
+| **162.8** | `MEMORY.md` §2.1 | **0.5.6 形态**（`data:{}`）在**真实会话**上的堆差（`a84d0598` 与 `c6fe563f` 两个会话完全相同） |
+| **256 / 288** | `HOST-CONTRACT.md` §4.2 | **0.5.7 真实 `skeletonizeEvent`**，独立子进程，合成（`v057-user` / `v057-mixed`） |
+| **551–559** | `lib/windowed-log.js:1088`、`CHANGELOG.md` 0.5.7 | **真实会话**（含 keep-set 里的真身事件）：`53.8 MB / 559 B per event`、`50.6 MB / 497 B per event` |
+| **278.8–278.9** | `test.mjs` 最终版连续两次运行（2026-12-08） | 窗口化骨架 + 真 heap，每个 n 独立子进程，n=1 万/5 万/10 万 |
+
+**结论**：`B/ev` 只能用于**同口径**比较。跨口径的「省了 N 倍」是无效推理——这也是 §4.2 废弃绝对阈值的直接原因之一。
+
+### 5.3 这张表怎么用
+
+- 判断「某个方案值不值得做」：看它相对**同口径上一行**的倍数，而不是看绝对值。
+- 判断「线上会占多少」：用 §5.2 里**真实会话**那一档（497–559 B/ev 骨架、42.4 B/ev 列存），不要用合成口径。
+- 判断「还能不能更省」：下界就是 **≈10 B/ev**——到了这一档，继续压只能动「宿主语义必需字段」，风险/收益比会迅速恶化（`COMPACT-FIX.md` §5）。
+
+---
+
+## 6. 未决 / 待终版复核（**不要在复核前引用为结论**）
+
+| # | 事项 | 现状 | 谁在推 |
+|---|---|---|---|
+| 1 | **列式视图能否通过宿主全部访问形态** | **两份报告结论互相矛盾**：`COMPACT-CONTRACT.md` 判**不通过**（248 项：OK 216 / THROW 24 / SILENT-WRONG 8，两处缺陷都在 `tool/result`，判「阻塞上线」）；`COMPACT-FIX.md` 判**除 `B/ev<30` 外全绿**。两份都是**旧快照**，测量期间 `lib/compact-log.js` 一直在被并发修改 | 另一 agent 正在改 `lib/compact-log.js`；**重跑 `tools/probe-compact-contract.mjs` 后才有定论** |
+| 2 | 列存的 `B/ev` 到底是 71.1 还是 42.4 | 同一文件两个快照（`COMPACT-FIX.md:310`）：71.1 →（冷消息改骨架）→ 42.4；建议的 `header.tools` 池化再 **−4.8** → 37.6（**未实施**） | 同上 |
+| 3 | `deriveEventMessage` 静默少 10~14% 派生历史 | `COMPACT-CONTRACT.md` §4.2 在四个真实会话上实测（14.4% / 12.3% / 10.6% / 12.5%），是**列式骨架 vs 宿主语义**的契约冲突；0.5.7 窗口化主线靠「surface 节点进保留集」规避（E2E「正文逐字节」PASS） | 需要随 #1 一起定 |
+| 4 | 列式日志是否上线 | **尚未接入** `index.js`：`compact-log.js` 目前只被 `tools/probe-compact-log.mjs` / `tools/probe-compact-contract.mjs` / `tools/_diag*.mjs` 引用 | 待 #1/#2 有定论 |
+
+> 硬约束提醒：本文件不裁决 #1。**「契约不通过」与「已转绿」同时写在仓库里，就是当前的真实状态。**
+
+---
+
+## 7. D-4 / D-5 / D-6：0.5.8 三项定案（补记于 0.5.8 冻结时）
+
+> 这三项都已在 0.5.8 实现并合入。§0 上方「被测代码」一行写的是 D-1/D-2/D-3 定案当时的状态
+> （`package.json` = `0.5.7`），**不改写**；本节定案时 `package.json` = `0.5.8`。
+
+### 7.1 D-4：fork 快路径改用宿主 restore 通道
+
+**定案**：`SessionStore.fork` 的 seed 形状是「`[0, n)` 父会话 log 的**已冻结**事件引用 + 尾部
+≤64 条现场合成的 closer」。对这种 seed，插件拦截 `Session.create`，换成
+`Session.fromRestore(…, 'shared-frozen')`：宿主的校验**一项不减**（`assertSessionEventEnvelope`、
+`seq === index` 连续性、`surfaceManager.validateNext`、`validateRestoredSessionHeader`），
+只跳过 `snapshotJsonValue` 深拷贝与 `deepFreeze` 深冻结。
+
+理由：这两步占 fork 总耗时 **~97%**，而 seed 里 99.999% 的事件**本来就是父会话已深冻结的对象**，
+拷贝与冻结是纯浪费。
+
+实测（**数字以 `FAST-RESTORE.md` 为准**，出处见下表）：
+
+| 测量 | 现状 `Session.create` | 快路径 `fromRestore('shared-frozen')` | 出处 |
+|---|---|---|---|
+| 真实会话 `c6fe563f`（100,975 条）`Session.create` **单步** | **6,818 ms** | **91 ms**（75×） | `FAST-RESTORE.md` §2.1 阶段拆解表 |
+| 真实会话 `store.fork()` **端到端** | **6,798 ms** | **157 ms**（43×） | `FAST-RESTORE.md` §2.1 阶段拆解表 |
+| 合成 100,001 条 fork（`probe-fast-restore`） | 1,659 ms | 103 ms（16×） | `FAST-RESTORE.md` §8 |
+
+> 口径提醒：`CHANGELOG.md` 0.5.8「fork/restore fast path」节记的 `6,933 → 162 ms` /
+> `7,316 → 168 ms` 是**同一个 probe 的另两次运行**，与上表 `6,798 → 157 ms` 属不同次运行，
+> 不是互相矛盾的数字。
+
+安全边界（判据 `seedFastPlan`，任一不满足一律 **SKIP** 回宿主拷贝通道并打诊断）：未冻结段必须
+是**恰好一段后缀**（中间再出现冻结事件 = `unfrozen-hole`）、后缀长度 ≤ `FAST_RESTORE_TAIL_LIMIT = 64`
+（`unfrozen-prefix-N`）、后缀 JSON 往返无损（`tail-not-json`）。**窗口化会话的 fork 有意不接管**：
+回盘出来的事件是未冻结新对象 → `unfrozen-hole` → SKIP，行为与改动前逐字节相同（`FAST-RESTORE.md` §2.2）。
+
+### 7.2 D-5：memo 堆高水位兜底阀（接上被静默丢弃的键）
+
+**缺陷（已核实）**：`index.js` 解析 `memoHeapHighWaterMb` 后把 `heapHighWaterBytes` 传进
+`installMemoBudget`，而该函数**不接受这个参数**，`MEMO_BUDGET_DEFAULTS` 里也没有这个字段 →
+值被静默丢弃，配置键等于不存在。
+
+**定案：接上它，不删掉它。** `lib/memo-budget.js` 现在有
+`DEFAULT_HEAP_HIGH_WATER_BYTES = 2600 MB`（`:60`）、`PRESSURE_COOLDOWN_MS = 10000 ms`（`:73`）、
+`relievePressure()`（`:388`，超水位时 `evictTo(budget / 2)`）。
+
+**关键论点（为什么水位高于 GC 水位是设计，不是死代码）**：`heapGuardMb` 触发的是
+`HeapProfiler.collectGarbage`，它只能收**垃圾**；解码结果仍被 `coldLogMemo` 引用、**完全可达**，
+GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即**主动放弃引用**，之后那些对象才
+可能变成垃圾并真的降低堆。所以两级性质不同：GC 水位压的是「空闲内存」，兜底阀砍的是「缓存本身」。
+本机配置 `memoHeapHighWaterMb = 3000` > `heapGuardMb = 2800`，`index.js:535-538` 已把这一点写成
+硬约束——**水位更高是设计，不是死代码**。
+
+实测（近预算场景，**不是**空缓存退化场景）：500 MB 预算填满后再插入 20 MB →
+日志 `MEMOBUDGET-PRESSURE heap=903MB used=420MB after=220MB reclaimed=200MB`（账本口径
+`reclaimed = 200 MB`），真堆 **880 MB → 556 MB（回收 324 MB）**；全程有 300 MB ballast 保持可达。
+出处：`CHANGELOG.md` 0.5.8「`memoHeapHighWaterMb` … pressure backstop」节、`README.md`「先说人话」表「内存快顶到上限时自己先腾地方」一行。
+
+**反例的正确读法**：早先那条 `MEMOBUDGET-PRESSURE heap=… used=10MB …` 是**缓存几乎空着**的退化
+场景（`lib/memo-budget.js:379-380`、`test.mjs:849`/`:895` 有注释），且 `evictTo` 有「至少留 1 条」
+守卫，回收 0 MB 是必然结果。它**不能**用来判「机制无效」；判机制有效必须用近预算场景。
+
+### 7.3 D-6：provenance 泄漏修复（有界 + 兜底）
+
+**缺陷（已核实）**：`MARKERS.provenance` 是挂在 `globalThis`、以 sessionId 为键的 `Map`，窗口化时
+为**每个骨架**登记一条；清理函数 `releaseProvenance()` 定义存在但**零调用**，`index.js` 也没接
+`session/disposed`。单条目实测 **3.47 MB**（98,000 项）。只在 fork 路径累积 →
+**每次 fork +3.50 MB、无界**（20 次 fork +70 MB 且不回落）。
+
+**定案：三层，缺一不可。**
+
+1. `session/disposed` → `releaseProvenance(id)`（`index.js`，包在 `ctx.effect` 里，随插件卸载一起撤）；
+2. `PROVENANCE_MAX = 64` 的 LRU 硬上限（`lib/slim-events.js`，命中**上浮**，正在写盘的会话不被淘汰）；
+3. 装好时 `sweepProvenance` 扫一次 + **30 s 年龄闸**（`prepare` → `enter` 间隙里
+   `ctx.sessions.get(id)` 是 `undefined`，纯按存在性判活会删掉正在用的条目）。
+
+实测（`tools/probe-provenance-leak.mjs`，真宿主模块 + 真 `apply()` 接的监听器，`node --expose-gc`，
+连续 3 次 exit 0）：
+
+| 口径 | 修前 | 修后 | 出处 |
+|---|---|---|---|
+| 每 fork heap 增量 | **+3.50 MB** | **+0.022 MB ≈ 0**（4 轮：+0.12 / +0.01 / −0.02 / −0.03） | `PROVENANCE-LEAK.md`「摘要」「验证」节 |
+| 20 次 fork 累计 | +70 MB | +0.44 MB | 同上 |
+| 无 disposed（热重载）跑 100 次 fork | 无界 | 峰值 `size` = **64**（= 上限），淘汰 36 次；达上限后堆平台 62.41 → 62.43 MB | `PROVENANCE-LEAK.md`「验证」第 4 行 |
+
+取舍（是风险，不是 bug）：上限 64 是「有界内存」换「极深 fork 链」——超出上限后
+`provenanceSourceBySeq` 会丢来源，`write-guard` 选择**拒绝写盘**而不是写坏。依据与剩余风险见
+`PROVENANCE-LEAK.md`「剩余风险」。
+
+---
+
+## 8. 变更记录
+
+| 日期 | 变更 |
+|---|---|
+| 2026-12-08 | 首次落盘：D-1/D-2/D-3 定案、磁盘回填实测否决、Θ(n) 契约三条源码依据、验收口径（废弃 `B/ev<30`）、分层对照表、未决项 |
+| 2026-12-08 | 补记 D-4（fork 快路径）/ D-5（memo 堆高水位兜底阀）/ D-6（provenance 泄漏修复）三项 0.5.8 定案；原 §7「变更记录」顺延为 §8 |

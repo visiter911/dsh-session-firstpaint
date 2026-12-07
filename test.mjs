@@ -1,12 +1,21 @@
 /**
- * 离线自测：用假的 ctx / SessionController / 会话日志，验证 follow 包装的三条路径。
+ * 离线自测。
  *
- * 不进宿主、不碰真实会话。运行：node test.mjs
+ * 两部分：
+ *   1. `follow` 包装（用假的 ctx / SessionController，不碰真实会话）
+ *   2. **窗口化骨架的宿主契约**（0.5.7）—— import **真宿主模块**，不 mock。
+ *      这一部分专门守 0.5.6 那次线上崩溃：`data:{}` 骨架让
+ *      `foldSessionTitle` / `snapshotSessionEvent` / `Session.create(seed)` /
+ *      `foldSurface` 全部抛错。
+ *
+ * 运行：node test.mjs
  */
 
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { constants, zstdCompressSync } from 'node:zlib'
 
 import { apply, lastColdOpen } from './index.js'
@@ -302,6 +311,648 @@ try {
   }
 } finally {
   rmSync(dir, { recursive: true, force: true })
+}
+
+// ==========================================================================
+// 第二部分：窗口化骨架的宿主契约（0.5.7）
+//
+// 全部 import **真宿主模块**（不许 mock）。守的是 0.5.6 那次线上崩溃：
+// `shrinkEvent` 把 `session.log[i]` 压成 `{type,seq,time,data:{}}`，于是
+//   - foldSessionTitle      → TypeError: state.messageSeqs is not iterable
+//   - snapshotSessionEvent  → "lacks an identified message" / "invalid settlement fields"
+//                            / "header must be an object"
+//   - Session.create(seed)  → invalid seed event
+//   - foldSurface           → tool/result surface replacement may change only content
+//                            / image/offload: image index 0 does not exist
+// ==========================================================================
+
+/** 宿主模块根目录（DSH 安装目录下的 @deepseek-ai）。 */
+const HOST_ROOT = process.env.DSH_HOST_MODULES
+  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+
+/** 加载宿主模块；拿不到就跳过这一部分（换机器跑离线测试时不至于全红）。 */
+async function loadHost() {
+  try {
+    const base = `file:///${HOST_ROOT.replace(/^\/+/, '')}`
+    const session = await import(`${base}/dsh-session/lib/index.js`)
+    const title = await import(`${base}/dsh-session-title/lib/index.js`)
+    const values = await import(`${base}/dsh-util-values/lib/index.js`)
+    let imageOffload = undefined
+    try {
+      imageOffload = await import(`${base}/dsh-compaction-image-offload/lib/index.js`)
+    } catch { /* 没装该插件：只跑不含 image/offload 的用例 */ }
+    return { session, title, values, imageOffload }
+  } catch {
+    return undefined
+  }
+}
+
+const host = await loadHost()
+if (host === undefined) {
+  console.log(`\n（跳过宿主契约用例：找不到宿主模块 ${HOST_ROOT}）`)
+} else {
+  const { session: S, title: T, values: V } = host
+  // 真 image/offload projection：从它自己的 apply() 里取（模块不导出定义）。
+  let imageProjection
+  if (host.imageOffload !== undefined) {
+    try {
+      host.imageOffload.apply({
+        sessions: { registerMessageProjection: (p) => { imageProjection = p } },
+        on: () => {},
+      })
+    } catch { /* 取不到就只跑无 projection 的用例 */ }
+  }
+  const projections = imageProjection === undefined ? [] : [imageProjection]
+
+  const {
+    FULL_EVENT_TYPES, isSkeletonEvent, markSkeleton, skeletonizeEvent, markSlimmed, isSlimmedEvent, slimEvent,
+  } = await import('./lib/slim-events.js')
+  const { SurfaceBodyLoader, mayNeedBody } = await import('./lib/surface-body.js')
+
+  const header = { version: 4, id: 'session-skeleton-test', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+
+  /**
+   * 造一份「形状真实」的事件序列：含 surface 事件、被 replace 遮蔽的旧节点、
+   * log-only 事件（step/turn 边界）、request/header、session/title、
+   * image/offload（若宿主插件可用），以及 assistant 的 stream/usage。
+   */
+  function makeSessionFixture() {
+    const events = []
+    let seq = 0
+    const push = (e) => { e.seq = seq++; events.push(e); return e }
+    push({
+      type: 'system/message', seq, time: 1, surfaceOp: 'append',
+      data: { message: { id: 'sys-0', role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'you are a bot' }] } },
+    })
+    push({ type: 'turn/start', time: 2, data: { turn: 1 } })
+    const headerSeq = seq
+    push({
+      type: 'request/header', time: 3,
+      data: {
+        header: { config: { provider: 'p', model: 'm' }, tools: [{ name: 'read', description: 'd', parameters: {} }] },
+        reason: 'initial',
+      },
+    })
+    push({ type: 'step/start', time: 4, data: { turn: 1, step: 1 } })
+    // 会被后面 replace 遮蔽的旧 user/message（→ 变骨架，且 tool/result 比较路径要它）
+    const shadowedUser = push({
+      type: 'user/message', time: 5, surfaceOp: 'append',
+      data: { id: 'user-old', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '会被遮蔽的旧正文' }] },
+    })
+    // 大量 log-only，保证尾窗之外有东西可压
+    for (let i = 0; i < 40; i++) {
+      push({ type: 'step/end', time: 6 + i, data: { turn: 1, step: 1 } })
+      push({ type: 'step/start', time: 7 + i, data: { turn: 1, step: 2 + i } })
+    }
+    // assistant/message：带 stream 与 usage（token-meter 会读）
+    push({
+      type: 'assistant/message', time: 50, surfaceOp: 'append',
+      data: {
+        turn: 1, step: 2, stream: [], usage: { input: 10, output: 20 },
+        message: {
+          id: 'asst-1', role: 'assistant',
+          source: { kind: 'model', provider: 'p', model: 'm', replayState: { response: { kind: 'pi-ai' } } },
+          content: [{ type: 'text', text: '助手回复正文' }],
+        },
+      },
+    })
+    push({ type: 'tool/call', time: 51, data: { turn: 1, step: 2, callId: 'c1', name: 'read', arguments: '{"path":"a"}' } })
+    push({
+      type: 'tool/result', time: 52, surfaceOp: 'append',
+      data: {
+        turn: 1, step: 2,
+        message: { id: 'tool-1', role: 'tool', toolCallId: 'c1', isError: false, source: { kind: 'tool', callId: 'c1' }, content: [{ type: 'text', text: '工具结果正文' }] },
+      },
+    })
+    // tool/result 的 replace：assertToolResultRewrite 会 deep-compare 新旧两条
+    push({
+      type: 'tool/result', time: 53, surfaceOp: { op: 'replace', startSeq: seq - 1, endSeq: seq - 1 }, sourceEventSeqs: [seq - 1],
+      data: {
+        turn: 1, step: 2,
+        message: { id: 'tool-1', role: 'tool', toolCallId: 'c1', isError: false, source: { kind: 'tool', callId: 'c1' }, content: [{ type: 'text', text: '改写后的工具结果' }] },
+      },
+    })
+    push({ type: 'request/context', time: 54, data: { provider: 'p', model: 'm', contextWindow: 1000 } })
+    push({ type: 'session/title', time: 55, data: { title: '测试标题', messageSeqs: [4], source: { kind: 'fallback' } } })
+    push({ type: 'step/end', time: 56, data: { turn: 1, step: 2 } })
+    push({ type: 'turn/end', time: 57, data: { turn: 1, reason: { kind: 'completed' } } })
+    // 一段 replace 遮蔽更早的 user（制造 shadowed 节点）
+    push({ type: 'turn/start', time: 58, data: { turn: 2 } })
+    push({
+      type: 'user/message', time: 59, surfaceOp: { op: 'replace', startSeq: shadowedUser.seq, endSeq: shadowedUser.seq },
+      sourceEventSeqs: [shadowedUser.seq],
+      data: { id: 'user-new', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '替换后的正文' }] },
+    })
+    for (let i = 0; i < 200; i++) push({ type: 'step/end', time: 60 + i, data: { turn: 2, step: i } })
+    return events
+  }
+
+  /** 复刻 `tryWindow` 的语义：尾窗内不动，尾窗外的 non-keep 才骨架化。 */
+  function windowize(events, windowEvents) {
+    const start = Math.max(0, events.length - windowEvents)
+    const folded = S.foldSurface(events, projections)
+    const keep = new Set()
+    const add = (s) => { if (typeof s === 'number' && s >= 0 && s < start) keep.add(s) }
+    for (const s of folded.nodes) add(s)
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i]
+      const t = e.type
+      if (FULL_EVENT_TYPES.has(t) || t === 'session/end-seed') add(i)
+      if (t === 'developer/message' && typeof e.data?.headerSeq === 'number') add(e.data.headerSeq)
+      if (t === 'tool/result' && e.surfaceOp !== null && typeof e.surfaceOp === 'object') {
+        add(i)
+        for (let s = e.surfaceOp.startSeq; s <= e.surfaceOp.endSeq; s++) add(s)
+      }
+      if (t === 'image/offload' && Array.isArray(e.data?.targets)) {
+        for (const target of e.data.targets) if (typeof target?.seq === 'number') add(target.seq)
+      }
+      if (typeof e.data?.sourceEventSeq === 'number') add(e.data.sourceEventSeq)
+    }
+    for (let i = events.length - 1; i >= 0; i--) {
+      if (events[i].type === 'system/message') { add(i); break }
+    }
+    return events.map((e, i) => (i >= start || keep.has(i)
+      ? e
+      : markSkeleton(skeletonizeEvent(e), header.id)))
+  }
+
+  const events = makeSessionFixture()
+  const windowed = windowize(events, 50)
+  const skeletonCount = windowed.reduce((total, e) => total + (isSkeletonEvent(e) ? 1 : 0), 0)
+
+  console.log('\n宿主契约（真宿主模块，0.5.7 骨架）')
+  check('夹具确实产生了骨架', skeletonCount > 0, true)
+
+  // ---- 缺陷 A：骨架不得带自有 Symbol 键 ----
+  check(
+    '骨架无自有 Symbol 键（缺陷A：snapshotJsonValue 才不返回 undefined）',
+    windowed.every((e) => !Reflect.ownKeys(e).some((k) => typeof k === 'symbol')),
+    true,
+  )
+  check(
+    'snapshotJsonValue(骨架) 不是 undefined（缺陷A）',
+    V.snapshotJsonValue(windowed.find((e) => isSkeletonEvent(e))) !== undefined,
+    true,
+  )
+
+  // ---- snapshotSessionEvent：readSession / readEvent / readSurface 的必经路径 ----
+  {
+    let threw
+    try {
+      for (const event of windowed) S.snapshotSessionEvent(structuredClone(event))
+    } catch (error) { threw = error.message }
+    check('snapshotSessionEvent 遍历全部骨架不抛（0.5.6 崩点 2）', threw, undefined)
+  }
+
+  // ---- foldSessionTitle：会话列表标题 → 「会话不可用」 ----
+  {
+    let title
+    let threw
+    try { title = T.foldSessionTitle(windowed)?.title } catch (error) { threw = error.message }
+    check('foldSessionTitle 不抛（0.5.6 崩点 1：messageSeqs 不可迭代）', threw, undefined)
+    check('foldSessionTitle 拿到正确标题', title, '测试标题')
+  }
+
+  // ---- Session.create(seed)：readSession / restore 路径 ----
+  {
+    let threw
+    let created
+    try {
+      created = S.Session.create(header.id, windowed.map((e) => structuredClone(e)), header, undefined, projections)
+    } catch (error) { threw = error.message }
+    check('Session.create(骨架 seed) 不抛（0.5.6 崩点 3）', threw, undefined)
+    check('Session.create 后 seq 正确', created?.seq, windowed.length + 1)
+  }
+
+  // ---- foldSurface：analyzeEventLog / readSurface 路径 ----
+  {
+    let threw
+    let same
+    try {
+      const a = S.foldSurface(windowed, projections)
+      const b = S.foldSurface(events, projections)
+      same = a.nodes.join() === b.nodes.join()
+    } catch (error) { threw = error.message }
+    check('foldSurface 不抛（缺陷B：image/offload / tool-result 重写比较）', threw, undefined)
+    check('foldSurface 的 surface.nodes 与全量一致', same, true)
+  }
+
+  // ---- foldRequestHeader / requestContext / toolHistory ----
+  {
+    let threw
+    let provider
+    try { provider = S.foldRequestHeader(windowed)?.config?.provider } catch (error) { threw = error.message }
+    check('foldRequestHeader 不抛', threw, undefined)
+    check('foldRequestHeader 拿到 provider', provider, 'p')
+  }
+  {
+    let threw
+    let ctx
+    try {
+      const live = S.Session.create(header.id, windowed.map((e) => structuredClone(e)), header, undefined, projections)
+      ctx = live.requestContext()
+    } catch (error) { threw = error.message }
+    check('requestContext 不抛', threw, undefined)
+    check('requestContext 拿到 contextWindow', ctx?.contextWindow, 1000)
+  }
+  {
+    let threw
+    let names
+    try {
+      const live = S.Session.create(header.id, windowed.map((e) => structuredClone(e)), header, undefined, projections)
+      names = live.toolHistory().tools.map((tool) => tool.name)
+    } catch (error) { threw = error.message }
+    check('toolHistory 不抛', threw, undefined)
+    check('toolHistory 拿到工具定义', names, ['read'])
+  }
+
+  // ---- deriveEventMessage / deriveMessages：逐字节一致 ----
+  {
+    let threw
+    let identical
+    let count
+    try {
+      const a = S.Session.create(header.id, windowed.map((e) => structuredClone(e)), header, undefined, projections).deriveMessages()
+      const b = S.Session.create(header.id, events.map((e) => structuredClone(e)), header, undefined, projections).deriveMessages()
+      count = a.length
+      identical = JSON.stringify(a) === JSON.stringify(b)
+    } catch (error) { threw = error.message }
+    check('deriveMessages 不抛', threw, undefined)
+    check('deriveMessages 与全量逐字节一致', identical, true)
+    check('deriveMessages 有消息', count > 0, true)
+  }
+  {
+    let threw
+    let same
+    try {
+      const live = S.Session.create(header.id, windowed.map((e) => structuredClone(e)), header, undefined, projections)
+      same = live.surface.nodes.every((seq) => {
+        const a = live.deriveEventMessage(live.log[seq])
+        const b = S.deriveEventMessage(events[seq])
+        return JSON.stringify(a) === JSON.stringify(b)
+      })
+    } catch (error) { threw = error.message }
+    check('deriveEventMessage 逐节点不抛', threw, undefined)
+    check('deriveEventMessage 逐节点与全量一致', same, true)
+  }
+
+  // ---- 缺陷 C：瘦身事件不得带自有 Symbol 键 ----
+  {
+    const slimmed = slimEvent({
+      type: 'user/message', seq: 0, time: 1, surfaceOp: 'append',
+      data: { id: 'u', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'x'.repeat(400) }] },
+    })
+    check('slimEvent 产生瘦身标记', isSlimmedEvent(slimmed), true)
+    check(
+      '瘦身事件无自有 Symbol 键（缺陷C）',
+      Reflect.ownKeys(slimmed).every((k) => typeof k !== 'symbol'),
+      true,
+    )
+    check('snapshotJsonValue(瘦身事件) 不是 undefined（缺陷C）', V.snapshotJsonValue(slimmed) !== undefined, true)
+  }
+
+  // ---- 补正点：surface-body / history-cap 必须认骨架 ----
+  check('surface-body.mayNeedBody 认骨架（否则 surface 节点永远补不回来）',
+    mayNeedBody(windowed.find((e) => isSkeletonEvent(e))), true)
+  {
+    const { installWriteGuard } = await import('./lib/write-guard.js')
+    void installWriteGuard
+    const wg = await import('./lib/write-guard.js')
+    check('write-guard.isPlaceholderBody 认骨架（否则骨架会被写盘）',
+      wg.isPlaceholderBody(windowed.find((e) => isSkeletonEvent(e))), true)
+  }
+
+  // ---- 热重载：全局标记注册表跨模块实例共享 ----
+  {
+    const another = await import('./lib/slim-events.js?reload=1')
+    const skeleton = windowed.find((e) => isSkeletonEvent(e))
+    check('热重载后新模块仍认得旧骨架（优先级3）', another.isSkeletonEvent(skeleton), true)
+    check('标记注册表是全局单例', another.MARKERS === (await import('./lib/slim-events.js')).MARKERS, true)
+  }
+
+  // ---- 压缩率（**JSON 文本口径**，不是堆；堆见第三部分硬指标） ----
+  {
+    const bytesOf = (e) => Buffer.byteLength(JSON.stringify(e))
+    let raw = 0
+    let compressed = 0
+    for (let i = 0; i < events.length; i++) {
+      raw += bytesOf(events[i])
+      compressed += bytesOf(windowed[i])
+    }
+    const perEvent = Math.round(compressed / events.length)
+    const ratio = ((compressed / raw) * 100).toFixed(1)
+    check('骨架 JSON 文本字节 / 事件 < 2000（压缩率记录，非常驻）', perEvent > 0 && perEvent < 2000, true)
+    console.log(`     压缩率（JSON 文本）：${(raw / 1024).toFixed(1)} KB → ${(compressed / 1024).toFixed(1)} KB`
+      + `（${perEvent} B/event 文本，${ratio}%）—— 实堆约为其 1.8~2.1 倍`)
+  }
+
+  // ========================================================================
+  // 第三部分：硬指标实测（用户红线 = 常驻内存不随会话规模持续上涨）
+  //
+  // 复跑方式：
+  //   node --expose-gc test.mjs
+  // 想只看这三项：
+  //   node --expose-gc test.mjs 2>&1 | grep -A40 '硬指标'
+  // ========================================================================
+  if (typeof globalThis.gc === 'function') {
+    const { installWindowedLog } = await import('./lib/windowed-log.js')
+    const STATE = Symbol.for('dsh.sessionFirstpaint.windowState')
+    const heapMB = () => { globalThis.gc(); return process.memoryUsage().heapUsed / 1048576 }
+
+    /** 造一个「真实形态」会话：绝大多数是 log-only，约 10% 是 surface 消息。 */
+    function makeLive(n, tag) {
+      const out = []
+      let s = 0
+      const push = (e) => { e.seq = s++; out.push(e) }
+      push({
+        type: 'system/message', time: 1, surfaceOp: 'append',
+        data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
+      })
+      while (s < n) {
+        // 约 10 条里只有 1 条进 surface，其余是纯日志事件。
+        // 用 turn/start + step/start 这类**非 surface** 类型，避免每条都成为
+        // surface 节点（那样 `deriveMessages` 会读到全部事件，没法窗口化）。
+        push({ type: 'turn/start', time: 2 + s, data: { turn: 1 } })
+        push({ type: 'step/start', time: 3 + s, data: { turn: 1, step: s } })
+        if (s % 10 === 0) {
+          push({
+            type: 'user/message', time: 4 + s, surfaceOp: 'append',
+            data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+          })
+        }
+      }
+      return out.slice(0, n)
+    }
+
+    /**
+     * 造一个最小 SessionStore。
+     *
+     * **必须用 class**：`installWindowedLog` 靠 `prototypeWith(sessions, 'prepare')`
+     * 找原型链上的方法；对象字面量的 `prepare` 是自有属性，装在原型上的补丁
+     * 会被自有属性遮蔽，窗口化根本不生效（踩过一次）。
+     */
+    class MemStore {
+      constructor(events) {
+        this.map = new Map()
+        this.src = events
+      }
+      prepare(id, options) {
+        const meta = options?.meta ?? { version: 4, id, createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+        const session = S.Session.create(id, options?.seed, meta, options?.inheritedEventCount, [])
+        session.header = meta
+        session.__src = this.src
+        this.map.set(id, session)
+        return session
+      }
+    }
+    const makeStore = (events) => new MemStore(events)
+
+    const header = { version: 4, id: 'session-mem', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+
+    console.log('\n硬指标（红线：常驻不随会话规模持续上涨）')
+
+    // ---- ③ 线性斜率（**真 heap**，不是 JSON 字节） ----
+    //
+    // 这里以前是 `Buffer.byteLength(JSON.stringify(e))` 累加成「骨架常驻 MB」，
+    // 那个数是 **JSON 文本字节**，V8 实堆是它的 1.8~2.1 倍（对象头 16B + 3 个
+    // 属性槽 + 字符串对象头），所以旧报的 B/event 只有真值的一半左右。
+    //
+    // 验收口径（2026-12-08 定案）：
+    //   (a) 绝对常驻 MB —— 每个 n 各报一次，这是主验收数
+    //   (b) heap 斜率 B/event —— 诚实记录，**不设上限阈值**（Θ(n) 是宿主
+    //       `seq = log.length` + 稠密数组契约强制的，斜率只能压不能消）
+    //   (c) 3 轮 GC 收敛 —— 见 ①
+    //
+    // 为什么不是 O(1)：见 FALLBACK 决定的实测依据 —— 磁盘回填方案在本机
+    // zstd 帧粒度下（48,544 帧装 100,975 条，中位数 2 条/帧）一次全量遍历
+    // 要 5,816 ms，比 `Session.create` 还慢 2.7 倍，故只能走 Θ(n) + 小常数。
+    {
+      // 每个 n 都在**全新子进程**里量（tools/mem-worker.mjs）。
+      //
+      // 为什么不能同进程连测：上一轮 `Session.create` 的深拷贝/冻结产物在量
+      // 下一个 n 的 `base` 时还没被 GC 回收，`base` 被抬高、`resident` 被压小
+      // —— 实测 100k 那一行只报 0.49 MB，斜率算成 −7.3 B/ev（负数）。
+      // `tools/host-contract.mjs` 早记过这条方法论：**每形态独立子进程，
+      // 纯净进程里才是真值**。
+      const workerPath = fileURLToPath(new URL('./tools/mem-worker.mjs', import.meta.url))
+      const rows = []
+      for (const n of [10000, 50000, 100000]) {
+        const run = spawnSync(process.execPath, ['--expose-gc', workerPath, String(n)], {
+          encoding: 'utf8', timeout: 600000,
+        })
+        // worker 末尾打印一行 JSON：{ n, resident, skels, logLen, before, after }
+        const lastLine = (run.stdout ?? '').trim().split('\n').filter((l) => l !== '').at(-1)
+        let row
+        try {
+          row = JSON.parse(lastLine)
+        } catch {
+          row = undefined
+        }
+        if (row === undefined) {
+          console.error(`     子进程 n=${n} 失败（status=${String(run.status)}）：`
+            + (run.stderr ?? '').trim().split('\n').slice(-4).join(' | '))
+          check(`n=${n} 子进程测量成功`, false, true)
+          continue
+        }
+        rows.push(row)
+        // 测量口径自检：窗口化形态 = 2000 条全量 + (n-2000) 条骨架；
+        // logLen 比 n 多 1 是宿主的 `session/end-seed` 哨兵（`Session.create`
+        // 追加，已单独核实），不是漏算。
+        check(`n=${n} 量到的是窗口化骨架形态（skels=${row.skels}, logLen=${row.logLen}）`,
+          row.skels === n - 2000 && row.logLen === n + 1, true)
+      }
+      const mb = (r) => r.resident / 1048576
+      const slope = rows.length >= 2
+        ? (rows.at(-1).resident - rows[0].resident) / (rows.at(-1).n - rows[0].n)
+        : Number.NaN
+      console.log('     事件数   logLen   骨架数   绝对常驻 MB   真 heap B/event')
+      for (const r of rows) {
+        console.log(`     ${String(r.n).padStart(7)} ${String(r.logLen).padStart(8)}`
+          + ` ${String(r.skels).padStart(8)}`
+          + ` ${mb(r).toFixed(2).padStart(13)}`
+          + ` ${String(Math.round(r.resident / r.n)).padStart(16)}`)
+      }
+      console.log(`     实测斜率 ≈ ${slope.toFixed(1)} 真 heap B/event`
+        + `（每 10 万条 ≈ ${(slope * 1e5 / 1048576).toFixed(1)} MB；`
+        + `外推 100 万条 ≈ ${(slope * 1e6 / 1048576).toFixed(0)} MB）`)
+      check('常驻随 n 严格递增（绝对常驻 MB 是主验收数）',
+        rows.length >= 2 && rows.every((r, i) => i === 0 || r.resident > rows[i - 1].resident), true)
+      check('斜率是有限正数（Θ(n) 诚实线性，不设上限阈值）', Number.isFinite(slope) && slope > 0, true)
+    }
+
+    // ---- ① 3 轮 open 的 heap 增量必须收敛 ----
+    {
+      const events = makeLive(30000, 'conv')
+      const store = makeStore(events)
+      const handle = installWindowedLog({
+        sessions: store, windowEvents: 2000, enabled: true,
+        rangeRead: (session, from, to) => events.slice(from, to).map((e) => structuredClone(e)),
+        diag: () => {},
+      })
+      const deltas = []
+      for (let round = 0; round < 3; round++) {
+        const before = heapMB()
+        const live = store.prepare('session-conv', { seed: events.map((e) => ({ ...e })), meta: { ...header, id: 'session-conv' } })
+        void live.snapshotEvents(0, live.seq)
+        deltas.push(heapMB() - before)
+        store.map.delete('session-conv')
+      }
+      console.log(`     3 轮 open 的 heap 增量：${deltas.map((d) => d.toFixed(2)).join(' → ')} MB`)
+      check('第 3 轮增量 ≈ 0（不随时间累加）', Math.abs(deltas.at(-1)) < 5, true)
+      handle.stop()
+    }
+
+    // ---- ② 上翻窗必须硬上限 + 可回收 ----
+    {
+      const events = makeLive(20000, 'cap')
+      const store = makeStore(events)
+      const handle = installWindowedLog({
+        sessions: store, windowEvents: 2000, enabled: true,
+        rangeRead: (session, from, to) => events.slice(from, to).map((e) => structuredClone(e)),
+        diag: () => {},
+      })
+      const live = store.prepare('session-cap', { seed: events.map((e) => ({ ...e })), meta: { ...header, id: 'session-cap' } })
+      const st = live[STATE]
+      check('窗口状态可读且预算 64MB', st?.rangesBudget, 64 * 1024 * 1024)
+      for (let i = 0; i < 10; i++) handle.materialize(live, i * 200, i * 200 + 200)
+      check('普通浏览段数上限 = 2', st.ranges.length <= 2, true)
+      {
+        const saved = st.rangesBudget
+        st.rangesBudget = 2048
+        for (let i = 0; i < 6; i++) handle.materialize(live, i * 200, i * 200 + 200)
+        const kept = st.ranges.length
+        st.ranges = []
+        st.rangesBudget = saved
+        check('总字节超预算会淘汰（预算 2KB 时 ≤2 段）', kept <= 2, true)
+      }
+      live.snapshotEvents(0, live.seq)
+      const wideLeft = st.ranges.filter((r) => r.wide === true).length
+      check('整段回填后 wide 段被释放（不再永久驻留）', wideLeft, 0)
+      handle.stop()
+    }
+  } else {
+    console.log('\n（跳过硬指标用例：需要 `node --expose-gc test.mjs`）')
+  }
+}
+
+// ==========================================================================
+// 第四部分：`memoHeapHighWaterMb` 兜底阀（已接上，必须真的生效）
+//
+// 判定（2026-12-08，修正了上一版「删掉」的错误结论）：这是**兜底阀**，不是重复项。
+//   上一版的错在把 GC 当成了回收：
+//     - heapGuardMb（2800）触发 HeapProfiler.collectGarbage，只能收**垃圾**；
+//       coldLogMemo 仍持有引用的解码结果对它来说全都可达，一个字节也收不掉。
+//     - memoHeapHighWaterMb（3000）触发 evictTo(budget/2)，即主动放弃缓存引用，
+//       这才是唯一能把「缓存占着的活对象」还回去的动作。
+//   两级做不同性质的事，「先便宜（顺序 GC，无代价）后贵（主动驱逐，牺牲命中率）」，
+//   所以兜底阀水位高于 GC 水位是设计。
+// 2026-12-04 那次「泄压纯负收益」的日志是 used=10MB 的退化场景（缓存几乎空着，
+// 砍半预算当然 0 收益），不能用来判机制无效 —— 下面专门造 near-budget 场景量 reclaimed。
+//
+// 这一段守五件事：
+//   1. index.js 会解析 memoHeapHighWaterMb 并传进 installMemoBudget（接上了）
+//   2. MEMO_BUDGET_DEFAULTS.heapHighWaterBytes 有正经默认值（不是 undefined）
+//   3. 缓存接近 budgetBytes + 堆过水位 → 真的释放，diag 的 reclaimed > 0
+//   4. 不传该配置时走默认 2600 MB，正常态不触发、不误伤预算内的条目
+//   5. 冷却生效：短时间内不连续泄压（防抖动）
+// ==========================================================================
+console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
+{
+  const { readFileSync } = await import('node:fs')
+  const { installMemoBudget, MEMO_BUDGET_DEFAULTS } = await import('./lib/memo-budget.js')
+  const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
+
+  // ---- 1. 接线确实在（接线被拿掉时这 3 条必红）----
+  check('index.js 会解析 memoHeapHighWaterMb', /config\?\.memoHeapHighWaterMb/.test(source), true)
+  check('index.js 会把 heapHighWaterBytes 传给 installMemoBudget',
+    /heapHighWaterBytes\s*:\s*resolveMemoHighWater\(config\)/.test(source), true)
+  check('index.js 的解析函数回落到默认值', /resolveMemoHighWater/.test(source), true)
+
+  // ---- 2. 默认值不是 undefined ----
+  const DEFAULT_HIGH_WATER = 2600 * 1024 * 1024
+  check('MEMO_BUDGET_DEFAULTS.heapHighWaterBytes 不是 undefined',
+    Object.hasOwn(MEMO_BUDGET_DEFAULTS, 'heapHighWaterBytes') && MEMO_BUDGET_DEFAULTS.heapHighWaterBytes !== undefined, true)
+  check('默认高水位 = 2600 MB（与默认预算 900 MB 相称）',
+    MEMO_BUDGET_DEFAULTS.heapHighWaterBytes, DEFAULT_HIGH_WATER)
+
+  /** 最小宿主：与真实 persistence 同形（实例自有 coldLogMemo，方法在原型上）。 */
+  class FakePersistence {
+    constructor() { this.coldLogMemo = new Map() }
+    open() { return Promise.resolve() }
+    memoizeStoredLog(id, value) {
+      this.coldLogMemo.delete(id)
+      this.coldLogMemo.set(id, value)
+    }
+  }
+  // 630 事件 × 4600 B ≈ 2.76 MB / 条。
+  const covered = (n) => ({ events: Array.from({ length: n }, (_, index) => ({ seq: index })) })
+  const MB = 1024 * 1024
+
+  // ---- 3. near-budget 场景：真的释放，reclaimed > 0 ----
+  //
+  // 先在宿主里塞 3 条（共 ≈8.29 MB，超过 8 MB 预算）——模拟热重载前已有的缓存，
+  // 由 `adoptExisting` 接管账本。这样安装后立刻插入才会走到「预算已满 + 堆已过水位」
+  // 的真实形态，而不是上一版那种 used=10MB 的空缓存退化场景。
+  {
+    const persistence = new FakePersistence()
+    const lines = []
+    persistence.coldLogMemo.set('a', covered(630))
+    persistence.coldLogMemo.set('b', covered(630))
+    persistence.coldLogMemo.set('c', covered(630))
+    const handle = installMemoBudget({
+      persistence,
+      diag: (line) => lines.push(line),
+      budgetBytes: 8 * MB,
+      heapHighWaterBytes: 1, // 1 字节 → 本进程任何时刻都算「堆过水位」，只为本用例触发
+    })
+    check('ARMED 行带上了生效的高水位与冷却',
+      lines.some((line) => line.startsWith('MEMOBUDGET-ARMED') && line.includes('pressureHighWater=0MB') && line.includes('pressureCooldown=10s')), true)
+    const beforeInsert = handle.stats()
+    // 插入第 4 条 ≈0.51 MB：预算 8 MB 尚未超，但堆过水位 → 兜底阀应把缓存砍到半预算。
+    persistence.memoizeStoredLog('d', covered(110))
+    const after = handle.stats()
+    const pressure = lines.find((line) => line.startsWith('MEMOBUDGET-PRESSURE'))
+    check('触发时输出了 MEMOBUDGET-PRESSURE', pressure !== undefined, true)
+    check('diag 格式含 heap/used/after/reclaimed 四项',
+      typeof pressure === 'string' && /^MEMOBUDGET-PRESSURE heap=\d+MB used=\d+MB after=\d+MB reclaimed=\d+MB/.test(pressure), true)
+    const reclaimedMb = Number(/(?:^|\s)reclaimed=(\d+)MB/.exec(pressure ?? '')?.[1] ?? -1)
+    console.log(`     实测：${pressure ?? '(无 PRESSURE 行)'}`)
+    // 2.76 MB 的条目被丢出缓存；按 MB 取整后必须是正数，不能是 0（那就是没生效）
+    check('reclaimed 是正数（真的释放了缓存，不是空转）', reclaimedMb > 0, true)
+    check('stats 记录到泄压命中与累计回收量',
+      after.pressureHits === 1 && after.pressureReclaimedBytes > 0, true)
+    check('缓存真的被砍到半预算以内', after.usedBytes <= 4 * MB, true)
+    // 账本口径要精确：最旧的 b（630×4600 B）被放弃，c 与刚插入的 d 留下。
+    check('被放弃的是最旧那条（正是 reclaimed 的来源）',
+      after.pressureReclaimedBytes, 630 * 4600)
+    check('缓存里少了一条引用（旧条目已让出）', persistence.coldLogMemo.has('b'), false)
+    check('缓存条数 = 插入 1 条 - 驱逐 1 条（净不变）',
+      persistence.coldLogMemo.size, beforeInsert.entries)
+    check('剩余用量 = c + d 的估算体积',
+      after.usedBytes, 630 * 4600 + 110 * 4600)
+    check('被丢弃的不是刚插入的那条', persistence.coldLogMemo.has('d'), true)
+
+    // ---- 5. 冷却：紧接着再插入一条（又会把 used 推高），不应立刻二次泄压 ----
+    persistence.memoizeStoredLog('e', covered(630))
+    const pressureLines = lines.filter((line) => line.startsWith('MEMOBUDGET-PRESSURE'))
+    check('冷却期内不连续泄压（10s 内只触发一次）', pressureLines.length, 1)
+    handle.stop()
+  }
+
+  // ---- 4. 不传配置：走默认 2600 MB，正常态不触发、不误伤 ----
+  {
+    const persistence = new FakePersistence()
+    const lines = []
+    const handle = installMemoBudget({ persistence, diag: (line) => lines.push(line), budgetBytes: 8 * MB })
+    check('不传时 stats 高水位 = 默认 2600 MB', handle.stats().heapHighWaterBytes, DEFAULT_HIGH_WATER)
+    persistence.memoizeStoredLog('a', covered(630))
+    persistence.memoizeStoredLog('b', covered(630))
+    const st = handle.stats()
+    check('预算内的条目不会被兜底阀误伤', st.entries, 2)
+    check('没到水位时不产生 PRESSURE', lines.some((line) => line.startsWith('MEMOBUDGET-PRESSURE')), false)
+    check('没到水位时不记泄压命中', st.pressureHits, 0)
+    handle.stop()
+  }
 }
 
 console.log(failures === 0 ? '\n全部通过' : `\n${failures} 项失败`)

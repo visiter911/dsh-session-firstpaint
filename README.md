@@ -1,535 +1,305 @@
 # dsh-session-firstpaint
 
-DSH 会话读写的加速与省内存补丁。纯运行时原型补丁，不改宿主任何包文件，卸载即还原。
+DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不改宿主任何包文件，卸载即还原。
 
-本仓库分两个版本，共用同一套代码主干：
+当前版本 **0.5.8**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
+[CHANGELOG.md](CHANGELOG.md)，决策依据在 [DECISIONS.md](DECISIONS.md)。
 
-| | 基础版 | 进阶版（当前 `main`） |
-|---|---|---|
-| 目标 | 打开快 | 打开快 **且** 省内存 |
-| 缓存里存什么 | 全量事件 | 结构 + 按需回盘正文 |
-| 单会话缓存占用 | 19.1 MB | 结构态（实测 73,186 事件 409.5 MB → 27.1 MB） |
-| 堆峰值 | 不降（= 全量解码峰值） | 视调用模式而定，见「内存：先看结论的边界」 |
-| 代价 | 无 | 首次补正文多一次尾部回盘（0.1–1.6 s） |
-| 取得方式 | `git checkout 5464eb0` | 默认 |
+> **先读这三个数字**（都来自本仓库实测，出处见各节）：
+> 单会话常驻 = **常数 × 事件数**，不是 O(1)（`DECISIONS.md` §3）；
+> 10 万事件会话的骨架约 **24–28 MB**（口径见 `DECISIONS.md` §5.2）；
+> 一次「不用缓存、整份读一遍」是 **5,816–5,932 ms**，比 `Session.create` 慢 **2.7 倍**。
 
 ---
 
-# 一、基础版：纯加速
+## 先说人话：用起来是什么感觉
 
-只解决"打开慢"，不改变内存占用。
+不讲机制，只讲变化。每条一句人话 + 一个本仓库实测数字，最后一格给出处，都能自己复核。
 
-冷会话第一次打开时，`SessionController.follow` 先执行 `observeSession(sessionId)`：解压整份日志、逐行 `JSON.parse`、深度冻结、重建 `Session`、跑一遍投影 fold，之后才轮到 `paginate` 分页。这段时间主线程被同步工作占住。
-
-## 利用 zstd 帧独立解码解决首屏等待，快 33–50×
-
-zstd 帧带 checksum、可独立解码，帧边界能用纯结构扫描定位。插件替换 `SessionController.prototype.follow`：
-
-1. 先启动原实现的迭代器。它在第一个 `await` 之前就建好 `EventListener`，此后产生的事件进它的缓冲队列；
-2. 只读文件最后 4 MB（不足则往前扩 4 倍），从尾部往前逐帧解压，凑够消息数即停；首帧完整性由结构扫描验证；
-3. 丢弃原实现那份等价 opening（同一尾部 cursor），只转发它排队中的增量事件。
-
-无预热、无后台任务、不缓存跨请求状态。
-
-| 日志 | 尾部读 | 首屏事件 | 耗时 |
-|---|---|---|---|
-| 55.0 MB | 4.00 MB | 295 | 131 ms |
-| 61.4 MB | 4.00 MB | 345 | 67 ms |
-| 37.2 MB | 4.00 MB | 334 | 84 ms |
-| 27.4 MB | 4.00 MB | — | 97 ms |
-
-合计磁盘读 20.0 MB，而整份读是 212.6 MB。线上 `firstpaint=114–120 ms`，完整读取约 4–6 s。
-
-## 利用字节预算 LRU + 条数上限 + 空闲过期解决会话切换重复解码，快 380–475×
-
-宿主把解码结果缓存在 `coldLogMemo`，容量为 `COLD_LOG_MEMO_MAX_ENTRIES = 2`。在三个以上长会话间切换时互相挤出，切回来重新解码。
-
-5 个最大会话，按顺序开第二遍：
-
-| | A 61.4 MB | B 57.8 MB | C 43.5 MB | D 41.0 MB | E 28.8 MB |
-|---|---|---|---|---|---|
-| 宿主（2 条） | 7 ms | 3329 ms | 2687 ms | — | — |
-| 插件 | 9 ms | 7 ms | 8 ms | 7 ms | 7 ms |
-
-命中率 2/5 → 5/5。
-
-只有字节预算是不够的。原实现有 `memo.size > 1` 的守卫，单条超大条目永远留得下：两条大会话把 `used` 顶到 1755 MB，而预算是 500 MB。**没有"不用了就放"的语义**才是老数据赖着不走的根因，条目只在超预算时被挤出，实测能赖几个小时。
-
-中途试过"按事件数硬拒"（>2 万事件不缓存），线上实测证明是错的：打开一个会话并不是只请求一次，`ea31eafb`（36,040 事件）在 **11 秒内被三路请求各解一遍**（1854 + 6136 + 6136 ms，每次 +100~140 MB 堆）。单飞合并只能合并同时并发的调用，隔几秒的重复它管不了；缓存正是用来吸收这种短时重复的，硬拒等于自断。结果是峰值反而更高（3042 MB vs 2616 MB）、护栏多打了八次全量回收。
-
-现在三条策略一起用：
-
-| 维度 | 值 | 管什么 |
+| 你会感觉到 | 实测（本仓库） | 出处 |
 |---|---|---|
-| 字节预算 | 500 MB | 留下哪些条目 |
-| 条数上限 | 3 | 突发——连续打开几个大会话 |
-| 空闲过期 | 30 秒 | 滞留——最近没有写入就整批释放 |
+| **打开 10 万条的大会话，首屏几乎立刻出来** | 首屏 **67–131 ms**；对照：同样一份日志从头读一遍要 **5,816–5,932 ms** | `DECISIONS.md` §2（整份冷读）；首屏数字见 2.1 主线 1（历史实测，机制未变）、`tools/probe-frame-io.mjs c6fe563f` |
+| **fork（复制）一个 10 万条会话，从等六秒变成眨一下** | `store.fork()` 端到端 **6,798 ms → 157 ms**；被省掉的那一步 `Session.create` **6,818 ms → 91 ms** | `FAST-RESTORE.md` §2.1；`node --expose-gc tools/probe-fast-restore.mjs` |
+| **开着一堆大会话不再吃几个 GB** | 10 万条会话常驻 **≈ 26.6 MB / 100,000 条**（真堆 **278.8–278.9 B/条**）；同一份不处理是 **≈ 133 MB** | `DECISIONS.md` §5.2（B/条）与 §5.1（133 MB）；`node --expose-gc test.mjs` |
+| **同一个会话反复开，内存不叠加** | 三轮「开 → 用 → 关」的堆增量 **7.75 → 2.01 → 0.08 MB**（`DECISIONS.md` §4.3 记录值；本轮复跑 **7.74 → 2.01 → 0.11 MB**，第三轮同样是噪声级） | `DECISIONS.md` §4.3（口径 (c)，`test.mjs` 第 ① 组）；`node --expose-gc test.mjs` |
+| **内存快顶到上限时自己先腾地方，不等着崩** | 兜底阀触发实测 `reclaimed=200MB`（缓存账本口径），真堆 **880 MB → 556 MB（回收 324 MB）** | `CHANGELOG.md` 0.5.8「`memoHeapHighWaterMb` … pressure backstop」节；配置见 4.3 该键 |
+| **不放心可以自己验，也可以一键关掉** | `node --expose-gc test.mjs` **92 √ / 0 ×**；停用只在 profile 里加 `disabled: true`，卸载即还原 | `CHANGELOG.md` 0.5.8 同一节；停用方法见 4.1 |
 
-30 秒的依据就是上面那个突发窗口（同一会话三次解码跨 11 秒）。判据用"距上次写入的时间"而不是逐条时间戳：宿主命中时会自己 `delete + set` 把条目移到队尾、**不经过 `memoizeStoredLog`**，逐条时间戳看不到这次命中。
-
-```
-MEMOBUDGET-IDLE-SWEEP idle=31s entries=64 used=333MB after=0MB
-```
-
-热重载时会**接管**宿主里已有的条目（`MEMOBUDGET-ADOPT`）：新实例拿到空账本，上一次实例的条目否则再也不会被淘汰。实测每次 HMR 都接管到当次残留的条目，例如 `MEMOBUDGET-ADOPT entries=1 used=11MB evicted=0 after=11MB`。
-
-## 利用单飞合并解决并发重复解码，四次并发解码从 8.6–15.3 s 降到 4.7 s
-
-`SessionObservationReader.acquire()` 先查 `cachedEntry()`，未命中就直接 `loadSource()`，**没有 in-flight 合并**。并发进来时每个调用方都看到空缓存，于是各解一遍。打开一个 20 MB / 19,347 事件的会话，实测同一时刻四次整份解码：
-
-| 调用方 | 耗时 |
-|---|---|
-| `WebController.follow` → `HistoryController.usingObservation` | 4614 ms |
-| `ApiSessionAgentController.resume` | 6198 ms |
-| `Proxy.list`（网关 RPC） | 9976 ms |
-| `dsh-agent-loop`（raceAbort） | 15331 ms |
-
-这些解码是同步切片，尾部读被挤在后面：`EMIT firstpaint=11391ms`（同会话正常 139 ms），整次打开 38.3 s。
-
-`lib/load-flight.js` 给 `loadSource` 加单飞：按会话 id 合并，第一个调用方 decode、其余 join。共享解码**不带调用方 signal**（一个调用方取消不该带走其他人的结果），但每个调用方仍用自己的 signal 决定要不要继续等。实测三路并发合成一次：`LOAD-FLIGHT lead done=4678ms waiters=2`。
-
-## 利用已冻结对象共享引用解决全量深拷贝，快 720–1121×、零堆增长
-
-`dsh-session-query` 的 `snapshotLive()` 对每个事件做 `structuredClone`。事件本身不可变，四条路径都做过 `deepFreeze`：
-
-| 路径 | 位置 |
-|---|---|
-| 落盘读取 | `freezeStoredEvents()`，标 `eventState: 'shared-frozen'` |
-| 实时追加 | `createAppendEvent()` |
-| Session 构造 | `constructor` seed 分支 |
-| header | `validateSessionHeader()` |
-
-`lib/fast-load.js` 替换 `SessionCorpus.prototype.load`：冻结的事件共享引用，未冻结的才 `structuredClone`。
-
-33 MB / 43,950 事件会话：
-
-| 做法 | 耗时 | 堆 |
-|---|---|---|
-| `structuredClone` 全部事件 | 1441～2243 ms | +418 MB |
-| 共享同一批引用 | 2 ms | +0 |
-
-## 利用进程内强制 mark-compact 解决临界堆 OOM，回收 57×、耗时 52 ms
-
-两次 OOM 形态相同：几十秒内连开十几个大会话把堆推到 3.8 GB（上限 4192 MB）。
-
-`lib/heap-guard.js` 用 `node:inspector` 的 `HeapProfiler.collectGarbage` 在进程内强制一次全量 mark-compact，不需要 `--expose-gc`、不改启动参数。实测（独立进程）：丢弃引用后强制一次，230 MB → 4 MB，52 ms；后续 8 ms。平时开销只有每 1.5 秒一次 `memoryUsage()`。
-
-采集**无收益时退避**：回收量 < 128 MB 且回收率 < 5% 时判为无收益，冷却按十倍递增（3 s → 30 s → 300 s），堆降到"阈值 − 64 MB"以下时复位。因为饱和态下对象全可达，每次强制回收实测要 2.2–2.5 s 才收回 5–26 MB，每三秒触发一次等于 40% 主线程花在收不动的回收上。
-
-## 利用推模型 + 成员集合判据解决列表缓存失效，1.27–1.38 s 降到 0 ms
-
-`persistence.list()` 每 15 分钟被调用一次，每次 1.27~1.38 秒（1,899 个会话，逐个解压 header 帧）。原先是 15 秒 TTL，永远撞不上，`cacheHits` 恒为 0。
-
-改成推模型：根目录装 `fs.watch`（建立 0.6 ms、1 个句柄），不脏就直接返回缓存，**命中时完全不碰文件系统**。
-
-判据本身才是难点。第一版"任何事件都置脏"在线上实测 90 秒收到 **114 个事件**——全是正在流式写入的 3 个会话的文件 change，于是缓存永远是脏的。
-
-回到第一性原理：列表的**成员集合只由目录结构决定**。会话文件 append 确实会改变快照里的 `revision` 与 `sizeBytes`，但唯一的消费方 `summarizeCold` 只解构 `header` 与 `formatStatus`：
-
-```js
-summarizeCold({ header, formatStatus }) { ... }
-```
-
-没有任何人读 `revision`/`sizeBytes`，所以内容写入对列表结果没有影响，让它失效纯属浪费。
-
-实测事件形态（Windows）：
-
-| 动作 | 事件 |
-|---|---|
-| 会话文件 append | `change` depth=2（`项目\会话目录`）、`change` depth=3（`…\日志`） |
-| 新建会话目录 | `change` depth=1（`项目`）、`rename` depth=2（`…\新会话`）、`rename` depth=3 |
-
-所以判据收窄为：**`rename` 一律算，`change` 只在 depth ≤1 时算**。
-
-安全性：监听器出错则永久置脏；拿不到 `root` 就完全不缓存；取消信号先于缓存判断；另有 15 分钟上限兜住尚未落盘的会话。
-
-## 利用消息窗口收敛解决热开膨胀，payload 减 30–46%
-
-原实现热开使用 `maxMessages: 500` + `turnWindow: { minMessages: 50, minTurns: 2 }`。膨胀来自 `minTurns: 2`：大会话单轮即 300+ 事件，500 的硬预算没机会生效。
-
-插件对热开同样接管：去掉 `turnWindow`，`maxMessages` 收到上限。`hasMore` 仍由 `paginate` 如实返回，滚到顶部照常触发 `loadOlder`。
-
-| | 500/2轮 | 500/1轮 | 60/无turn窗 |
-|---|---|---|---|
-| 会话1 | 327 事件 / 1.31 MB | 327 / 1.31 | 345 / 1.37 |
-| 会话2 | 749 事件 / 1.68 MB | 749 / 1.68 | 430 / 0.90 |
-| 会话3 | 637 事件 / 1.20 MB | 630 / 1.18 | 355 / 0.66 |
-
-## 利用无渲染节点字段解决快照冗余，payload 减 50.2%
-
-以下字段不参与首屏渲染，从快照中移除：
-
-| 字段 | 依据 |
-|---|---|
-| `assistant/message.data.stream` | 客户端仅 trajectory 取 `firstTokenTime`，置 `[]` 后返回 `undefined`，调用处有 `??` 兜底 |
-| `request/header.data.header.tools` | 仅"请求详情"面板使用，消费方为 `Array.isArray(rawTools) ? rawTools : []` |
-| `job/registered` / `job/settled` 的 `label` | 工具命令原文，同轮 `tool/call.arguments` 已逐字包含 |
-| 同上 `owner` | 恒等于本会话 id |
-
-8 个最大会话的尾部窗口（各 20 条消息）：合计 2221 KB → 1105 KB（50.2%）。
-
-`tool/call.arguments` 与 `tool/result.content` **保留**。折叠行的摘要由它们算出（`dsh-client-ui-tool` 的 `deriveSummary()` 解析 `argsRaw`），且本插件丢弃了宿主的完整 opening，尾部窗口是客户端唯一副本，裁掉后展开的工具卡片无法补回。
+**代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 11 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
 
 ---
 
-# 二、进阶版：省内存
+## 支持的宿主版本（已核实，不是「兼容所有版本」）
 
-在基础版之上，把解码缓存从"存正文"改成"存结构 + 按需回盘"。
-
-## 利用结构化缓存解决正文常驻，堆从 409.5 MB 降到 27.1 MB（15.1×）
-
-基础版把解码缓存从 2 条扩到 500 MB 预算，反而让更多正文常驻。实测一个 63.6 MB / 73,186 事件的会话：
-
-| | 事件数 | JSON | 堆 |
-|---|---|---|---|
-| 全量 | 73,186 | 195.6 MB | **409.5 MB** |
-| 瘦身 | 73,186 | 67.0 MB | **27.1 MB** |
-
-99% 的体积在 `data` 上，而 `foldSurface` 只需要 `type` / `seq` / `surfaceOp` / `sourceEventSeqs`。
-
-## 三步改造
-
-### 1. `lib/slim-events.js` —— 利用按块白名单解决缓存体积，JSON 降到 34.3%
-
-在宿主 `memoizeStoredLog`（`persistence-jsonl:2847`）处接入。宿主的顺序是：
-
-```
-readZstdPrefix          ← 全量解码
-validateStoredEvents    ← 用完整事件校验（此处还没瘦身，正确）
-freezeStoredEvents      ← 深冻结
-memoizeStoredLog        ← 存入 coldLogMemo  ← 插在这里
-```
-
-前面的校验全部针对完整事件，不受影响；之后所有从 memo 取数据的路径拿到瘦身事件。
-
-瘦身规则是**按块类型白名单**：
-
-```js
-const TRIMMABLE_BLOCK_TYPES = new Set(['text', 'reasoning'])
-```
-
-只有 `text` / `reasoning` 的正文被清空，`image` / `tool-call` / `tool-addition` / `tool-removal` / 未知类型一律原样保留。
-
-这条规则是两次线上事故换来的。第一版是 allowlist：只保留观察到 `foldSurface` 需要的字段。离线检查全过（`nodes`、`replacements`、`derived`、`toolHistory` 全部逐字节一致），上线第一条消息就返回：
-
-```
-{"code":"empty_message_content","param":"messages[1].content"}
-```
-
-以及更早的 `messages is not iterable`。`hasPromptRequest`（`dsh-api-session-controller:965`）会遍历 `agent/inbox/spliced.data.inserted`，被 allowlist 丢掉了。
-
-第二版改成"保留 tool 块、其余整段替换成占位文本"，结果 `image` 块被删，`image/offload` 校验失败：
-
-```
-invalid seed event at index 9625: image/offload: image index 0 does not exist
-```
-
-整个会话无法 resume。该会话实测块构成：
-
-| 块类型 | 数量 | 总体积 | 占比 |
-|---|---|---|---|
-| `text` | 16,479 | 14.39 MB | 41.4% |
-| `tool-call` | 10,562 | 12.95 MB | 37.3% |
-| `reasoning` | 3,552 | 7.26 MB | 20.9% |
-| `image` | 761 | 0.15 MB | 0.4% |
-
-`image` 只占 0.4% —— 精简它省不了什么，却能毁掉整个会话。
-
-### 2. `lib/slim-memo.js` —— 利用深冻结解决瘦身结果被整份深拷贝，克隆数降到 0
-
-包装 `memoizeStoredLog`，把 `stored.events` 换成瘦身版本再交给原实现。必须装在 `memo-budget` **外层**：`memo-budget` 用 `estimateBytes` 算体积，只有它拿到的 `events` 已经是瘦身的，才会按 200 B/条而不是 4600 B/条记账。
-
-**瘦身结果必须深冻结**，这不是洁癖：
-
-```js
-if (Object.isFrozen(event)) { shared += 1; mapped.push(event) }
-else { cloned += 1; mapped.push(structuredClone(event)) }
-```
-
-`slimEvents` 产出全新对象，天生未冻结。只冻结外层数组不够——判定看的是**每个事件**。实测：
-
-```
-只冻结数组:  shared=0        cloned=100191
-深冻结:      shared=100191   cloned=0
-```
-
-未冻结时每个事件都走 `structuredClone`，线上实测 `shared=7756 cloned=766844`，那 76 万次深拷贝把堆从 2,085 MB 顶到 2,375 MB，再被 GC 清回 763 MB。**尖峰是垃圾不是驻留，但它把瘦身省下的 302 MB 基本吃掉。**
-
-`lib/utils.js` 的 `freezeStoredEvent` / `freezeStoredEvents` 照抄宿主 `freezeStoredEvent` 的形状——迭代待办栈，不用递归，深工具参数不会爆栈。
-
-### 3. `lib/surface-body.js` —— 利用 surface 节点尾部集中解决正文回盘，快 10–41×
-
-`Session.deriveMessages()`（`types/index.js:858`）**直接读 `this.log[seq]`**，绕过 `snapshotEvents`。所以任何挂在 `snapshotEvents` 上的补正文都无效，必须挂 `SessionStore.prepare`。
-
-关键观测（13 个大会话）：surface 节点只占全部事件的 0.4%–3.8%，且 **100% 落在最后 10%–30%**。所以按它们的 min–max 跨度回盘很便宜：
-
-| 会话 | 全量回盘 | 只回盘 surface 跨度 | 加速 |
-|---|---|---|---|
-| c6fe563f（99,529 条 / 72 MB） | 6,673 ms | **541 ms** | 12× |
-| 8a18bdc6（73,186 条 / 64 MB） | 5,874 ms | **142 ms** | 41× |
-| 759b2019（63,602 条 / 55 MB） | 4,609 ms | **463 ms** | 10× |
-| 67aa8cad（72,247 条 / 54 MB） | 4,406 ms | **326 ms** | 14× |
-
-替换 `log[seq]` 之后必须把 `derived` / `derivedNodes` / `derivedGeneration` 一并重置，否则 `deriveMessages()` 会因 `derivedNodes` 已到 `nodes.length` 而跳过重算，返回旧的占位结果。
-
-回盘拿到的事件也要用同一个 `freezeStoredEvent` 深冻结——这里早先是个只冻结到 block 层的本地函数，导致补完正文的事件全部走深拷贝分支。
-
-### 4. `lib/write-guard.js` —— 利用写盘前逐条回盘校验解决不可逆损坏，正常路径零开销
-
-宿主的写盘入口（`persistence-jsonl:2921 persistBatch` / `:3203 materialize`）接收调用方传来的一批事件。若那批事件来自被瘦身的 `session.log`，空正文会被**永久写进 `session.v4.jsonl.zstd`**——不可逆损坏。
-
-风险点：`agent-loop:1676` 的 `session.snapshotEvents(stored.storedCount)` 直接切 `session.log`，然后 `handle.append(suffix)` 落盘。
-
-本层在写盘前逐条检查：发现占位正文就按 seq 从磁盘回盘替换；读不到就把该条从批次剔除并告警——**宁可少写一条，不可写坏一条**。正常发消息的批次是 1~2 条新事件（不含占位），零开销。
-
-## 进阶版实测
-
-### 瘦身效果
-
-| | 事件数 | JSON | 堆 |
-|---|---|---|---|
-| 全量 | 73,186 | 195.6 MB | 409.5 MB |
-| 瘦身 | 73,186 | 67.0 MB | **27.1 MB** |
-
-瘦身事件集合从 `foldSurface` 的角度与完整版**逐字节相同**（`nodes` / `replacements` 在三个会话上比较一致）。
-
-### 内存：先看结论的边界
-
-这里必须说清楚一件事：**瘦身省的是"缓存里存什么"，不是"峰值有多高"**。
-
-同一次进程运行（40 分钟 / 400+ 采样点），按加载的版本切分：
-
-| 时期 | 采样点 | 峰值 | 均值 | P50 | P90 |
-|---|---|---|---|---|---|
-| 0.5.1 无冻结 | 148 | 2,375 MB | 885 MB | 782 | 1,292 |
-| 0.5.2 slim 冻结 | 86 | 1,710 MB | 946 MB | 962 | 1,266 |
-| 0.5.3 全冻结 | 180 | 2,310 MB | 1,216 MB | 1,175 | 1,460 |
-
-**0.5.3 期的均值反而最高。** 原因是残余状态，不是新代码退化：
-
-```
-20:47:35  FASTLOAD-CLONE id=session-a84d0598 cloned=43189
-20:47:45  FASTLOAD-CLONE id=session-a84d0598 cloned=43189   ← 10 秒内又整份克隆一次
-20:47:46  heap=2043MB
-```
-
-`a84d0598`（43,189 条）和 `c6fe563f`（99,430 条）是在进程启动的**第 68 秒**解码的，当时加载的还是 0.5.1，没有深度冻结。它们的内存对象不会因为热重载而重建——每次切回这两个会话，`live` 路径就整份克隆一次。
-
-把 0.5.3 期按"当分钟是否发生克隆"拆开：
-
-| | 采样点 | 峰值 | 均值 |
-|---|---|---|---|
-| 有克隆的分钟 | 152 | 2,310 MB | 1,244 MB |
-| 无克隆的分钟 | 30 | 1,463 MB | 1,049 MB |
-
-也就是说：**只有在两个旧会话被反复克隆时，内存才会冲到 2 GB 以上。** 其余时间峰值 1,463 MB。
-
-### 干净环境的预期
-
-同一进程里，0.5.3 加载后新解码的 5 个会话（`759b2019` / `2a077d04` / `67aa8cad` / `86cab85f` / `7cfcd6b0`）**从未出现克隆**，说明冻结点确实补全了。
-
-要得到纯净的对比，需要重启一次让所有会话重新解码。这一点本文档不给出"重启后一定降到 X MB"的承诺——没有测过就是没有测过。
-
-### 回盘成本
-
-```
-SURFACEBODY prepared=5 slimSeeds=5 loaded=5 failed=0 | nodes=4725 replaced=2530 cost=1589ms
-```
-
-4,725 个 surface 节点里补 2,530 个，1.6 秒。相比该会话全量解码的 7.4 秒仍是 4.6 倍加速，但比基础版（不回盘）慢。这是进阶版唯一新增的延迟。
-# 三、两版共用
-
-## 命中条件
-
-同时满足才走快路径，否则完全透传：
-
-- 地址是普通会话（`kind: 'session'`）；
-- `ctx.sessions.get(id) === undefined`；
-- `sessionPersistence.stat(id)` 有当前格式代的 `.jsonl.zstd` 产物；
-- 尾部解析得到连续且 seq 合法的窗口。
-
-## 首屏契约
-
-| 客户端要求 | 满足方式 |
+| 项 | 值 |
 |---|---|
-| 末条记录 seq 等于 opening cursor | cursor 取真实尾部 seq |
-| `assistantStream` 必须存在 | 给 `{ revision: 0 }` |
-| `projections` 可缺 | 省略字段 |
-| 记录连续 | 尾部窗口连续，已校验 seq |
+| DSH 桌面版 | **0.2.2-rc.5**（`resources\app\package.json` 的 `version`；`resources\app\dsh\package.json` 同为 `0.2.2-rc.5`，其 `@deepseek-ai/dsh-session` 依赖也是该版本） |
+| Electron | **44.7.0**（安装根目录的 `version` 文件；`resources\app\package.json` 里**没有** `electronVersion`、也没有 `devDependencies`，只能取这个标记） |
+| Node（跑探针的那个） | **v26.7.0**（`node --version` 实跑，`C:\Program Files\nodejs\node.exe`） |
+| V8 堆上限 | **4192 MB**（`node -e "console.log(require('v8').getHeapStatistics().heap_size_limit/1048576)"` 实跑） |
 
-省略 `projections` 是有原因的：`ProjectionValueStore.seed()` 会按 `asOfSeq` 清掉更晚的行，给空 baseline 会抹掉列表阶段已到达的投影值。
+**本仓库 `package.json` 里的宿主声明：未声明。** 只有一个 `engines.node = ">=22"`；没有 `peerDependencies`、没有 `dependencies`、没有任何指向 DSH 版本的字段（`dsh` 字段只写了 `bundle.patch`）。「支持哪个宿主」不是靠声明约束出来的，见下面这句。
 
-## 已知限制
+**适用范围**：本版本在 **DSH 桌面版 0.2.2-rc.5 / Electron 44.7.0 / Node v26.7.0** 上做过离线探针验证（命令见第七节）。插件依赖宿主内部模块与结构——解析到的 `@deepseek-ai/dsh-session`（`<安装目录>\resources\app\dsh\node_modules\@deepseek-ai\dsh-session`）的 `Session` / `SessionStore` / 事件形状——**宿主升级导致内部结构变化时可能失效**，届时需重跑第七节回归。
 
-- 投影值要等完整读取跑完才到（`todos` / `plan` / `inbox` / `goal` 等 key 会短暂读 `undefined`）；
-- 窗口起点不做 `turn/start` 对齐，可能从一轮对话中间开始显示，往上滚一屏自动补齐；
-- 原实现的全量读取仍会发生（省的是首屏等待与尾部读 I/O）；
-- **进阶版**：首次打开大会话会多一次 0.1–1.6 秒的尾部回盘（只补 surface 节点）。
+**运行时口径（重要，别混）**：生产侧实际跑的不是系统 `node`，而探针又没跑在生产那个运行时上。
 
-## 诊断埋点
+| 运行时 | 版本 | V8 堆上限 | 路径 |
+|---|---|---|---|
+| 系统 node（**探针用的**） | **v26.7.0** | 4,192 MB | `C:\Program Files\nodejs\node.exe` |
+| 宿主自带 runtime node（**生产实际**） | **v24.21.0** | **4,288 MB** | `<安装目录>\resources\runtime\primary-runtime\dependencies\node\bin\node.exe`（同目录 `resources\runtime\versions.json` = `{ "node": "24.21.0", "pnpm": "11.28.5" }`） |
 
-只读埋点写入 `$DSH_HOME/session-firstpaint.log`（内存缓冲 + 250 ms 批量落盘）。
+- **探针跑在哪个运行时上**：本文所有 `node …` 命令（`test.mjs`、`tools/probe-*.mjs`）用的都是**系统 node v26.7.0**，不是生产侧的 v24.21.0。所以第七节那些数字是**近似**，不是生产实况；两个运行时（v26.7.0 与宿主自带的 v24.21.0）上的**对等复跑在本版冻结时尚未完成**，仓库里也**没有** `RUNTIME-PARITY.md` 这份文档，因此本文不声称任何「跨运行时零差异」的结论。
+- **堆上限口径**：探针口径 **4,192 MB**，生产 **4,288 MB**。4.3 里 `memoHeapHighWaterMb` 默认 2600 MB、`heapGuardMb` 默认 2800 MB 是按 4,192 MB 推的；在 4,288 MB 下余量更大，方向是**更安全，不是更危险**。
+- **`engines` 声明**：本仓库只有 `"engines": { "node": ">=22" }`，同时覆盖 24.21.0 与 26.7.0；**没有** DSH 版本声明（见上一段）。
 
-| 埋点 | 输出行 | 含义 |
+---
+
+## 一、它解决什么
+
+| 症状 | 实测锚点 | 机制 |
 |---|---|---|
-| 冷开首屏 | `BEGIN` / `HIT` / `EMIT` / `OPENING` | 首屏耗时、读取字节数 |
-| 热开窗口 | `WARM` / `WARM-OPEN` | 窗口是否收窄、热开首帧耗时 |
-| 主线程卡顿 | `LAG` | 卡顿时长、距冷开的毫秒数 |
-| 冷读分段 | `PROFILE` | 读文件 / 解压+parse / 校验+冻结 |
-| GC 归因 | `GCS` | 卡顿是否由 GC 引起 |
-| 单飞合并 | `LOAD-FLIGHT lead` / `LOAD-FLIGHT join` | 该会话解了几次、几路在等 |
-| 解码缓存 | `MEMO-MISS` / `MEMOBUDGET-ADOPT` / `MEMOBUDGET-PRESSURE` | 谁解了多大、接管了多少旧条目 |
-| 空闲释放 | `MEMOBUDGET-IDLE-SWEEP` | 空闲多久后释放、释放了几条多少 MB |
-| 列表缓存 | `QUERYFAST list calls=/cacheHits=` / `LIST-WATCH-ERROR` | 列表命中率、监听器是否失效 |
-| 强制回收 | `HEAPGUARD-ARMED` / `HEAPGUARD gc` / `HEAPGUARD reset` | 回收前后、耗时、冷却与退避 |
-| 冻结共享 | `FASTLOAD live=/cold=/shared=/cloned=` | 走了哪条路径、克隆了多少事件 |
-| 克隆归因 | `FASTLOAD-CLONE ... by type:count` | 未冻结事件按类型分布，只在 `cloned > 0` 时输出 |
-| 瘦身 | `SLIMMEMO stored=/slimmed=/saved=` | 瘦身了几条、省了多少 MB |
-| 正文回盘 | `SURFACEBODY nodes=/need=/replaced=/span=` | 补了多少个节点、跨多大区间、耗时 |
-| 写盘防护 | `WRITEGUARD` | 是否拦截了空正文写盘 |
+| **会话打开慢** | 冷开首屏 67–131 ms，而整份读取 4–6 s；四路并发解码时首屏被拖到 **11.4 s** | 尾部优先读取 + 单飞合并 + 解码缓存扩容 |
+| **OOM** | 几十秒连开十几个大会话把堆推到 **3.8 GB**（V8 上限 4,192 MB）；两次 OOM 形态相同 | 堆压力护栏（进程内强制 mark-compact）+ 正文瘦身 + 窗口化骨架 |
+| **切会话 / 前端重连卡死** | 宿主解码缓存只留 2 条，切第三个就重解 **2.7–3.3 s**；会话列表一次 **1.27–1.38 s**；上翻一页 300–1,188 条 | 字节预算 LRU + 列表推模型缓存 + 翻页收窄 |
 
-`PROFILE` 通过替换 `readStoredLog` / `decodeStoredLog` / `readZstdPrefix` 得到分段：
+---
 
-```
-read            = total − decode
-validate+freeze = decode − unzip+parse
-```
+## 二、当前机制：模块地图
 
-## 配置
+主线有 **5 条**，彼此独立、可单独关（见第四节）。**没有「v4-dual」这个机制名**——那是旧版文档与代码注释里的叫法（`index.js:1466` 仍有残留），机制已演进为「窗口化骨架 + 区间回盘」。
 
-```yaml
-- id: session-firstpaint
-  name: dsh-session-firstpaint
-  config:
-    maxMessages: 80              # 冷开与热开共用的消息上限
-    turnWindow: 3                # 首屏窗口轮数（0 = 按消息数硬截）
-    turnMinMessages: 20          # 不足就再多吃一轮的阈值
-    turnMaxTurns: 4              # 最多吃到的轮数
-    memoBudgetMb: 500            # 解码缓存字节预算（另有条数上限 3、空闲 30s 释放）
-    memoHeapHighWaterMb: 3000    # 堆压力高水位
-    heapGuardMb: 2800            # 超过就强制一次全量 GC
-    heapGuardCooldownMs: 3000    # 两次强制 GC 的最小间隔
-    heapGuardIntervalMs: 1500    # 堆检查周期
-    historyPageEvents: 300       # 翻页统计阈值
-    historyTurnMinMessages: 1    # 翻页请求里的 turnWindow.minMessages
-    historyTrimStream: true      # 清空翻页回包里的 assistant stream
-    historyRewrite: false        # 改写翻页回包（会跳页）
-    prefetchMessages: 5          # 首屏预缓存消息数
-    prefetchBudgetKb: 8192       # 预缓存内存上限
-    prefetchDelayMs: 30000       # 启动后延迟
-    windowEnabled: false         # 日志滑窗（v4-dual，影响所有读历史的宿主插件）
-    windowEvents: 2000
-    profileThresholdMs: 200      # 冷读记录阈值
-    stallThresholdMs: 120        # 卡顿阈值
-    gcThresholdMs: 150           # GC 阈值
-    sample: false                # 一次性 CPU 采样
-    sampleWindowMs: 60000
-    sampleIntervalUs: 10000
-```
+| # | 主线 | 模块 | 一句话职责 |
+|---|---|---|---|
+| 1 | **首屏尾部优先读取** | `lib/tail-read.js` + `index.js`（`installPatch`） | 替换 `SessionController.follow`：只解压日志尾部的 zstd 帧就交出首屏，完整读取转后台 |
+| 2 | **解码缓存与重复工作** | `lib/memo-budget.js` | 把宿主的「只缓存 2 条」换成**字节预算 + 条数上限 64 + 空闲 30 s 释放** |
+|  |  | `lib/load-flight.js` | 同一会话的并发整份解码合并成一次（`loadSource` 单飞） |
+|  |  | `lib/fast-load.js` | 已冻结事件共享引用，跳过 `snapshotLive` 的全量 `structuredClone` |
+|  |  | `lib/query-fast.js` | `readSession` 里被丢弃的 `Session.create`、逐事件克隆、每次全量 list 会话 |
+|  |  | `lib/catalog-fast.js` | `listChildren` 只读 catalog，却会整份解码父会话 → 走磁盘投影缓存 |
+|  |  | `lib/list-artifacts-cache.js` | 会话列表 header 缓存（首次与原实现逐条对比，不一致就永久退回） |
+|  |  | `lib/frame-split.js` | 新写入按 500 条/帧分帧，避免单帧装 5 万条（只影响新写入） |
+|  |  | `lib/prefetch.js` | 空闲时预计算未归档会话的尾部窗口 |
+| 3 | **正文瘦身（slim）** | `lib/slim-events.js` / `lib/slim-memo.js` / `lib/surface-body.js` / `lib/history-cap.js` | 解码缓存里只留结构、不留正文；surface 节点与翻页页内按 seq 回盘补正文 |
+| 4 | **窗口化骨架**（内存侧主力） | `lib/windowed-log.js` + `lib/range-reader.js` + `lib/write-guard.js` | 保留尾部 2,000 条真身，旧槽位换成**形状合法**的骨架；窗口外按区间回盘；写盘前逐条回盘，补不到就**拒绝整批** |
+| 5 | **fork / restore 快路径** | `lib/windowed-log.js`（`fastRestore` 分支）+ `index.js`（`resolveFastRestore`） | 种子已冻结时改走宿主 `Session.fromRestore(…, 'shared-frozen')`：校验照做、跳过逐条深拷贝与深冻结 |
+| — | **护栏与观测** | `lib/heap-guard.js` / `lib/gc-watch.js` / `lib/profile.js` / `lib/sample.js` / `lib/utils.js` | 堆压力强制 GC、卡顿与 GC 归因、分段计时、一次性采样；`utils.js` 提供与宿主同形状的深冻结工具 |
 
-进阶版的瘦身/回盘/写盘防护**没有开关**，装上即生效。
+### 2.1 实测锚点（每主线一条）
 
-## 停用与还原
+| 主线 | 实测 |
+|---|---|
+| 1 首屏 | 尾部优先读：4 个 27–61 MB 会话首屏 **67–131 ms**，磁盘读 20 MB 而整份是 212.6 MB（历史实测，机制未变） |
+| 2 缓存 | 5 个最大会话第二遍打开：宿主 7 ms / 3,329 ms / 2,687 ms，插件 **7–9 ms**；单飞三路并发合成一次 `LOAD-FLIGHT lead done=4678ms waiters=2` |
+| 3 瘦身 | 63.6 MB / 73,186 条：memo 存全量 **409.5 MB** → 存瘦身 **27.1 MB**；surface 节点回盘比全量回盘快 **10–41×** |
+| 4 骨架 | 50,616 条会话骨架 48,072 条，三轮 open 增量 **15.87 / 0.15 / 0.07 MB**；窗口外 `eventAt` 回盘后正文逐字节一致 |
+| 5 fork | 合成 100,001 条：**1,770 ms → 155 ms**（11.4×）；真实 `c6fe563f`（100,975 条）：**6,933 → 162 ms**、复跑 **7,316 → 168 ms**（43× 量级）；`probe-fast-restore.mjs` 61 项全过 |
+
+### 2.2 未接入 / 已停用的模块（别照着用）
+
+| 模块 | 状态 |
+|---|---|
+| `lib/compact-log.js`（列式紧凑日志 + `asView()` 代理视图） | **原型，未接入 `index.js`**：只被 `tools/probe-compact-log.mjs` / `probe-compact-contract.mjs` / `tools/_diag*.mjs` 引用。契约结论两份报告互相矛盾，见第六节 #3 |
+| `lib/checkpoint.js`、`lib/checkpoint-scheduler.js`、`lib/lazy-session.js`、`lib/lazy-decode.js`、`lib/scan-index.js`、`lib/release-holders.js`、`lib/base-seq.js` | **当前无任何模块 import**（死代码，保留供追溯） |
+| `lib/body-hydrate*.bak-superseded-*`、`index.js.bak-lazy-wiring-*` | 备份文件，非运行代码 |
+
+---
+
+## 三、内存模型：Θ(n)，不是 O(1)
+
+`session.log` 被宿主强制成**稠密、下标 = seq、长度 = 事件数**的完整数组
+（`dsh-session/lib/index.js:1553-1555` 的 `get seq() { return SessionLogOffset(this.log.length) }`），
+构造函数无条件把整个 seed 逐个 `push` 进去（`:1479-1490`），`SurfaceManager` 的 `baseSeq` 被焊死成 0（`:1477`）。
+
+**所以插件只能替换数组里的元素，不能缩短数组**——常驻内存必然是 `常数 × 事件数`。
+骨架做的是把常数从 1,393 B/ev 压到 256 B/ev 量级；列存再压到 71.1 B/ev / 理论下界 ≈10 B/ev。
+**任何「O(1)」「零成本」的说法都是错的**：完整推导与磁盘回填被否决的实测数据见 **[DECISIONS.md](DECISIONS.md)**。
+
+---
+
+## 四、开关与配置
+
+### 4.1 停用（不改代码）
+
+在 profile 的 `cordis.patch.yml` 里该条目加 `disabled: true`：
 
 ```yaml
 - id: session-firstpaint
   disabled: true
 ```
 
-卸载时 `ctx.effect` 的还原函数把补丁换回原方法。HMR 下旧 fiber 的 cleanup 可能晚于新 fiber 的 apply，因此 `PATCHED` 存还原函数本身：新装载先调用它摘掉旧包装，还原时核对原型方法是否仍是自己装的。
+热重载时 `ctx.effect` 的还原函数把补丁换回原方法（`PATCHED` 存还原函数本身，新装载先摘旧包装，还原时核对原型方法是否仍是自己装的）。
 
-`memo-budget` 以 `open` 所在原型为主锚点定位宿主对象，依次尝试 `open` 原型 → 其上层 → 全链 → 实例自身，失败时把原型链写入日志（`MEMOBUDGET-SKIP ... chain=...`），命中时日志带 `via=open-proto`。
+### 4.2 环境变量
 
-## 自测
-
-```sh
-node test.mjs
-```
-
-八个用例：冷会话命中、已 attach 透传、无产物退回、还原后原型恢复、子代理地址不拦截、配置传入与首屏裁剪字段、冷开记录不被热开覆盖、热开窗口收敛。测试用 `node:zlib` 现场造带 checksum 的同格式日志。
-
-## 合并策略
-
-本仓库明确拒绝哪些改动、判定依据、以及第三方 PR 的审查要求，见 [MERGE-POLICY.md](MERGE-POLICY.md)。
-
-要点：只动插件不动宿主；不重新引入已知故障模式；不为了微小性能移除诊断度量；影响面大的行为变更必须单独提案并附竞态测试。
-
-## 风险清单
-
-按"会不会毁数据"排序。前四条是**不可逆**的，改动时优先核对。
-
-### 一、不可逆：写坏会话文件
-
-| 风险 | 触发条件 | 防护 |
+| 变量 | 值 | 作用 |
 |---|---|---|
-| 空正文被写盘 | 写盘批次来自被瘦身的 `session.log`（`agent-loop:1676` 会直接切 log 再 append） | `lib/write-guard.js` 逐条回盘替换，读不到就剔除并告警 |
-| 整份重压成单帧 | 修文件时把多帧合并 | 只重压受影响的帧，其余字节原样拷贝 |
-| `seq` 断号或重号 | 插删事件后没重编号 | 写入前校验 `seq === 行号-1` |
-| 帧 0 不是单行 | header 与事件混帧 | 帧 0 恒为一行 header，以 `\n` 结尾 |
+| `DSH_FIRSTPAINT_WINDOW` | `1` | 打开窗口化（等价 `windowEnabled: true`） |
+| `DSH_FIRSTPAINT_FAST_RESTORE` | `0` | 关闭 fork/restore 快路径 |
+| `DSH_HOME` | 路径 | 诊断日志与会话根目录的基准（默认 `~/.dsh`） |
 
-改会话文件的铁律：先备份 → 只改受影响帧 → 写临时文件 → 用宿主 `Session.fromRestore` 验证通过 → 原子替换。
+### 4.3 配置项（键名与默认值均核对过 `index.js`）
 
-### 二、不可逆：破坏会话可读性
+代码默认值取自各模块常量；「当前 profile」列是本机 `C:\Users\cheny\.dsh\profiles\desktop\cordis.patch.yml`（:403-428）的取值。
 
-| 风险 | 触发条件 | 防护 |
-|---|---|---|
-| `image` 块被删 | 瘦身整段替换 content | 按块白名单，只清 `text`/`reasoning` |
-| `imageIndexes` 语义误判 | 把它当 content 数组下标（实为「第几张图」） | 用宿主 `imageOffloadProjection.project()` 回放验证 |
-| `content` 变成 `undefined` | `delete` 或 `= undefined` 清字段 | 数组字段清成 `[]`，类型不变 |
-| 多块空正文不回盘 | 检测侧仍用单块判断 | 判据为"所有块都是空 text/reasoning" |
+| 键 | 代码默认 | 当前 profile | 作用 / 解析位置 |
+|---|---|---|---|
+| `maxMessages` | **50** | 80 | 冷开与热开共用的消息上限（`index.js:552`，`DEFAULT_MAX_MESSAGES=50`） |
+| `turnWindow` | **3** | 3 | 首屏按整轮对齐的轮数，`0` = 按消息数硬截（`index.js:565`） |
+| `turnMinMessages` | **20** | 20 | 3 轮太小就再多吃一轮的阈值（`index.js:578`） |
+| `turnMaxTurns` | **4** | 4 | 多吃一轮的上限（`index.js:591`） |
+| `prefetchMessages` | **2** | 5 | 预缓存消息数（`prefetch.js:33`） |
+| `prefetchBudgetKb` | **8192** | 8192 | 预缓存内存上限（`prefetch.js:30`） |
+| `prefetchDelayMs` | **30000** | 30000 | 启动后延迟多久开始预取（`prefetch.js:36`） |
+| `memoBudgetMb` | **900** | 500 | 解码缓存字节预算（`memo-budget.js:42`；条数上限 `MAX_ENTRIES=64`、空闲 `IDLE_SWEEP_MS=30 s` 为常量） |
+| `memoHeapHighWaterMb` | **2600** | 3000 | **兜底阀**：堆超过该水位就把解码缓存砍到半预算（`memo-budget.js` 的 `relievePressure`，默认值 `MEMO_BUDGET_DEFAULTS.heapHighWaterBytes`）。与 `heapGuardMb` 是**两级不同性质**的手段——GC 只能收垃圾，收不掉缓存仍持有引用的解码结果，所以兜底阀水位**高于** `heapGuardMb` 是设计；同栈触发后打 `MEMOBUDGET-PRESSURE … reclaimed=<MB>` |
+| `heapGuardMb` | **2800** | 2800 | 超过就强制一次全量 mark-compact（`heap-guard.js:37`） |
+| `heapGuardCooldownMs` | **3000** | 3000 | 两次强制 GC 最小间隔（`heap-guard.js:40`） |
+| `heapGuardIntervalMs` | **1500** | 1500 | 堆检查周期（`heap-guard.js:43`） |
+| `historyPageEvents` | **300** | 300 | 翻页统计阈值（`history-cap.js:171`） |
+| `historyTurnMinMessages` | **1** | 1 | 翻页回包里的 `turnWindow.minMessages`（`history-cap.js:202`） |
+| `historyTrimStream` | **true** | true | 清空翻页回包里的 assistant stream（`history-cap.js:259`） |
+| `historyRewrite` | **false** | false | 改写翻页回包（**会跳页**，默认关；`history-cap.js:273`） |
+| `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:492`）。默认关：窗口语义影响所有读历史的宿主插件 |
+| `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
+| `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:513`）；与窗口化**正交** |
+| `sessionsRoot` | `<DSH_HOME>/sessions` | 未配置 | 写盘防护与区间读取定位会话文件用；**不传会退化**（`index.js:147`、`:1197`） |
+| `profileThresholdMs` | **200** | 未配置 | 冷读分段计时阈值（`profile.js:29`） |
+| `stallThresholdMs` | **120** | 未配置 | 卡顿上报阈值（`gc-watch.js:26`） |
+| `gcThresholdMs` | **150** | 未配置 | GC 归因阈值（`gc-watch.js:29`） |
+| `sample` | **false** | false | 一次性 CPU 采样（默认关，避免自激卡顿） |
+| `sampleWindowMs` | **30000** | 60000 | 采样窗口（`sample.js:25`） |
+| `sampleIntervalUs` | **10000** | 10000 | 采样间隔（`sample.js:22`） |
 
-`image` 只占 0.4% 体积，却能让整个会话无法 resume——**收益极小的瘦身不做**。
+### 4.4 不生效 / 已废弃的键
 
-### 三、OOM 与堆压力
-
-| 风险 | 触发条件 | 防护 |
-|---|---|---|
-| 峰值冲到 V8 上限 | 几十秒内连开十几个大会话（实测 3.8 GB / 4192 MB） | `heap-guard` 强制 mark-compact，2800 MB 触发 |
-| 强制 GC 本身吃满主线程 | 饱和态下每次回收要 2.2–2.5 s 才收回 5–26 MB | 回收量 < 128 MB 且回收率 < 5% 判为无收益，冷却十倍递增（3 s → 30 s → 300 s） |
-| 缓存条目赖着不走 | 只在超预算时淘汰，实测能赖几小时 | 条数上限 3 + 空闲 30 s 整批释放 |
-| 瘦身结果未冻结 → 整份深拷贝 | `slimEvents` 产出新对象，天生未冻结 | `freezeStoredEvent` 深冻结后再入 memo |
-| 回盘事件未深冻结 | 用了只冻结到 block 层的本地实现 | 统一用 `utils.freezeStoredEvent` |
-| 堆高时热重载 | 进程 Private≈4.0 GB / heap≈3.5 GB 时做 profile HMR 会 OOM 崩掉 | 此时禁止连续改配置触发重载 |
-
-`detach()` 不是内存解救方案：它等于 `store.delete(id)` + `emitDisposed`，客户端会收到 disposed 并把会话从列表移除。实测 `EVICT acted=4` 后堆反而从 2974 MB 涨到 3515 MB。
-
-### 四、行为错误（可恢复，但难排查）
-
-| 风险 | 触发条件 | 防护 |
-|---|---|---|
-| 并发 open 被误伤 | 新 open 就 abort 上一个冷 open | 只中止 `clientSignal?.aborted === true` 的旧流 |
-| 单个调用方取消带走其他人 | 共享解码绑了调用方 signal | 共享解码不带 signal，各自 `raceAbort` |
-| 上翻页跳页 | 改写 `loadOlder` 回包 | `historyRewrite` 默认 false |
-| 列表缓存永远脏 | 任何事件都置脏（实测 90 s 收到 114 个事件） | `rename` 全算，`change` 只看 depth ≤1 |
-| 投影值被抹掉 | 首屏给空 `projections` baseline | 省略字段，不传空值 |
-| 热开窗口膨胀 | 保留 `turnWindow.minTurns: 2` | 去掉 `turnWindow`，`maxMessages` 收上限 |
-
-### 五、性能回归
-
-| 风险 | 触发条件 | 防护 |
-|---|---|---|
-| 按事件数硬拒缓存 | 「>2 万事件不缓存」 | 已实测证伪：峰值反而更高（3042 vs 2616 MB） |
-| 关键路径同步 I/O | 每行 `statSync` + `appendFileSync` | 内存缓冲 + 250 ms 批量落盘 |
-| 深拷贝 anchor 触发滚动异常 | 首屏窗口过小，首次上翻插入量倍数过大 | `maxMessages: 80`（上翻/首屏 1.17×） |
-
-### 六、环境相关
-
-| 风险 | 说明 |
+| 键 | 状态 |
 |---|---|
-| 日志时间戳是 UTC | 看时间线时先换算本地时区，否则会误判事件顺序 |
-| 热重载换不掉内存对象 | 已解码的 Session 不会因 HMR 重建；旧代码解码的对象会一直持有到进程重启 |
-| 诊断日志无输出 | 插件未加载（`disabled: true`）或 `apply` 未执行，先查 `INSTALL` 行 |
+| `memoHeapHighWaterMb` | ~~不生效~~ **已接上并生效（2026-12-08 修复）**：原来 `index.js` 解析它并传 `heapHighWaterBytes`，但 `installMemoBudget` 的形参只收 `{ persistence, diag, budgetBytes }`（`lib/memo-budget.js:199-203`），值被静默丢弃、`MEMO_BUDGET_DEFAULTS.heapHighWaterBytes` 是 `undefined`。现在参数被接收、默认值进 `MEMO_BUDGET_DEFAULTS`（2600 MB）、触发时打 `MEMOBUDGET-PRESSURE heap=… used=… after=… reclaimed=…`。**不是重复项**：`heapGuardMb` 的 `collectGarbage` 收不掉缓存持有的活对象，本兜底阀的 `evictTo(budget/2)` 才是唯一能真降堆的动作，两级叠加、水位更高是对的 |
+| 旧文档注释里的「日志滑窗（v4-dual）」 | 指的就是 `windowEnabled` / `windowEvents` 这一组键；**名字已废弃**，键名与语义未变 |
 
-## 版本历史
+---
 
-完整变更记录见 [CHANGELOG.md](CHANGELOG.md)。
+## 五、已验证的红线
+
+按「会不会毁数据」排序。前三组都在真实会话上跑过（`probe-e2e.mjs` / `probe-persistence.mjs`）。
+
+### 5.1 写盘：骨架绝不允许落盘（不可逆）
+
+| 风险 | 防护 | 验证 |
+|---|---|---|
+| 空正文/骨架被写进 `session.v4.jsonl.zstd` | `lib/write-guard.js`：`persistBatch` / `materialize` 逐条回盘，**补不到就拒绝整批并抛错**（宁可写失败，不可写坏） | `probe-persistence.mjs` **44/44 全过** |
+| `prepare` 路径（create / fork / subagent fork） | `windowed-log` 的 `rehydrateSeed` 整段回盘，补不全直接抛 | E2E 检查 4/4b：骨架 48,072 → 0，重载正文逐字节相同 |
+| seq 空洞（丢弃单条导致） | `write-guard.refuseBatch`：三条失败点全部抛错 | 实测：断号会让会话**永久不可读**（`row 1 has seq gap`），故拒绝优于丢弃 |
+| 整份重压成单帧 | `frame-split` 只切新写入；历史文件不重写 | — |
+
+### 5.2 内容：正文必须逐字节可还原
+
+| 断言 | 判据 | 结果 |
+|---|---|---|
+| 正文逐字节 | 强制重算 derived 后 `deriveMessages()` 与「未窗口化全量载入」逐字节相同 | E2E PASS（`a84d0598` 434,732 B / `2f6ffdc8` 662,076 B，空块 0） |
+| 窗口外节点回填 | `eventAt` 回盘后单条投影与基线 `isDeepStrictEqual` | PASS |
+| 落盘重载 | fork → 写盘 → `fromRestore` 重读，正文与前缀一致 | PASS |
+| 导出非空 | 真 JSONL/zip 导出 ≥ 基线（正文块数与字符数） | PASS（`session.md` 7.30–9.89 MB） |
+
+### 5.3 内存：常驻不随时间重扩
+
+| 口径 | 判据 | 最近实测 |
+|---|---|---|
+| (a) 绝对常驻 MB（主指标） | 每个 n 各报一次真 `heapUsed` | n=1 万/5 万/10 万：**2.47 / 13.30 / 26.40 MB** |
+| (b) 真 heap B/event 斜率 | 独立子进程，**不设上限阈值**（Θ(n) 只能压不能消） | **278.8–278.9 B/ev**（连跑两次；每 10 万条 ≈ 26.6 MB） |
+| (c) 3 轮 GC 收敛 | 第 3 轮增量 ≈ 0 | **7.75 → 2.01 → 0.08 MB**；E2E 另一会话 16.85 / 0.13 / 0.07 MB |
+
+口径定义与「为什么废弃 `B/ev < 30`」见 [DECISIONS.md](DECISIONS.md) §4。
+
+---
+
+## 六、已知缺口
+
+**这一节是本文档最该被读的部分。** 每条都给出可核对的宿主/插件位置。
+
+| # | 缺口 | 证据 | 影响 / 现状 |
+|---|---|---|---|
+| 1 | **markdown 导出读实时快照，可能是空白** | `dsh-session-log-export/lib/index.js:922` `sessionMarkdownResponse` → `:930` `sessionQuery.readSession(sessionId)`（live 优先）→ `formatSessionMarkdown` | 会话被窗口化/瘦身后，markdown 导出只剩标题与空段落。**真 JSONL / zip 导出走磁盘，安全**：`:967` `readSessionLogText(deps.sessionPersistence, …)`。→ 需要正文时用 JSONL/zip 导出 |
+| 2 | **`deriveEventMessage` 对 `content.length === 0` 返回 `null`** → 派生历史静默变少 | `dsh-session/lib/index.js:218-231`，关键行 `:226 if (event.data.message.content.length === 0) return null` | 骨架把 `content` 清成 `[]` 后，这些事件**不产出消息且不抛异常**。四会话实测少 **14.4%**（`a84d0598` 7,234/50,122）、**12.3%**（`c6fe563f` 12,419/100,975）、**10.6%**（`6e78a916` 11,271/106,736）、**12.5%**（`2f6ffdc8` 7,121/56,995）。**0.5.7 窗口化主线靠「surface 节点进保留集」规避**（模型可见正文保持真身，E2E「正文逐字节」PASS）；但**列式视图（`compact-log`）上该缺口成立且未修** |
+| 3 | **列式视图契约结论两份报告互相矛盾** | `COMPACT-CONTRACT.md`：**不通过**（248 项 = OK 216 / THROW 24 / SILENT-WRONG 8，两处缺陷均与 `tool/result` 有关，判「阻塞上线」）；`COMPACT-FIX.md`：**除 `B/ev<30` 外全绿** | 两份都是**旧快照**，撰写期 `lib/compact-log.js` 一直被并发修改。**结论：待终版复核，不要引用任何一方**；`compact-log` 尚未接入 `index.js` |
+| 4 | **两条读 API 语义不同** | `snapshotEvents()` 无参 → 直接返回骨架（`windowed-log.js` 的 `wantsFullHistory` 分支）；`eventAt(seq)` → 命中骨架会回盘返回真身 | 外围消费者若走无参快照且不补正文，会看到空正文（`CONSUMERS.md` §2 逐条列了受影响的 14 个消费者）；走 `eventAt` 的路径安全 |
+| 5 | 首屏窗口起点不按 `turn/start` 对齐 | `tail-read` 只保证 seq 连续 | 可能从一轮对话中间开始显示，往上滚一屏自动补齐 |
+| 6 | 首屏投影值短暂缺失 | `ProjectionValueStore.seed()` 的 `asOfSeq` 语义 | `todos` / `plan` / `inbox` / `goal` 等 key 在完整读取跑完前读 `undefined` |
+| 7 | 窗口化会话的 fork 不走快路径 | `FAST-RESTORE.md` §8.4：骨架未冻结 → `SKIP reason=unfrozen-hole` | 有意的保守取舍：把未冻结骨架当共享数据等于空正文落盘级风险。代价是该 fork 要先整段回盘（秒级） |
+| 8 | restore 通道的 `firstLifecycleSeq` 语义与 snapshot 通道不同 | `FAST-RESTORE.md` §6 | 影响 `dsh-session-telemetry` 的 handoff 起点，不影响会话内容 |
+| 9 | provenance 的 `session/disposed` 在**真实宿主**里未验证 | `PROVENANCE-LEAK.md` 「剩余风险 5」 | 收不到 disposed 时由 `PROVENANCE_MAX=64` 的 LRU 兜底（最坏 64 × 3.47 MB ≈ 222 MB） |
+| 10 | ~~`memoHeapHighWaterMb` 是**无效配置**~~ **已修复（接上，不是移除）** | 见 4.3 该键行与 4.4 记录 | 原缺陷是「解析了但 `installMemoBudget` 收不到」：现在参数被接收并生效，触发时打 `MEMOBUDGET-PRESSURE … reclaimed=<MB>`；`test.mjs` 有 near-budget 断言守着（`reclaimed` 必须 > 0）。**不要再按「与 heapGuardMb 重复」把它删掉**——GC 收垃圾，不收缓存持有的活对象 |
+| 11 | 文档层面的残留过期结论 | `CONSUMERS.md` §0/§6 说「三处回盘判据只认 `isSlimmedEvent`、对骨架形同虚设」 | **代码已修**：`surface-body.js:255`、`history-cap.js:121`、`write-guard.js:106/187` 均已接 `isSkeletonEvent`（本轮核对）。该报告在这一点上已过期，引用前按符号名复核 |
+
+---
+
+## 七、回归命令（本机实测状态，2026-12-08）
+
+| 命令 | 结果 | 备注 |
+|---|---|---|
+| `node --expose-gc test.mjs` | exit **0**（最终版连续两次运行均通过） | 我首跑那次 exit 1 是**并发改到一半的中间态**：`test.mjs` mtime 01:15:11、`tools/mem-worker.mjs` 01:16:48 才落版，当时跑的还是同进程旧口径，10 万条那行测得 `0.49 MB / 5 B/ev`、斜率 −7.4（**旧版同进程测量被上一轮 `Session.create` 残留污染的特征值**）。最终版（每个 n 独立子进程）连续两次运行斜率 **278.8 / 278.9 B/ev**、全绿，见 `DECISIONS.md` §4.3 |
+| `node --expose-gc tools/probe-persistence.mjs` | **44/44，exit 0** | 写盘侧全路径；全程只读写 `%TEMP%` 临时根 |
+| `node tools/probe-validators.mjs` | **PASS，exit 0** | 校验链 × 候选最小骨架；输出约 5,310 行 |
+| `node --expose-gc tools/probe-e2e.mjs 2f6ffdc8` | **全部通过，exit 0** | 推荐用它做全绿回归（seeded 会话，本轮条数校验通过） |
+| `node --expose-gc tools/probe-e2e.mjs a84d0598` | **14 项验收全 PASS，1 项守卫失败，exit 1** | 失败项是「事件条数符合预期」：实测 **50,616** vs 脚本内约 47,936（**+5.6% > ±5% 容差**）。该会话在 DSH 运行期间**一直在追加**（`E2E.md` §0.2 记录过同类漂移），**不是产品回归** |
+| `node --expose-gc tools/probe-fast-restore.mjs` | **61 项全过，exit 0** | 合成 100,001 条 1,770→155 ms；真实 `c6fe563f` 6,933→162 ms |
+| `node tools/probe-frame-io.mjs c6fe563f` | exit 0 | 只读会话文件；磁盘回填否决依据（`DECISIONS.md` §2） |
+| `node --expose-gc tools/proto-compact-log.mjs c6fe563f` | exit **1** | 原型自身有 2 处 THROW（`foldSurface`、`snapshotSessionEvent`），**它是原型、不是回归项** |
+| `node --expose-gc tools/probe-compact-contract.mjs` | **本轮未跑** | 契约结论矛盾，等 `lib/compact-log.js` 定版后再跑；`CONSUMERS.md`/`COMPACT-*.md` 的数字都对应旧快照 |
+
+**注意事项**
+
+- `probe-e2e.mjs` **一次只跑一个会话**。多目标连跑会因
+  `service "sessions" has been registered at <root>` 崩掉（任务说明已记录，本轮未复现，故只跑单会话）。
+- 所有探针都是**只读**：会话目录 `C:\Users\cheny\.dsh\sessions` 只被 `readFileSync`，
+  写盘只发生在 `%TEMP%/firstpaint-e2e-*` 等临时根并自行 `rmSync`。
+- `test.mjs` / `lib/**` / `tools/**` 在本次文档更新期间**仍被其它 agent 并发修改**
+  （测量窗口内 `test.mjs` 改于 01:15:11、`mem-worker.mjs` 改于 01:16:48、`compact-log.js` 改于 01:18:39），
+  项目数与输出细节可能已漂移；上述结果对应 2026-12-08 01:14–01:25 的实际运行，**不代表最新 revision**。
+
+---
+
+## 八、诊断日志
+
+只读埋点写入 `$DSH_HOME/session-firstpaint.log`（内存缓冲 + 250 ms 批量落盘）。
+常用前缀：`BEGIN/HIT/EMIT/OPENING`（首屏）、`WARM`（热开）、`LOAD-FLIGHT`（单飞）、
+`MEMO-MISS` / `MEMOBUDGET-*`（解码缓存）、`WINDOW-*` / `WINDOW-FAST-RESTORE*`（窗口化与 fork 快路径）、
+`WRITEGUARD-*`（写盘防护）、`SURFACEBODY` / `HISTORYCAP`（正文回盘）、
+`HEAPGUARD-*`（强制 GC）、`PROVENANCE-*`（provenance 生命周期）。
+完整埋点表与含义见 E2E.md、PERSISTENCE.md、PROVENANCE-LEAK.md（均为仓库内部文档，不随发行版发布）。
+
+---
+
+## 九、文档地图（一手材料）
+
+| 文档 | 回答什么问题 |
+|---|---|
+| [DECISIONS.md](DECISIONS.md) | **为什么不是 O(1)**、磁盘回填为什么被否决、验收口径、分层对照表 |
+| HOST-CONTRACT.md（内部文档，不发布） | 骨架事件 × 宿主全部消费点的契约矩阵（THROW / SILENT / CONTENT 三分类） |
+| VALIDATORS.md（内部文档，不发布） | 宿主校验链（冷 seed / live / 持久化恢复）要求保留哪些字段 |
+| SERVICES.md（内部文档，不发布） | `sessionQuery` → `sessionController` 每个方法的表现 |
+| CONSUMERS.md（内部文档，不发布） | 非核心包消费者逐条审计（14 条按危险度排序的静默损坏清单；该文件 §6 的汇总口径写作 20 条） |
+| PERSISTENCE.md（内部文档，不发布） | 写盘 / fork / 导出 / 恢复；「标记不跨拷贝边界」的方法论 |
+| MEMORY.md（内部文档，不发布） | 骨架常驻内存实测（B 组红线、C 组区间回收） |
+| E2E.md（内部文档，不发布） | 真实会话端到端回归的 14 项验收与判据 |
+| COMPACT-FIX.md / COMPACT-CONTRACT.md（内部文档，不发布） | 列式日志诊断 / 列式视图 × 宿主访问形态（**结论互相矛盾，均为旧快照**） |
+| FAST-RESTORE.md（内部文档，不发布） | fork/restore 快路径的判定规则、已知差异与风险 |
+| PROVENANCE-LEAK.md（内部文档，不发布） | provenance 累积泄漏的三层修复与实测 |
+
+> **发布范围**：公开仓库只发布 `README.md`、`CHANGELOG.md`、`DECISIONS.md`（`MERGE-POLICY.md` 按仓库惯例在发布集内，本目录当前没有该文件）；上表标注「内部文档，不发布」的文件只在仓库内可读，不随发行版发布，因此本文不给它们做 Markdown 链接。
+
+---
+
+## 十、版本历史
+
+完整变更见 [CHANGELOG.md](CHANGELOG.md)；架构决策见 [DECISIONS.md](DECISIONS.md)。
 
 | 版本 | 内容 |
 |---|---|
-| 0.5.3 | `surface-body` 改用宿主同款深冻结 |
-| 0.5.2 | `slim-memo` 深冻结瘦身结果 |
-| 0.5.1 | 多块空正文重填（400 修复）、`content` 清成 `[]` |
-| 0.5.0 | 结构化缓存 + 按需回盘（进阶版起点） |
-| 0.4.5 | 移除投影快捷路径（基础版最后状态） |
-| 0.4.4 | 回退引用计数取消 |
-| 0.4.3 | 部分合并 PR #1（仅 bug 修复） |
+| **0.5.9（计划）** | 列式紧凑日志（`lib/compact-log.js` **原型、未接入 `index.js`**，宿主契约结论待重跑）+ `deriveEventMessage` 对空 `content` 返回 `null` 的缺口 |
+| **0.5.8（2026-12-08）** | fork 快路径、`memoHeapHighWaterMb` 堆压力兜底阀接通、provenance 泄漏修复、常驻指标改为真 heap、磁盘回填实测否决；**列存不在本版**（留到 0.5.9） |
+| 0.5.7 | 骨架形状合法化（7 条宿主路径不再崩）、写盘三层拦截、窗口 keep-set 补齐、标记迁出事件对象 |
+| 0.5.6 | 旧槽位清 `undefined` 导致宿主崩（已证伪的方案） |
+| 0.5.5 | 窗口化首次在线上启用（此前一直 disabled），修 `range-reader` 索引陈旧与区间读两个 bug |
+| 0.5.4 及更早 | 见 CHANGELOG |

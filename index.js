@@ -30,7 +30,7 @@ import { installFastLoad } from './lib/fast-load.js'
 import { installQueryFastPath } from './lib/query-fast.js'
 import { installPrefetch, PREFETCH_DEFAULTS } from './lib/prefetch.js'
 import { installHistoryCap } from './lib/history-cap.js'
-import { isSlimmedEvent } from './lib/slim-events.js'
+import { isSlimmedEvent, releaseProvenance, setProvenanceDiag, sweepProvenance } from './lib/slim-events.js'
 import { installMemoBudget, MEMO_BUDGET_DEFAULTS } from './lib/memo-budget.js'
 import { installSlimMemo } from './lib/slim-memo.js'
 import { installWriteGuard } from './lib/write-guard.js'
@@ -128,6 +128,27 @@ function diagPath() {
     ? process.env.DSH_HOME
     : join(homedir(), '.dsh')
   return join(home, 'session-firstpaint.log')
+}
+
+/**
+ * 会话日志根目录（`<DSH_HOME>/sessions`）。
+ *
+ * 写盘防护与区间读取都必须用它：`range-reader` 靠这个根定位
+ * `<root>/<workspace>/<sessionId>/session.v4.jsonl.zstd`。
+ *
+ * ## 为什么不传会出事（persistence 实测 R0）
+ *
+ * `installWriteGuard` 曾经**没传** `sessionsRoot`，于是它内部 `createRangeReader`
+ * 退回默认值；一旦 `DSH_HOME` 被覆盖，每次回盘都是 `RANGE-MISS` →
+ * 骨架一律补不到 → 整批被拒/被丢。丢弃会造成 seq 空洞、会话永久不可读。
+ *
+ * 与 `diagPath()` 用同一套 home 解析，保证日志和会话在同一棵树下。
+ */
+function sessionsRootPath() {
+  const home = typeof process.env.DSH_HOME === 'string' && process.env.DSH_HOME !== ''
+    ? process.env.DSH_HOME
+    : join(homedir(), '.dsh')
+  return join(home, 'sessions')
 }
 
 /**
@@ -475,6 +496,27 @@ function resolveWindowEnabled(config) {
 }
 
 /**
+ * fork/restore 快路径是否启用。
+ *
+ * 与 {@link resolveWindowEnabled} **互不影响**：窗口化默认关闭，但快路径默认开启
+ * ——它只是把宿主 `Session.create` 的「逐条深拷贝 + 深冻结」换成
+ * `Session.fromRestore(shared-frozen)`（宿主的 restore 通道，校验照做、跳过拷贝）。
+ * 实测（`tools/probe-fast-restore.mjs`）：合成 100,001 条 fork 1,659 ms → 103 ms；
+ * 真实会话 c6fe563f（100,975 条）6,798 ms → 157 ms。
+ *
+ * 出问题可单独关掉：config `fastRestore: false`，或环境变量
+ * `DSH_FIRSTPAINT_FAST_RESTORE=0`。
+ *
+ * @param {object | undefined} config - 插件配置。
+ * @returns {boolean} 是否启用。
+ */
+function resolveFastRestore(config) {
+  if (config?.fastRestore === false) return false
+  if (config?.fastRestore === true) return true
+  return process.env.DSH_FIRSTPAINT_FAST_RESTORE !== '0'
+}
+
+/**
  * 解码缓存的内存预算（字节）。
  * @param {object | undefined} config - 插件配置。
  * @returns {number} 正整数字节数。
@@ -489,8 +531,20 @@ function resolveMemoBudget(config) {
 
 /**
  * 解码缓存的堆压力高水位（字节）。
+ *
+ * 这是**兜底阀**，与 `heapGuardMb` 是两级不同性质的手段，别因为
+ * `memoHeapHighWaterMb`（本机 3000）大于 `heapGuardMb`（2800）就判它是死代码：
+ *
+ *   - `heapGuardMb` 触发的是 `HeapProfiler.collectGarbage`，只能收**垃圾**；
+ *     `coldLogMemo` 仍持有引用的解码结果对它来说全都可达，一个字节也收不掉。
+ *   - 本水位触发的是 `lib/memo-budget.js` 里的 `evictTo(budget/2)`，即主动放弃
+ *     缓存引用——这才是唯一能把「缓存占着的活对象」真的还回去的动作。
+ *
+ * 先便宜的（顺序 GC，无行为代价），不行再贵的（主动驱逐，牺牲命中率），
+ * 所以兜底阀水位高于 GC 水位是设计。详见 lib/memo-budget.js 的 relievePressure。
+ *
  * @param {object | undefined} config - 插件配置。
- * @returns {number} 正整数字节数。
+ * @returns {number} 正整数字节数；未配置时用 `MEMO_BUDGET_DEFAULTS.heapHighWaterBytes`（2600 MB）。
  */
 function resolveMemoHighWater(config) {
   const mb = config?.memoHeapHighWaterMb
@@ -1093,6 +1147,8 @@ export function apply(ctx, config) {
         persistence: ctx.sessionPersistence,
         diag,
         budgetBytes: resolveMemoBudget(config),
+        // 兜底阀：堆超过这个水位就把缓存砍到半预算（GC 收不掉缓存持有的活对象）。
+        // 不传时 memo-budget 用默认的 2600 MB。
         heapHighWaterBytes: resolveMemoHighWater(config),
       })
       return () => {
@@ -1148,6 +1204,22 @@ export function apply(ctx, config) {
     () => {
       writeGuard = installWriteGuard({
         persistence: ctx.sessionPersistence,
+        // **必须传 sessionsRoot**（persistence 实测 R0）：
+        // `rangeReader` 靠它定位 `~/.dsh/sessions/<ws>/<id>/session.v4.jsonl.zstd`。
+        // 不传时每次回盘都是 `RANGE-MISS` → 骨架一律补不到 → 整批被拒
+        // （曾经是「一律丢弃」，那会写出 seq 空洞、让会话永久不可读）。
+        sessionsRoot: config?.sessionsRoot ?? sessionsRootPath(),
+        // 按 id 取活动 Session：写盘防护靠它把「同 seq 在内存里是骨架」的
+        // 克隆体也认出来（WeakSet 标记不跨 structuredClone 边界）。
+        // 没有这层，克隆过的骨架会被当成合法的空消息写进磁盘，
+        // 且重读零报错——persistence 已用这条路径实测写出过空正文。
+        sessionOf: (id) => {
+          try {
+            return ctx.sessions?.get?.(id)
+          } catch {
+            return undefined
+          }
+        },
         diag,
       })
       return () => {
@@ -1342,6 +1414,69 @@ export function apply(ctx, config) {
       'session-firstpaint: one-shot sample',
     )
   }
+  // provenance 生命周期（累积内存泄漏修复，0.5.8）。
+  //
+  // `lib/slim-events.js` 的 `MARKERS.provenance` 是挂在 `globalThis` 上、
+  // **以 sessionId 字符串为键**的 `Map`，GC 永远收不掉它。窗口化时
+  // `windowed-log.prepare` 会把「骨架 seq → 真实来源会话」整份登记进去
+  // （一个 10 万条会话约 9.7 万项 ≈ 5~6 MB）。
+  //
+  // 泄漏只在 **fork** 路径累积：普通冷读时 `recordProvenance` 收到空 Map
+  // 会走 delete 分支，不留条目；而每次 fork / subagent-fork 都会产生一个
+  // 新 sessionId 并窗口化出骨架 → 每 fork 一次涨 5~6 MB，进程生命周期内
+  // 不回收（`probe-e2e` 的三轮「重复 open」测试因此测不出来）。
+  //
+  // 这里接 `session/disposed` 释放。**必须放在 `ctx.effect` 里**：
+  // 监听器随插件卸载一起撤，否则热重载会留下一组悬空监听器
+  //（而且旧的 fiber 已经 dispose，新 fiber 也收不到旧会话的 disposed 事件，
+  //  所以这只是第一层，`slim-events` 里还有 `PROVENANCE_MAX` 的 LRU 兜底）。
+  ctx.effect(
+    () => {
+      // 诊断出口：淘汰时会打 `PROVENANCE-EVICT`（只在前几次打，避免刷日志）。
+      setProvenanceDiag(diag)
+      // 测试夹具的假 ctx 没有 `on`（只实现 `effect`），没有就当不支持，
+      // 此时只剩 LRU 兜底——不影响单测，也不该在单测里炸。
+      if (typeof ctx.on !== 'function') {
+        return () => { setProvenanceDiag(undefined) }
+      }
+      const off = ctx.on('session/disposed', (session) => {
+        // **绝不**让清理抛错：session/disposed 是宿主的卸载路径，
+        // 这里抛会干扰宿主 teardown（宿主只 warn，但没必要制造噪音）。
+        try {
+          releaseProvenance(session?.id)
+        } catch {
+          /* 不阻断宿主 */
+        }
+      })
+      // 装好立刻扫一次：热重载场景下旧 fiber 已经 dispose，宿主**不会重放**
+      // 旧会话的 `session/disposed`，那些条目会一直挂到被 LRU 挤掉。
+      // 用 `ctx.sessions.get` 判活，并且**有年龄闸**——刚 prepare 完还没
+      // enter 的会话在 store 里查不到，但它恰恰是正在用的（见
+      // `sweepProvenance` 与 `SWEEP_MIN_AGE_MS` 的说明）。
+      try {
+        const dropped = sweepProvenance((id) => {
+          try {
+            return ctx.sessions?.get?.(id) !== undefined
+          } catch {
+            // 判据抛错时保守不删（返回 true = 当作还活着）。
+            return true
+          }
+        })
+        if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`)
+      } catch {
+        /* 清扫失败不影响启动 */
+      }
+      return () => {
+        try {
+          if (typeof off === 'function') off()
+        } catch {
+          /* 撤监听失败不影响卸载 */
+        }
+        setProvenanceDiag(undefined)
+      }
+    },
+    'session-firstpaint: provenance lifecycle',
+  )
   // 会话窗口化 v4-dual（稀疏化 + 双窗 + 按区间读取）：把大会话的旧事件槽位
   // 清空，只驻留尾部窗口。
   //
@@ -1362,6 +1497,10 @@ export function apply(ctx, config) {
         sessions: ctx.sessions,
         windowEvents: config?.windowEvents,
         enabled: resolveWindowEnabled(config),
+        // fork/restore 快路径：seed 里的事件全部已冻结时改走
+        // `Session.fromRestore(shared-frozen)`，跳过宿主的逐条深拷贝 + 深冻结。
+        // 与窗口化相互独立（默认开），实测 fork 10 万条 1,659 ms → 103 ms。
+        fastRestore: resolveFastRestore(config),
         // 按区间读取（双滑窗的「上翻窗」数据源）：只解压涉及的那几百个帧，
         // 实测 1500 条约 100 ms，单条约 5 ms。不再全量回盘。
         rangeRead: createRangeReader({ diag }),
@@ -1374,6 +1513,88 @@ export function apply(ctx, config) {
       }
     },
     'session-firstpaint: windowed log',
+  )
+  // 窗口化日志的写盘防护接线（GAP 1，persistence 实测）。
+  //
+  // 骨架**绝不能**落盘：`message.content=[]`、`stream=[]` 写进
+  // `session.v4.jsonl.zstd` 就是永久数据损坏，而且 re-read 零报错（无法事后发现）。
+  //
+  // 两条写盘路径，必须各守一处：
+  //   1. `create(seed)` / `fork()` / subagent fork → 经 `sessions.prepare`，
+  //      已被 `windowed-log` 的 `rehydrateSeed` 拦住（含抛错拒绝）。
+  //   2. `persistBatch` / `materialize` → **不经过 prepare**，由下面这层守。
+  //      宿主 `agent-loop:1676 appendUnstoredSuffix` 拿
+  //      `session.snapshotEvents(storedCount)` 切片直接 append，走这条。
+  //
+  // 判据不看标记靠不靠得住（WeakSet 在 structuredClone 后失效），
+  // 而是**只要批次里出现骨架对象**就整批回盘；回盘失败就丢弃该条并告警。
+  ctx.effect(
+    () => {
+      const target = ctx.sessionPersistence
+      const proto2 = target === undefined || target === null
+        ? undefined
+        : (() => {
+            for (let p = Object.getPrototypeOf(target); p !== null; p = Object.getPrototypeOf(p)) {
+              if (typeof Object.getOwnPropertyDescriptor(p, 'persistBatch')?.value === 'function') return p
+            }
+            return undefined
+          })()
+      if (proto2 === undefined) {
+        diag('WINDOW-WRITE-GUARD-SKIP persistBatch-not-found')
+        return () => {}
+      }
+      const originalPersistBatch2 = proto2.persistBatch
+      const originalMaterialize2 = proto2.materialize
+      /** 从批次里修掉骨架；补不到就整批拒绝（抛错，宁可写失败不可写坏）。 */
+      const repair = (header, events) => {
+        const handle = windowedLog
+        if (handle === undefined) return events
+        const sessionId = header?.id
+        if (typeof sessionId !== 'string') return events
+        // 注意：**不要**用 `header.parentSession` 找父会话——宿主
+        // `SessionStore.fork()` 传的 meta 只有 `cwd` 和 `isSeeded`，
+        // 不含 `parentSession`（实测 `B.header.parentSession === undefined`）。
+        // 所以这里没有可用的父 id，靠骨架自带的 `skeletonSourceOf` 就够了。
+        const fixed = handle.rehydrateForWrite(sessionId, events)
+        if (fixed === undefined) {
+          throw new Error(
+            `session-firstpaint: refusing to persist window skeletons for session "${sessionId}"`
+            + '（回盘失败，拒绝写盘以免永久损坏会话文件）',
+          )
+        }
+        return fixed.events
+      }
+      async function persistBatch(header, events, isMaterialized, inheritedEventCount) {
+        return originalPersistBatch2.call(
+          this, header, repair(header, events), isMaterialized, inheritedEventCount,
+        )
+      }
+      async function materialize(meta, inheritedEventCount, events) {
+        return originalMaterialize2.call(this, meta, inheritedEventCount, repair(meta, events))
+      }
+      Object.defineProperty(proto2, 'persistBatch', {
+        value: persistBatch, writable: true, configurable: true, enumerable: false,
+      })
+      if (typeof originalMaterialize2 === 'function') {
+        Object.defineProperty(proto2, 'materialize', {
+          value: materialize, writable: true, configurable: true, enumerable: false,
+        })
+      }
+      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）')
+      return () => {
+        if (proto2.persistBatch === persistBatch) {
+          Object.defineProperty(proto2, 'persistBatch', {
+            value: originalPersistBatch2, writable: true, configurable: true, enumerable: false,
+          })
+        }
+        if (typeof originalMaterialize2 === 'function' && proto2.materialize === materialize) {
+          Object.defineProperty(proto2, 'materialize', {
+            value: originalMaterialize2, writable: true, configurable: true, enumerable: false,
+          })
+        }
+      }
+    },
+    'session-firstpaint: window skeleton write guard',
   )
   // 插件装载/重载时留一条记录，用来确认磁盘上的新代码确实被加载了。
   diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`)

@@ -1,6 +1,6 @@
 {
   "name": "dsh-session-firstpaint",
-  "version": "0.5.6",
+  "version": "0.5.8",
   "type": "module",
   "license": "MIT",
   "description": "冷会话首屏尾部优先读取 + 解码缓存扩容：只解压日志尾部若干 zstd 帧就交出首屏快照，完整读取转后台，卸载即还原",
@@ -19,6 +19,15 @@
   "files": [
     "index.js",
     "lib/*.js",
+    "!lib/compact-log.js",
+    "!lib/compact-container.js",
+    "!lib/base-seq.js",
+    "!lib/checkpoint-scheduler.js",
+    "!lib/checkpoint.js",
+    "!lib/lazy-decode.js",
+    "!lib/lazy-session.js",
+    "!lib/release-holders.js",
+    "!lib/scan-index.js",
     "cordis.patch.yml",
     "README.md"
   ],
