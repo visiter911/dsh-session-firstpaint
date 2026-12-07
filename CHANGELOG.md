@@ -1,5 +1,66 @@
 # Changelog
 
+## 0.5.6
+
+Windowing cleared old slots to `undefined`. That broke the host's assumption that
+`session.log` is a dense array, and no amount of补全 in the plugin could fix it
+from the outside:
+
+    foldSurface([ev, undefined, ev])
+    → TypeError: Cannot read properties of undefined (reading 'seq')
+
+`planSurfaceEvent` reads `event.seq` on the first line, and everything that folds
+or analyses a log goes through it: `readSurface`, `readSession`, `traceEvent`,
+`listEvents`, `foldSessionTitle`, `fork`. Three attempts to paper over it all
+failed for the same reason:
+
+| Attempt | Failure |
+|---|---|
+| full-history request unwinds the session | every session stopped being windowed seconds after opening |
+| fill a copy, cache by `total` | 8.57 s synchronous decode; cache died on every append |
+| Proxy, read on index access | `findLast` scans to seq=16, so it reads everything anyway |
+
+The fault was the representation, not the compensation.
+
+### Slots now hold a skeleton, not `undefined`
+
+`log[i] = shrinkEvent(log[i])` keeps `type / seq / time / surfaceOp /
+sourceEventSeqs / ignorable` and `data.headerSeq`, and drops prose, content,
+tool arguments and `stream`. The array stays dense, so every host path traverses
+it normally.
+
+| Form | JSON total | Per event |
+|---|---|---|
+| original | 234.1 MB | 2,431 B |
+| skeleton | 7.5 MB | 78 B |
+
+Two non-enumerable Symbols ride along: `SKELETON` (so `eventAt` knows the slot
+needs a disk read) and the existing `SLIMMED_EVENT`, moved across from the
+original so `surface-body` still recognises nodes whose prose was flattened.
+Losing that one silently broke refill: `deriveMessages` produced 1,249 empty
+text blocks out of 1,249.
+
+### Measured on three sessions
+
+| Session | messages | empty text blocks | log holes |
+|---|---|---|---|
+| a84d0598 | 1,914 | 0 | 0 |
+| 6e78a916 | 1,412 | 0 | 0 |
+| 2f6ffdc8 | 666 | 0 | 0 |
+| c6fe563f | 1,357 | 0 | 0 |
+
+And on c6fe563f specifically, comparing against the previous release:
+
+| | before | after |
+|---|---|---|
+| `foldSurface` | crashes | nodes=1368 replacements=228 |
+| `findLast` (title) | 9,044 ms | **9 ms** |
+| `snapshotEvents()` full | 8.57 s / holes | **1 ms / 0 holes** |
+| `log` holes | 98,019 | **0** |
+
+The `snapshotEvents` full-history branch now just returns the dense array; the
+lazy-read machinery from 0.5.5 is deleted.
+
 ## 0.5.5
 
 Two more windowing bugs, both found by enabling it for the first time and watching
