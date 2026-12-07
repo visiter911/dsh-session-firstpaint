@@ -107,6 +107,46 @@ budget filled, inserting 20 MB produced
 Regression: `node --expose-gc test.mjs` **92 √ / 0 ×** (including the near-budget assertions that
 require `reclaimed > 0`), `probe-persistence` **44/44**, `probe-validators` **PASS**.
 
+### Live append measured: **no speedup**, and slower once the session is windowed
+
+Every optimization in this version is on the **cold open** path (tail-read first paint, windowed
+skeleton log). An already-open session hands control back to the host after the first frame
+(`startInner()`), so on the append path the plugin can only add cost — this entry records how
+much, measured rather than assumed (`tools/probe-live-append.mjs`, 2026-12-08).
+
+Method: real `@deepseek-ai/cordis` Context + real `SessionStore` + real
+`dsh-session-persistence-jsonl` (real zstd disk writes, all under `%TEMP%`) + real `Session`.
+Group A does **not import the plugin at all**; group B runs the full `apply()`
+(`windowEnabled: true`). Because the patches land on the process-global prototypes
+(`SessionStore.prototype.prepare`, `Session.prototype.snapshotEvent`/`eventAt`, the persistence
+prototype's `persistBatch`), an install/uninstall cycle in one process cannot produce a clean
+baseline — so A/B alternation happens at **child-process granularity** (A→B, next round B→A),
+one `n` per child, `--max-old-space-size=768`, 5–6 samples per child with the **first sample
+discarded**, 10 kept samples per cell (8 at n=100,000), median with min–max.
+
+| scenario (median, ms) | A without plugin | B with plugin | Δ |
+|---|---|---|---|
+| append 1 event — in-memory `session.append` (n=20,000) | 0.42 | 0.41 | noise |
+| append 1 event — durable write (n=1,000, not windowed) | 3.34 | 5.56 | **+66%** |
+| append 1 event — durable write (n=20,000, 18k skeletons) | 3.65 | 10.97 | **+200%** |
+| append 1 event — durable write (n=100,000, 98k skeletons) | 3.56 | 29.66 | **+733%** |
+| append 100 events — durable write (n=20,000) | 6.25 | 13.16 | **+111%** |
+| one full turn (8 events) — durable write (n=20,000) | 3.99 | 10.26 | **+157%** |
+| `persistBatch` direct (no live buffering, n=20,000) | 3.44 | 5.09 | **+48%** |
+| `deriveMessages()` after append (n=100,000) | 0.072 | 0.057 | noise (same counts 21/21) |
+
+Cause, at code level: `liveGuardHint()` (`lib/write-guard.js:241`) runs on the first step of
+`repairBatch()` and walks the **entire live `session.log`** building a skeleton-seq `Map` on
+**every** `persistBatch` — O(n) per write, measured ~0.26 ms per 1,000 skeletons. Nothing is
+rehydrated from disk: `rehydrateForWrite` (`lib/windowed-log.js:1647`) and `refuseBatch` only
+engage when the batch itself contains skeletons, and freshly appended events never do. A
+constant +2.2–2.8 ms per write also appears on non-windowed sessions (two stacked `persistBatch`
+wrappers); its line-level attribution is an open item (D-7).
+
+This is a **configuration trade-off, not a regression to fix here**: `windowEnabled: false`
+restores append speed for long, actively-chatted sessions (at Θ(n) resident memory); windowing
+still wins when the session is opened mostly to read the first screen.
+
 ### Not in this version — columnar compact log (`lib/compact-log.js`), deferred to 0.5.9
 
 `lib/compact-log.js` is **not part of 0.5.8**: still a prototype, still not wired into
@@ -135,6 +175,10 @@ around `tool/result`), while `COMPACT-FIX.md` reports everything green apart fro
 
 ### Open
 
+- **Live append cost** (measured in this version, see the section above): `liveGuardHint` walks the
+  whole live `session.log` on every durable write, so a windowed 100k-event session pays **+26 ms
+  per write** (3.56 → 29.66 ms). An incrementally maintained skeleton index would remove it; **not
+  done in 0.5.8**. Until then `windowEnabled: false` is the escape hatch (at Θ(n) memory).
 - Columnar view: host-contract verdict unresolved and the module is not wired.
 - `deriveEventMessage` returns `null` when `content.length === 0`; on a columnar view that
   silently drops **10–14%** of derived history (14.4 / 12.3 / 10.6 / 12.5% on four real

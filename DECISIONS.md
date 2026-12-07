@@ -360,6 +360,62 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 
 ---
 
+### 7.4 D-7：活会话追加的实测口径与结论（2026-12-08）
+
+**问题**：插件的收益全在冷开（首屏 + 骨架常驻）。活会话首帧之后 `startInner()` 把控制权交回宿主
+原实现，所以「追加对话」这条路到底被收多少成本，此前**没有实测**，只有「源码看起来只有一层守卫」
+的推断。用户点名要实测，本条目定口径 + 定结论。
+
+**口径（定案，后续引用按这个来）**：`tools/probe-live-append.mjs`
+
+- **真宿主**：真 cordis `Context` + 真 `SessionStore` + 真 `dsh-session-persistence-jsonl`
+  （真 zstd 写盘）+ 真 `Session`；写盘 root 全在 `%TEMP%/fp-live-*`，**不碰 `~/.dsh/sessions`**。
+- **A 组不 import 插件**（连 `index.js` 都不加载），B 组完整 `apply()`（`windowEnabled: true`）。
+- **A/B 交替在子进程粒度**（每轮 A→B、下一轮 B→A）。理由：插件补丁打在
+  `SessionStore.prototype.prepare` / `Session.prototype.snapshotEvents|eventAt` / persistence 原型的
+  `persistBatch` 上，全是**进程全局原型**，同进程「先装后卸」拿不到干净基线 —— 这条本身是口径的
+  一部分，**不要改成同进程 ABAB**。
+- 每档**一个 n、一个子进程**、`--max-old-space-size=768`；每子进程 5~6 样本、**丢首样本**；
+  每格 10 个保留样本（10 万档 8 个）；报**中位数 + min–max**，不报均值。
+- 事件用合成器造（`makeSeed`）。live 追加必须走宿主真实通路：`session.append` → 宿主的
+  `ctx.on('session/event')` 路由**自动** `enqueueLive` → `handle.drainLive()`。
+  **不要手写 `enqueueLive`**：路由已经入队，再写一次会把同一 seq 写两遍（`assertContiguous` 直接报
+  `append seq mismatch`，已踩）。
+- 首屏落盘要在 `store.enter()` **之前**做：写盘守卫用 `ctx.sessions.get(id)` 取活动 Session 判骨架，
+  会话进 store 后窗口化会话的 0..windowStart 全是骨架 seq，首屏整份 seed 里那些**本来就没有正文的**
+  log-only 事件（`step/start` 等）会被误判成克隆骨架 → 去磁盘回盘 → 文件还不存在 → 整批拒绝
+  （`WRITEGUARD-REFUSE reason=read-empty`，已踩）。
+
+**结论（定案）**：
+
+| 指标 | 结论 |
+|---|---|
+| 内存 `session.append`（单条 / 100 条 / 整 turn） | **无差异**（噪声内，方向不一致） |
+| append 后 `deriveMessages()` | **无差异**（派生条数相同 25/25、21/21；µs 级差异落在极差内） |
+| 落盘（live 路由 + `drainLive`），n=1,000 未窗口化 | **+66%**（3.34 → 5.56 ms） |
+| 落盘，n=20,000（18k 骨架） | **+200%**（3.65 → 10.97 ms） |
+| 落盘，n=100,000（98k 骨架） | **+733%**（3.56 → 29.66 ms） |
+| `persistBatch` 直写（隔离 live 缓冲） | **+48%**（3.44 → 5.09 ms，n=20,000） |
+
+**机制（已核实到行）**：`lib/write-guard.js:241` 的 `liveGuardHint()` 在 `repairBatch()` 第一步被调用，
+每次 `persistBatch` **全量遍历 `session.log`** 建 `Map<seq,true>`（`for (let i = 0; i < log.length; i++)`）；
+窗口化会话 90%+ 是骨架 → **O(n)/次写盘**，实测斜率 ≈**0.26 ms / 1000 骨架**。
+`rehydrateForWrite`（`lib/windowed-log.js:1647`）与 `refuseBatch` **不参与** live append：批次里没有骨架
+就走快路径原样返回，**零磁盘 IO**（探针全程无 `WINDOW-WRITE-SKELETON` / `WRITEGUARD-*`）。
+
+**未决（Open，复核前不要当结论引用）**：
+
+1. **常数项 +2.2~2.8 ms/次没拆到行**。未窗口化的 n=1,000 也存在（A/B 的 min–max 不重叠，可判定真实），
+   机制上只应有 `index.js` 的 `repair()` + `write-guard` 的 `repairBatch()` 两层包装（预期 µs 级），
+   实测高一个数量级。要分开就得做三组对照：只装 `installWriteGuard` / 只装 `index.js` 的
+   `persistBatch` 包装 / 都装。
+2. **修法候选**：把「哪些 seq 是骨架」改成**增量维护**（窗口化时登记、append 时不加），
+   `liveGuardHint` 变为 O(1) 返回现成表。未做——属于形态 B / 0.5.9 的接线范围。
+3. 在此之前唯一的产品化建议是配置：**长会话 + 持续对话 → `windowEnabled: false`**（换回原速，
+   代价是常驻内存回到 Θ(n)）；只看首屏 → 窗口化仍然划算。
+
+---
+
 ## 8. 变更记录
 
 | 日期 | 变更 |
