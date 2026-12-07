@@ -14,10 +14,3 @@ lib/lazy-decode.js
 lib/lazy-session.js
 lib/release-holders.js
 lib/scan-index.js
-
-# 形态 B（列式紧凑日志）阶段 1 只发「基础设施」，本体不发布
-# compact-view.js 是身份表 + 写盘判据，被 lib/write-guard.js import，必须发布（不要加进来）
-# 下面两个是列存本体与混合容器：仍是原型、未接线——import 图从 index.js 出发
-# 到不了它们（0.5.8 的 windowed-log.js 不引用），发出去只会是死代码
-lib/compact-log.js
-lib/compact-container.js

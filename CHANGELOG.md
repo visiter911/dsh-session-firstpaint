@@ -1,5 +1,154 @@
 # Changelog
 
+## 0.5.9 (2026-12-08)
+
+Released. `package.json` is bumped to `0.5.9` by this entry. Two changes, both measured: the
+columnar compact log **ships as source and is off by default**, and the write guard's **O(n) scan
+on every durable write is gone**. Nothing in the default configuration changes behaviour.
+
+**In this version:** the columnar compact log (`lib/compact-log.js`, `lib/compact-container.js`,
+`lib/compact-view.js`) is complete in the **source repository** and wired behind a default-off
+switch, and `lib/write-guard.js`'s `liveGuardHint()` no longer walks the whole live `session.log`
+on every `persistBatch`.
+
+**Not in this version:** the columnar bodies are **not in the npm tarball**. `package.json#files`
+still negates `lib/compact-log.js` and `lib/compact-container.js`; the only columnar file that ships
+is `lib/compact-view.js`, because `lib/write-guard.js:39` imports it **statically** and the package
+would not load without it. Consequently, on an npm-installed copy the switch cannot engage (see
+*Known limitations*). This is deliberate: **the git repo is the full source, the tarball is the
+shipping surface**, and they are not the same statement.
+
+**Verification status (stated honestly):** offline probes only, all green on the release tree, run
+**serially** with `--expose-gc --max-old-space-size=2048` and no concurrency: `test.mjs`
+**92 √ / 0 ×**, `probe-persistence` **44 paths consistent**, `probe-validators` **PASS**,
+`probe-fast-restore` **61 checks**, `probe-live-append` **exit 0**, and the pinned contract run
+cited below **73/73 (host core 68/68), exit 0**. **No on-line validation and no real-machine check
+was done for 0.5.9** — the only real-machine check this project ever did was on a **0.5.8 candidate
+tree**, not this one — and every number here was produced on the system `node` v26.7.0, not on the
+host's own v24.21.0 runtime.
+
+### The columnar compact log — complete in the repo, excluded from the tarball, off by default
+
+| Module | Role | In git | In npm tarball |
+|---|---|---|---|
+| `lib/compact-log.js` (103,491 B / `sha256:d3089863`) | in-memory columnar store: typed-array scalar columns, `StringArena`, sparse indexes for rare types; `asView()` exposes a read-only Proxy that materialises events on demand | √ | × |
+| `lib/compact-container.js` (16,998 B) | hybrid container: columnar prefix + "keep set" + real tail array, installed in place of `session.log` on read-only sessions | √ | × |
+| `lib/compact-view.js` (11,110 B) | registration/identification surface shared with `lib/write-guard.js`, which imports it **statically** (`:39`) | √ | √ |
+
+Both columnar bodies **left `.gitignore` in this release**: they are no longer unreachable dead
+code — with the switch on, `lib/windowed-log.js:488-489` imports them dynamically, and a source
+checkout is expected to be functionally complete. Wiring: `resolveCompactEnabled()`
+(`index.js:473-477`) is resolved once at install (`index.js:1557`, passed as `compact` at `:1571`),
+`loadCompactModules()` is called from `if (compactEnabled)` (`lib/windowed-log.js:2675`), and
+`stop()` restores every `log` it replaced.
+
+Two switches, environment is a fallback: `{"compactEnabled": true}` in plugin config, or
+`DSH_FIRSTPAINT_COMPACT=1` (exactly `'1'`). `compactEnabled: false` explicitly pins it off even
+with the environment variable set. Companion knobs, inert while off: `compactMinEvents` (default
+`3000`) and `compactLru` (default `2000`).
+
+### Write guard — the per-write O(n) scan is removed
+
+`liveGuardHint()` used to build a skeleton-seq `Map` by walking the entire live `session.log` on
+**every** `persistBatch` — O(n) per write, ≈0.26 ms per 1,000 skeletons, which is why a windowed
+100k-event session paid **+26 ms per durable write** (3.56 → 29.66 ms, 0.5.8's measurement). The
+function's only consumer is the membership test `liveSkeletons.has(event.seq)` — "is the slot at
+this seq a skeleton in the live log" — which is already an O(1) array index. It now returns a
+**point-lookup closure**, `isSkeletonEvent(log[seq])` (`lib/write-guard.js:286-312`, predicate at
+`:305-311`), so a durable write costs O(batch) and is independent of `log.length`.
+
+An **incrementally maintained seq table** was the planned fix and was **rejected**: `session.log`
+slots are rewritten **in place**, in more than one direction — `tryWindow` real→skeleton,
+`lib/surface-body.js:166` skeleton→real, `decompact()` replaces the array object, and `stop()`
+fills real bodies back — so a cache needs four exact invalidations, and missing one means **a
+skeleton is judged clean and an irreversible empty body reaches disk**. A point lookup has no
+invalidation surface: it reads **the log as of the call**, i.e. the same instant the old code read
+it, and the closure lives for one `repairBatch()` call, so nothing accumulates per session.
+Equivalence versus a **verbatim copy of the old logic**: **400 random cases, 79 hits,
+0 mismatches** (boundary cases included: `undefined` holes, out-of-range, non-numeric keys;
+`DECISIONS.md` D-7). Columnar sessions still go through `compactWriteHint` first and **never
+traverse the container** (`:287-301`).
+
+### Measured — three bases, kept apart
+
+> **These three groups are not interchangeable.** Each is tagged with its measurement basis (口径).
+> Do not compare across groups or substitute one for another.
+
+**1. Host-projection unit — `contextPressure.surfaceTokens` (token counts; neither MB nor B/ev).**
+On four real sessions the view reports **equal to the truth body**:
+
+| Session | view | truth body |
+|---|---|---|
+| `a84d0598` | 508,265 | 508,265 |
+| `c6fe563f` | 614,862 | 614,862 |
+| `6e78a916` | 629,237 | 629,237 |
+| `2f6ffdc8` | 492,679 | 492,679 |
+
+Source: `COMPACT-CONTRACT.md` **§Z** — the **only citable run record** — pinned to
+`lib/compact-log.js` **103,491 B / 2026-12-08 03:09:37 / `sha256:d3089863`** (fingerprint re-checked
+before and after the run). The older snapshot in the same document (`521,159 / 434,593 / 410,260`,
+15%–43% low) is **not** the current verdict.
+
+**2. Self-report — `residentBytes()`, B/event.** Columnar store on `c6fe563f` (100,975 events):
+**8.48 MB / 88.0 B/ev**, ratchet ceiling **9.75 MB** (`8.48 × 1.15`; constants and their history at
+`tools/probe-compact-log.mjs:593-622`). This is the module reporting on its own columns and
+dictionary — a **self-report, not a heap reading**.
+
+**3. Real heap — fresh child process per n, `--expose-gc`.** Windowed skeleton slope
+**277–279 B/ev** (latest **278.8 B/ev**; ≈26.6 MB per 100k events) — the representation the
+columnar log replaces. **88 vs 279 is not a like-for-like comparison**; the only recorded
+cross-basis statement is that the self-report claims ~3.2× less than the real heap of the
+skeleton it replaces (`tools/probe-compact-log.mjs:608`). A same-basis comparison has not been
+produced.
+
+**Write-path fix — µs, medians, `tools/probe-live-append.mjs`, one machine, serial, A/B alternated
+at child-process granularity, first sample discarded, 10 kept samples per cell (8 at 100k):**
+
+| scenario | A without plugin | B with plugin (0.5.9) | **Δ (B−A)** | 0.5.8's Δ |
+|---|---|---|---|---|
+| append 1 event — durable, n=1,000 (not windowed) | 3,766 | 5,674 | **+1,908** | +2,220 |
+| append 1 event — durable, n=20,000 (18k skeletons) | 3,665 | 5,074 | **+1,409** | +7,320 |
+| append 1 event — durable, n=100,000 (98k skeletons) | 3,749 | **5,367** | **+1,618** | **+18,662 / +26,100** |
+| append 100 events — durable, n=100,000 | 6,453 | 8,221 | **+1,768** | +17,906 |
+| one full turn (8 events) — durable, n=100,000 | 4,623 | 5,915 | **+1,292** | +16,637 |
+
+The **Δ column is the evidence**: flat at **+1.3–1.9 ms** across n = 1k / 20k / 100k — **decoupled
+from session length**. At n=100,000 the B/A ratio went from **5.95×** (22,432/3,770, the 0.5.8
+re-run kept in the `lib/write-guard.js:242-243` comment) to **1.43×** (5,367/3,749). In-memory
+`session.append` and `deriveMessages()` stay at parity with no plugin (no speedup, no measurable
+regression; differences sit inside the min–max range with inconsistent sign).
+
+### Known limitations
+
+- **The ON path is not fully gated, therefore off by default.** `installWindowedLog({ compact:
+  true }) → tryCompact()` has **zero coverage** in the existing regression: `test.mjs` and all
+  `tools/*.mjs` call sites pass no `compact` and none sets `DSH_FIRSTPAINT_COMPACT`, so a wiring
+  defect there could not be caught by the current gate. `probe-compact-parity` — the ON-vs-OFF
+  byte-for-byte comparison of `deriveMessages()` — **has not been built**.
+- **`tokenUsage.totals` still carries a residual on 2 of the 4 sessions.** `6e78a916` and
+  `2f6ffdc8` differ from the truth body (e.g. `uncachedInputTokens` 56,326,732 vs 56,324,562;
+  `outputTokens` 6,609,273 vs 6,607,701). It lives downstream in `@deepseek-ai/dsh-token-meter`'s
+  `addReplacing` (turn, step) pairing predicate, is recorded as **§B diagnostics**, and **does not
+  participate in the exit code** (`COMPACT-CONTRACT.md` §Z.6).
+- **Enabling the feature on the published package does not engage it.** With the npm tarball,
+  `DSH_FIRSTPAINT_COMPACT=1` produces one diagnostic and nothing else:
+
+  ```
+  COMPACT-SKIP lazy-import Error [ERR_MODULE_NOT_FOUND]: Cannot find module
+  '<pkg>\lib\compact-log.js' imported from '<pkg>\lib\windowed-log.js'
+  ```
+
+  **It is a skip, not a crash**: `loadCompactModules()` catches the rejection
+  (`lib/windowed-log.js:496-500`), `compactModules.ready` stays `false`, `tryCompact()` gives up,
+  and the session falls back to ordinary windowing (`WINDOW-ARMED … fastRestore=true` still emits).
+  Measured on a packed-and-extracted tree. **To actually run the ON path, use a source checkout.**
+- **A constant +1.4–1.9 ms per durable write remains**, independent of session length (0.5.8
+  recorded +2.2–2.8 ms). It sits in the plugin's remaining `persistBatch` wrapper layers
+  (`index.js` `repair()` → `rehydrateForWrite()` fast path, then `write-guard.js`
+  `repairBatch()`) and has **not** been attributed line by line (`DECISIONS.md` D-7, Open item 1).
+- No `probe-*` run in this release writes to `~/.dsh/sessions`; the session directory was read-only
+  and all durable-write probes used `%TEMP%` roots.
+
 ## 0.5.8 (2026-12-08)
 
 Released. `package.json` says `0.5.8` (unchanged by this entry — the version was already

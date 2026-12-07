@@ -451,6 +451,67 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
 }
 
 /**
+ * 列存接管**只读会话** `log` 是否启用（形态 B）。
+ *
+ * ## 默认关闭（部署期决定，运行期不重读）
+ *
+ * 列存把 `session.log` 换成「列式前缀 + 保留集真身 + 真尾数组」的混合容器，
+ * 收益是骨架 551 B/ev → 列存 95.2 B/ev；风险面是「任何直接读 `log[seq]` 正文
+ * 的消费者都会看到有损事件」，只能靠保留集 + 写盘守卫兜住。所以它必须与
+ * 窗口化一样是**部署期开关**，默认关、`=== '1'` 才开。
+ *
+ * 关闭时：`installWindowedLog` 根本不装载列存模块（`compact-log.js` /
+ * `compact-container.js` 是 `import()` 惰性加载的），也不构造任何容器 ——
+ * 发布包里少了这两个文件也完全无影响。
+ *
+ * 开启方式：config `compactEnabled: true`，或环境变量
+ * `DSH_FIRSTPAINT_COMPACT=1`（命名与解析风格照抄 {@link resolveWindowEnabled}）。
+ *
+ * @param {object | undefined} config - 插件配置。
+ * @returns {boolean} 是否启用。
+ */
+function resolveCompactEnabled(config) {
+  if (config?.compactEnabled === true) return true
+  if (config?.compactEnabled === false) return false
+  return process.env.DSH_FIRSTPAINT_COMPACT === '1'
+}
+
+/**
+ * 低于该事件数不建列存。
+ *
+ * 默认 3000：照抄 `lib/windowed-log.js` 的 `MIN_EVENTS` 既有门槛
+ * （收益不足以抵消「接一条新通道」的风险）。
+ *
+ * @param {object | undefined} config - 插件配置。
+ * @returns {number} 正整数条数。
+ */
+function resolveCompactMinEvents(config) {
+  const configured = config?.compactMinEvents
+  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
+    return configured
+  }
+  return 3000
+}
+
+/**
+ * 列存事件 LRU 容量。
+ *
+ * 对齐 `lib/compact-log.js` 的 `DEFAULT_LRU_CAPACITY = 2000`：
+ * `dsh-session/lib/types/surface.js:609` 用 `log[seq] === candidate.event`
+ * 做同一性判定，同一 seq 在回读跨度内必须返回同一对象。
+ *
+ * @param {object | undefined} config - 插件配置。
+ * @returns {number} 正整数容量。
+ */
+function resolveCompactLru(config) {
+  const configured = config?.compactLru
+  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
+    return configured
+  }
+  return 2000
+}
+
+/**
  * 首屏预缓存每条保留的消息条数。
  *
  * 比 `maxMessages` 小：预缓存只需要「打开就能看到最近几轮」，
@@ -1493,6 +1554,7 @@ export function apply(ctx, config) {
   //   窗口语义会影响所有读历史的宿主插件。
   ctx.effect(
     () => {
+      const compactEnabled = resolveCompactEnabled(config)
       const handle = installWindowedLog({
         sessions: ctx.sessions,
         windowEvents: config?.windowEvents,
@@ -1504,9 +1566,21 @@ export function apply(ctx, config) {
         // 按区间读取（双滑窗的「上翻窗」数据源）：只解压涉及的那几百个帧，
         // 实测 1500 条约 100 ms，单条约 5 ms。不再全量回盘。
         rangeRead: createRangeReader({ diag }),
+        // 列存（形态 B）：只对**只读会话**接管 log。默认关；
+        // 关掉时下面三个参数完全不生效，也不装载列存模块（惰性 import）。
+        compact: compactEnabled,
+        compactMinEvents: resolveCompactMinEvents(config),
+        compactLru: resolveCompactLru(config),
         diag,
       })
       windowedLog = handle
+      // 单独一行（不改 `INSTALL` 行）：关闭时**不输出**，保证关闭态日志逐字节相同。
+      if (compactEnabled) {
+        diag(
+          `COMPACT on minEvents=${resolveCompactMinEvents(config)} lru=${resolveCompactLru(config)}`
+          + '（列存接管只读会话 log；写时切换回真事件）',
+        )
+      }
       return () => {
         windowedLog = undefined
         handle.stop()

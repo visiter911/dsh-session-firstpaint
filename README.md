@@ -2,7 +2,7 @@
 
 DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不改宿主任何包文件，卸载即还原。
 
-当前版本 **0.5.8**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
+当前版本 **0.5.9**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
 [CHANGELOG.md](CHANGELOG.md)，决策依据在 [DECISIONS.md](DECISIONS.md)。
 
 > **先读这三个数字**（都来自本仓库实测，出处见各节）：
@@ -24,7 +24,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | **同一个会话反复开，内存不叠加** | 三轮「开 → 用 → 关」的堆增量 **7.75 → 2.01 → 0.08 MB**（`DECISIONS.md` §4.3 记录值；本轮复跑 **7.74 → 2.01 → 0.11 MB**，第三轮同样是噪声级） | `DECISIONS.md` §4.3（口径 (c)，`test.mjs` 第 ① 组）；`node --expose-gc test.mjs` |
 | **内存快顶到上限时自己先腾地方，不等着崩** | 兜底阀触发实测 `reclaimed=200MB`（缓存账本口径），真堆 **880 MB → 556 MB（回收 324 MB）** | `CHANGELOG.md` 0.5.8「`memoHeapHighWaterMb` … pressure backstop」节；配置见 4.3 该键 |
 | **不放心可以自己验，也可以一键关掉** | `node --expose-gc test.mjs` **92 √ / 0 ×**；停用只在 profile 里加 `disabled: true`，卸载即还原 | `CHANGELOG.md` 0.5.8 同一节；停用方法见 4.1 |
-| **追加对话不会变快——长会话里反而明显更慢** | 10 万条窗口化会话里追加 1 条并落盘：**3.56 ms → 29.66 ms（+733%）**；内存 `session.append` 与 `deriveMessages()` 在噪声内持平 | 见 **5.4 活会话追加（live append）**；`tools/probe-live-append.mjs` |
+| **追加对话不会变快，但也不会越聊越慢** | 内存 `session.append` 与 `deriveMessages()` 与不装持平（无加速、无可测劣化）；10 万条窗口化会话里追加 1 条并落盘 **29,660 → 5,367 µs（−81.9%）**，装/不装的**增量不再随会话长度增长**（三档 Δ +1,908 / +1,409 / +1,618 µs） | 见 **5.4 活会话追加（live append）**；`tools/probe-live-append.mjs` |
 
 **代价是什么**（这条必须一起读）：省内存靠的是「骨架」——把旧事件的正文字段换成**形状合法的空壳**。所以少数路径会看到空正文或派生历史变少：markdown 导出可能只剩标题与空段落、无参 `snapshotEvents()` 拿到的是骨架（走 `eventAt(seq)` 或真 JSONL/zip 导出才安全）。**逐条列在第六节「已知缺口」**（共 12 条，每条都给了可核对的宿主/插件位置）。装之前请先读那一节。
 
@@ -96,11 +96,12 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | 4 骨架 | 50,616 条会话骨架 48,072 条，三轮 open 增量 **15.87 / 0.15 / 0.07 MB**；窗口外 `eventAt` 回盘后正文逐字节一致 |
 | 5 fork | 合成 100,001 条：**1,770 ms → 155 ms**（11.4×）；真实 `c6fe563f`（100,975 条）：**6,933 → 162 ms**、复跑 **7,316 → 168 ms**（43× 量级）；`probe-fast-restore.mjs` 61 项全过 |
 
-### 2.2 未接入 / 已停用的模块（别照着用）
+### 2.2 模块状态：未接入 / 已停用 / 默认关（别照着用）
 
 | 模块 | 状态 |
 |---|---|
-| `lib/compact-log.js`（列式紧凑日志 + `asView()` 代理视图） | **原型，未接入 `index.js`**：只被 `tools/probe-compact-log.mjs` / `probe-compact-contract.mjs` / `tools/_diag*.mjs` 引用。契约结论两份报告互相矛盾，见第六节 #3 |
+| `lib/compact-log.js`（列式紧凑日志 + `asView()` 代理视图）/ `lib/compact-container.js`（混合容器） | **已接线、默认关**：`index.js:473-477` 的 `compactEnabled` / `DSH_FIRSTPAINT_COMPACT=1`；`lib/windowed-log.js:488-489` 动态 `import()`，由 `if (compactEnabled)`（`:2675`）把关。**源码仓库包含完整实现；npm 包不含这两个本体**（`package.json#files` 的 `!` 排除项），见第六节 #3 |
+| `lib/compact-view.js` | **随 npm 包发布**：身份表 + 写盘判据，被 `lib/write-guard.js:39` **静态** import，所以即使在默认（关闭）配置下也必须在包里 |
 | `lib/checkpoint.js`、`lib/checkpoint-scheduler.js`、`lib/lazy-session.js`、`lib/lazy-decode.js`、`lib/scan-index.js`、`lib/release-holders.js`、`lib/base-seq.js` | **当前无任何模块 import**（死代码，保留供追溯） |
 | `lib/body-hydrate*.bak-superseded-*`、`index.js.bak-lazy-wiring-*` | 备份文件，非运行代码 |
 
@@ -181,6 +182,7 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 |---|---|---|
 | `DSH_FIRSTPAINT_WINDOW` | `1` | 打开窗口化（等价 `windowEnabled: true`） |
 | `DSH_FIRSTPAINT_FAST_RESTORE` | `0` | 关闭 fork/restore 快路径 |
+| `DSH_FIRSTPAINT_COMPACT` | `1` | 打开列式紧凑日志（等价 `compactEnabled: true`；`compactEnabled: false` 可显式压掉它）。**默认关**，且 **npm 包不含列存本体**，从 npm 装的版本打开它只会打一行 `COMPACT-SKIP`，见 5.4 / 第六节 #3 |
 | `DSH_HOME` | 路径 | 诊断日志与会话根目录的基准（默认 `~/.dsh`） |
 
 ### 4.3 配置项（键名与默认值均核对过 `index.js`）
@@ -205,9 +207,12 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 | `historyTurnMinMessages` | **1** | 1 | 翻页回包里的 `turnWindow.minMessages`（`history-cap.js:202`） |
 | `historyTrimStream` | **true** | true | 清空翻页回包里的 assistant stream（`history-cap.js:259`） |
 | `historyRewrite` | **false** | false | 改写翻页回包（**会跳页**，默认关；`history-cap.js:273`） |
-| `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:492`）。默认关：窗口语义影响所有读历史的宿主插件 |
+| `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:553`）。默认关：窗口语义影响所有读历史的宿主插件 |
 | `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
-| `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:513`）；与窗口化**正交** |
+| `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:574`）；与窗口化**正交** |
+| `compactEnabled` | **false** | 未配置（= false） | 列式紧凑日志开关（`index.js:473-477`）。**默认关**：ON 路径在现有回归里覆盖率为 0，理由见 `CHANGELOG.md` 0.5.9「Default off」。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量 |
+| `compactMinEvents` | **3000** | 未配置 | 低于该事件数不建列存（`index.js:488-494`，照抄窗口化的 `MIN_EVENTS` 门槛） |
+| `compactLru` | **2000** | 未配置 | 列存事件 LRU 容量（`index.js:506-512`；对齐 `compact-log.js` 的 `DEFAULT_LRU_CAPACITY`，宿主 `surface.js:609` 的同 seq 同对象规则需要它） |
 | `sessionsRoot` | `<DSH_HOME>/sessions` | 未配置 | 写盘防护与区间读取定位会话文件用；**不传会退化**（`index.js:147`、`:1197`） |
 | `profileThresholdMs` | **200** | 未配置 | 冷读分段计时阈值（`profile.js:29`） |
 | `stallThresholdMs` | **120** | 未配置 | 卡顿上报阈值（`gc-watch.js:26`） |
@@ -259,56 +264,89 @@ DSH 会话读写的加速与省内存补丁。**纯运行时原型补丁**：不
 
 ---
 
-### 5.4 活会话追加（live append）：**没有加速**，窗口化长会话反而更慢
+### 5.4 活会话追加（live append）：**没有加速**；0.5.9 去掉了写盘的 O(n)，只剩与长度无关的常数
 
 插件的优化全在**冷开**（tail-read 首屏 + 窗口化骨架）。**已经打开的活会话**在首帧之后
 `startInner()` 就把控制权交回宿主原实现，所以「追加对话」这条路上插件不是快，而是**只剩守卫成本**。
-下表就是它值多少（`tools/probe-live-append.mjs`，2026-12-08 实测）。
+0.5.8 首次把这份成本测出来，结论是它**随骨架条数线性放大**（10 万条窗口化会话里追加一条并落盘：
+不装 3.56 ms、装 **29.66 ms**，**+733%**）。**0.5.9 把那段 O(n) 去掉了**：同一场景装 **5,367 µs**
+（A/B 比值 **5.95× → 1.43×**），装与不装之间的增量从「随 n 涨」变成**三档持平的常数**。
 
 **口径**：真 `@deepseek-ai/cordis` Context + 真 `SessionStore` + 真 `dsh-session-persistence-jsonl`
 （真 zstd 写盘，全部落 `%TEMP%`）+ 真 `Session`。A 组**根本不加载插件**（连 `index.js` 都不 import），
 B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `SessionStore.prototype` /
 `Session.prototype` / persistence 原型的**进程全局原型**上，同进程「先装后卸」拿不到干净基线，
 所以**交替放在子进程粒度**做（每轮 A→B、下一轮 B→A）；每个子进程 5~6 个样本、**丢首样本**
-（JIT/冷缓存），表中是**每格 10 个保留样本的中位数**（10 万档 8 个），括号内为 min–max，单位 **ms**，
-`Δ` 相对 A 组中位数。每档单独一个子进程、`--max-old-space-size=768`。
+（JIT/冷缓存），每格 **10 个保留样本**（10 万档 8 个）的中位数，单位 **µs**，`Δ` = 装 B − 不装 A
+（**这一列才是本次修复的核心证据**）。每档单独一个子进程、`--max-old-space-size=768`。
 
-| 场景 | 不装 A（min–max） | 装 B（min–max） | Δ |
-|---|---|---|---|
-| 追加 1 条：**内存** `session.append`（n=20,000） | 0.42（0.28–0.44） | 0.41（0.36–0.46） | ≈ 噪声 |
-| 追加 1 条：一次落盘（n=1,000，**未**窗口化） | 3.34（2.29–4.92） | 5.56（5.08–11.36） | **+66%** |
-| 追加 1 条：一次落盘（n=20,000，18k 骨架） | 3.65（3.19–4.66） | 10.97（8.86–15.54） | **+200%** |
-| 追加 1 条：一次落盘（n=100,000，98k 骨架） | 3.56（3.05–4.32） | 29.66（27.19–36.14） | **+733%** |
-| 追加 100 条：一次落盘（n=20,000） | 6.25（5.25–8.70） | 13.16（11.72–16.01） | **+111%** |
-| 一个完整 turn（8 条）：一次落盘（n=20,000） | 3.99（3.49–5.13） | 10.26（7.90–11.90） | **+157%** |
-| `persistBatch` 直写（不经 live 缓冲，n=20,000） | 3.44（2.68–4.12） | 5.09（4.45–6.11） | **+48%** |
-| append 后 `deriveMessages()`（n=100,000） | 0.072（0.061–0.110） | 0.057（0.029–0.092） | ≈ 噪声（派生条数相同 21/21） |
+**两列改前**：`0.5.8 CHANGELOG` 那次实测（1k/20k 档），以及 `lib/write-guard.js:242-243` 注释里
+留下的 0.5.8 复跑（100k 档：不装 **3,770 µs** / 装 **22,432 µs**）。改后列是本次发布复核轮
+（同一支探针、同机、串行、exit 0）。
 
-**一句话结论**：活会话追加**没有任何加速**。内存 `session.append` 与 `deriveMessages()` 与不装
-基本持平（差异在样本极差之内，方向不一致）；**写盘那条路稳定更慢**，而且慢得**随骨架条数线性放大**
-——10 万条窗口化会话里追加一条并落盘，**3.56 ms → 29.66 ms（+733%）**。
+| 场景 | 不装 A | 装 B（0.5.9） | **改后 Δ（装−不装）** | 改前 Δ |
+|---|---|---|---|---|
+| 追加 1 条：一次落盘（n=1,000，**未**窗口化） | 3,766 | 5,674 | **+1,908（+50.7%）** | +2,220（+66%） |
+| 追加 1 条：一次落盘（n=20,000，18k 骨架） | 3,665 | 5,074 | **+1,409（+38.4%）** | +7,320（+200%） |
+| 追加 1 条：一次落盘（n=100,000，98k 骨架） | 3,749 | 5,367 | **+1,618（+43.2%）** | **+18,662 → +26,100** |
+| 追加 100 条：一次落盘（n=100,000） | 6,453 | 8,221 | **+1,768（+27.4%）** | **+17,906** |
+| 一个完整 turn（8 条）：一次落盘（n=100,000） | 4,623 | 5,915 | **+1,292（+27.9%）** | **+16,637** |
+| 追加 100 条：一次落盘（n=20,000） | 6,095 | 7,867 | **+1,771（+29.1%）** | +6,910（+111%） |
+| 一个完整 turn（8 条）：一次落盘（n=20,000） | 3,955 | 5,463 | **+1,508（+38.1%）** | +6,270（+157%） |
+| `persistBatch` 直写（不经 live 缓冲，n=20,000） | 3,580 | 5,068 | **+1,489（+41.6%）** | +1,650（+48%） |
+| 追加 1 条：**内存** `session.append`（n=20,000） | 421 | 416 | −5（噪声） | ≈ 0（噪声） |
+| append 后 `deriveMessages()`（n=100,000） | 78 | 77 | −1（噪声，派生条数相同） | ≈ 0（噪声） |
 
-**为什么更慢（代码级，可核对）**：
+> **轮间漂移，如实标注**：20k 档「追加 1 条落盘」另一次复跑是 不装 3,560 / 装 **5,552 µs**
+> （−50.3%），本次复核轮是 5,074 µs（−53.7%）——**同一形状，绝对值差 ~0.5 ms**，两个都列出来，
+> 不挑好看的那个。100k 档的改前 Δ 同样有两次记录（+18,662 与 +26,100 µs），差在机器状态，
+> 但**两次都是「随骨架条数放大」的同一形状**。
 
-1. **主因：每次写盘 O(n) 扫一遍活日志**。`lib/write-guard.js:241` 的 `liveGuardHint()` 在
-   `repairBatch()` 第一步被调用，为判断「同 seq 在内存里是不是骨架」，它
-   `for (let i = 0; i < log.length; i++) if (isSkeletonEvent(log[i])) seqs.set(i, true)` —— **全量遍历
-   `session.log` 并建 Map**，而窗口化会话的 log 里 90%+ 是骨架。实测斜率 **≈0.26 ms / 1000 骨架**
-   （18k → +7.3 ms；98k → +26.1 ms）。源码注释里已经写明「列存容器会全量物化所以要短路」，
-   但**普通数组 + 骨架**这条路没短路。
-2. **常数项 ≈ +2.2~2.8 ms/次**：即使 n=1,000（未窗口化、A/B 的 min–max 不重叠，可判定为真实）
-   也存在，来自 `persistBatch` 被包了**两层**（`index.js` 的 `repair()` → `rehydrateForWrite()`
-   快路径，再叠 `write-guard.js` 的 `repairBatch()`）。注意 `rehydrateForWrite` 自己走的是
-   「批次里没有骨架就原样返回」的快路径（`windowed-log.js:1647`，**零磁盘 IO**），所以这一项
-   **不是回盘**；但它高于纯包装应有的微秒级开销，**具体行级归因未拆开**（`DECISIONS.md` D-7 未决项）。
-3. **没有触发回盘**：`rehydrateForWrite` / `refuseBatch` 只在**批次里含骨架**时才去读磁盘；正常追加的
-   新事件永远不是骨架，所以这两条重路径在 live append 上**一次都没走**（探针全程无
-   `WINDOW-WRITE-SKELETON` / `WRITEGUARD-*` 命中）。
+**一句话结论**：活会话追加**没有任何加速**——内存 `session.append` 与 `deriveMessages()` 与不装
+基本持平（差异在极差之内，方向不一致）。**写盘那条路仍有成本，但成本不再随会话长度恶化**：
+装与不装之间只剩一个**常数项**，三档 n=1,000 / 20,000 / 100,000 的 Δ 分别是
+**+1,908 / +1,409 / +1,618 µs**（100k 档追加 100 条与整 turn 是 +1,768 / +1,292 µs）——
+**与 `log` 长度无关**。修复前同一列是 +2,220 / +7,320 / +18,662 µs，随骨架条数线性放大。
 
-**怎么取舍**：这是 0.5.8 的**已知代价**，不是回归——它和窗口化的省内存收益是同一件事的两面
-（内存里留骨架 → 写盘判据要认得骨架 → 每次写盘都要知道哪些 seq 是骨架）。**长会话（>3 万条）且以
-持续对话为主**时，用 `windowEnabled: false` 换回追加速度（代价是常驻内存回到 Θ(n)）；
-**只看首屏、之后不怎么聊**的场景，窗口化仍然划算（10 万条：常驻 85.9 MB → 77.1 MB，见 5.3）。
+**本次修复（0.5.9）：O(n) 扫描 → 按 seq 点查的闭包**
+
+`lib/write-guard.js` 的 `liveGuardHint()`（docstring `:232-285`，实现 `:286-312`）原来在
+`repairBatch()` 第一步**无条件全量遍历 `session.log`** 建 `Map<seq,true>`：
+
+```js
+for (let i = 0; i < log.length; i++) if (isSkeletonEvent(log[i])) seqs.set(i, true)
+```
+
+窗口化会话 90%+ 是骨架，于是**每一次写盘**都付一次 O(n)（实测斜率 ≈0.26 ms / 1000 骨架；
+18k → +7.3 ms、98k → +26.1 ms）。但那张表**唯一的消费者**是成员判据
+`liveSkeletons.has(event.seq)`——也就是「活动 log 在该 seq 的槽位是不是骨架」，这本来就是
+**一次 O(1) 数组索引**，没有任何调用方需要「整份 log 的骨架全集」。所以改成**点查闭包**，
+判据逐字等价：
+
+```js
+isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
+  && isSkeletonEvent(log[seq])          // lib/write-guard.js:305-311
+```
+
+**没有**改成「按会话缓存 seq 表」——理由见 `DECISIONS.md` D-7：`session.log` 的槽位会被**就地改写**
+且方向有四种（`tryWindow` 真身→骨架、`surface-body.js:166` 骨架→真身、`decompact()` 换数组对象、
+`stop()` 填回真身），漏一条失效就会「骨架被判放行 → **不可逆空正文落盘**」。点查没有失效面：
+它读的就是**调用当下的** `log`（与旧实现同一同步时刻），闭包只活一次 `repairBatch()`，也不新增
+按 id 累积的表。等价性用**逐字复刻的改前逻辑对拍**：400 个随机用例、命中 **79** 例、
+**不一致 0**（对拍是一次性脚本，未入库）。列存会话仍优先走 `compactWriteHint`、**从不遍历容器**
+（`:287-301`），也是 O(1)。
+
+**残余（未归因，如实写）**：装/不装之间的**常数项 ≈ +1.4~1.9 ms/次**依然存在（0.5.8 记录为
++2.2~2.8 ms），与 log 长度无关。它明显高于「两层包装应有的微秒级开销」：`index.js` 的 `repair()` →
+`rehydrateForWrite()` 快路径（批次里没有骨架就原样返回，`windowed-log.js:1647`，**零磁盘 IO**），
+再叠 `write-guard.js` 的 `repairBatch()`。这一项**没有拆到具体行**（`DECISIONS.md` D-7 未决项保留）。
+**没有触发回盘**：`rehydrateForWrite` / `refuseBatch` 只在批次本身含骨架时才读磁盘，正常追加的新
+事件永远不是骨架，探针全程无 `WINDOW-WRITE-SKELETON` / `WRITEGUARD-*` 命中。
+
+**怎么取舍**：写盘延迟敏感的长期对话会话（>3 万条）仍可以用 `windowEnabled: false` 换掉这
+~1.5 ms 常数（代价是常驻内存回到 Θ(n)）；但**不再需要为了「越聊越慢」而关窗口化**——随 n 放大的
+那一段已经没有了。只看首屏、之后不怎么聊的场景，窗口化仍然划算（10 万条：常驻 85.9 MB →
+77.1 MB，见 5.3）。
 
 ---
 
@@ -320,7 +358,7 @@ B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `Ses
 |---|---|---|---|
 | 1 | **markdown 导出读实时快照，可能是空白** | `dsh-session-log-export/lib/index.js:922` `sessionMarkdownResponse` → `:930` `sessionQuery.readSession(sessionId)`（live 优先）→ `formatSessionMarkdown` | 会话被窗口化/瘦身后，markdown 导出只剩标题与空段落。**真 JSONL / zip 导出走磁盘，安全**：`:967` `readSessionLogText(deps.sessionPersistence, …)`。→ 需要正文时用 JSONL/zip 导出 |
 | 2 | **`deriveEventMessage` 对 `content.length === 0` 返回 `null`** → 派生历史静默变少 | `dsh-session/lib/index.js:218-231`，关键行 `:226 if (event.data.message.content.length === 0) return null` | 骨架把 `content` 清成 `[]` 后，这些事件**不产出消息且不抛异常**。四会话实测少 **14.4%**（`a84d0598` 7,234/50,122）、**12.3%**（`c6fe563f` 12,419/100,975）、**10.6%**（`6e78a916` 11,271/106,736）、**12.5%**（`2f6ffdc8` 7,121/56,995）。**0.5.7 窗口化主线靠「surface 节点进保留集」规避**（模型可见正文保持真身，E2E「正文逐字节」PASS）；但**列式视图（`compact-log`）上该缺口成立且未修** |
-| 3 | **列式视图契约结论两份报告互相矛盾** | `COMPACT-CONTRACT.md`：**不通过**（248 项 = OK 216 / THROW 24 / SILENT-WRONG 8，两处缺陷均与 `tool/result` 有关，判「阻塞上线」）；`COMPACT-FIX.md`：**除 `B/ev<30` 外全绿** | 两份都是**旧快照**，撰写期 `lib/compact-log.js` 一直被并发修改。**结论：待终版复核，不要引用任何一方**；`compact-log` 尚未接入 `index.js` |
+| 3 | **列式视图：ON 路径未过完整门禁；npm 包不含本体** | `COMPACT-CONTRACT.md` **§Z**（文件里**唯一可引用的运行记录**，钉版 `sha256:d3089863` / 2026-12-08 03:09:37）：`probe-compact-contract` 73 项 = 核心 68 + 诊断 5，**§A 宿主核心 68 项全绿、exit 0**；§B 在 `6e78a916` / `2f6ffdc8` 两会话有 `tokenUsage.totals` 残差（归属 `@deepseek-ai/dsh-token-meter` 的 `addReplacing` (turn,step) 配对判据，**不参与退出码**） | 早期两份互相矛盾的结论（248 项 THROW/SILENT；`B/ev<30`）都是**旧快照，不要引用**。开关默认关；**npm 包排除了 `lib/compact-log.js` / `lib/compact-container.js`**，所以从 npm 装的版本打开 `DSH_FIRSTPAINT_COMPACT=1` **不会生效**，只会打一行 `COMPACT-SKIP lazy-import … ERR_MODULE_NOT_FOUND`（**skip 不是 crash**，已实测）。要跑 ON 路径请用源码仓库 |
 | 4 | **两条读 API 语义不同** | `snapshotEvents()` 无参 → 直接返回骨架（`windowed-log.js` 的 `wantsFullHistory` 分支）；`eventAt(seq)` → 命中骨架会回盘返回真身 | 外围消费者若走无参快照且不补正文，会看到空正文（`CONSUMERS.md` §2 逐条列了受影响的 14 个消费者）；走 `eventAt` 的路径安全 |
 | 5 | 首屏窗口起点不按 `turn/start` 对齐 | `tail-read` 只保证 seq 连续 | 可能从一轮对话中间开始显示，往上滚一屏自动补齐 |
 | 6 | 首屏投影值短暂缺失 | `ProjectionValueStore.seed()` 的 `asOfSeq` 语义 | `todos` / `plan` / `inbox` / `goal` 等 key 在完整读取跑完前读 `undefined` |
@@ -337,16 +375,16 @@ B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `Ses
 
 | 命令 | 结果 | 备注 |
 |---|---|---|
-| `node --expose-gc test.mjs` | exit **0**（最终版连续两次运行均通过） | 我首跑那次 exit 1 是**并发改到一半的中间态**：`test.mjs` mtime 01:15:11、`tools/mem-worker.mjs` 01:16:48 才落版，当时跑的还是同进程旧口径，10 万条那行测得 `0.49 MB / 5 B/ev`、斜率 −7.4（**旧版同进程测量被上一轮 `Session.create` 残留污染的特征值**）。最终版（每个 n 独立子进程）连续两次运行斜率 **278.8 / 278.9 B/ev**、全绿，见 `DECISIONS.md` §4.3 |
-| `node --expose-gc tools/probe-live-append.mjs` | **exit 0**（3 档 × A/B × 2 轮 = 12 个子进程，每档 `--max-old-space-size=768`） | **活会话追加专项**（第 5.4 节的数据来源）：真 `SessionStore` + 真 jsonl 写盘到 `%TEMP%`，A 组不加载插件、B 组完整 `apply()`，丢首样本、A/B 交替；写盘量 1000/20000/100000 三档 |
-| `node --expose-gc tools/probe-persistence.mjs` | **44/44，exit 0** | 写盘侧全路径；全程只读写 `%TEMP%` 临时根 |
+| `node --expose-gc --max-old-space-size=2048 test.mjs` | exit **0**，**92 √ / 0 ×**（0.5.9 发布复核） | 最终版每个 n 一个独立子进程，真 heap 斜率 **278.8 B/ev**（每 10 万条 ≈ 26.6 MB），全绿 |
+| `node --expose-gc --max-old-space-size=2048 tools/probe-live-append.mjs` | **exit 0**（3 档 × A/B × 2 轮 = 12 个子进程，子进程内 `--max-old-space-size=768`） | **活会话追加专项**（第 5.4 节数据来源）：真 `SessionStore` + 真 jsonl 写盘到 `%TEMP%`，A 组不加载插件、B 组完整 `apply()`，丢首样本、A/B 交替。0.5.9 复核轮：100k 追加 1 条 A 3,749 / B 5,367（**Δ +1,618**），20k A 3,665 / B 5,074（**Δ +1,409**），1k A 3,766 / B 5,674（**Δ +1,908**） |
+| `node --expose-gc --max-old-space-size=2048 tools/probe-persistence.mjs` | **44 条路径全一致，exit 0** | 写盘侧全路径；全程只读写 `%TEMP%` 临时根 |
 | `node tools/probe-validators.mjs` | **PASS，exit 0** | 校验链 × 候选最小骨架；输出约 5,310 行 |
 | `node --expose-gc tools/probe-e2e.mjs 2f6ffdc8` | **全部通过，exit 0** | 推荐用它做全绿回归（seeded 会话，本轮条数校验通过） |
 | `node --expose-gc tools/probe-e2e.mjs a84d0598` | **14 项验收全 PASS，1 项守卫失败，exit 1** | 失败项是「事件条数符合预期」：实测 **50,616** vs 脚本内约 47,936（**+5.6% > ±5% 容差**）。该会话在 DSH 运行期间**一直在追加**（`E2E.md` §0.2 记录过同类漂移），**不是产品回归** |
-| `node --expose-gc tools/probe-fast-restore.mjs` | **61 项全过，exit 0** | 合成 100,001 条 1,770→155 ms；真实 `c6fe563f` 6,933→162 ms |
+| `node --expose-gc --max-old-space-size=2048 tools/probe-fast-restore.mjs` | **61 项全过，exit 0**（0.5.9 发布复核） | 合成 100,001 条 1,770→155 ms；真实 `c6fe563f` 6,933→162 ms |
 | `node tools/probe-frame-io.mjs c6fe563f` | exit 0 | 只读会话文件；磁盘回填否决依据（`DECISIONS.md` §2） |
 | `node --expose-gc tools/proto-compact-log.mjs c6fe563f` | exit **1** | 原型自身有 2 处 THROW（`foldSurface`、`snapshotSessionEvent`），**它是原型、不是回归项** |
-| `node --expose-gc tools/probe-compact-contract.mjs` | **本轮未跑** | 契约结论矛盾，等 `lib/compact-log.js` 定版后再跑；`CONSUMERS.md`/`COMPACT-*.md` 的数字都对应旧快照 |
+| `node --expose-gc --max-old-space-size=2048 tools/probe-compact-contract.mjs` | **§Z 钉版：73/73，§A 68 项全绿，exit 0**（本次发布**未复跑**，引 `COMPACT-CONTRACT.md` §Z 的钉版运行记录） | 被测版本必须对上指纹 `sha256:d3089863` / 03:09:37，否则引用无效；§B 的 green **不等于** `token-meter` 已适配 |
 
 **注意事项**
 
@@ -354,9 +392,10 @@ B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `Ses
   `service "sessions" has been registered at <root>` 崩掉（任务说明已记录，本轮未复现，故只跑单会话）。
 - 所有探针都是**只读**：会话目录 `C:\Users\cheny\.dsh\sessions` 只被 `readFileSync`，
   写盘只发生在 `%TEMP%/firstpaint-e2e-*` 等临时根并自行 `rmSync`。
-- `test.mjs` / `lib/**` / `tools/**` 在本次文档更新期间**仍被其它 agent 并发修改**
-  （测量窗口内 `test.mjs` 改于 01:15:11、`mem-worker.mjs` 改于 01:16:48、`compact-log.js` 改于 01:18:39），
-  项目数与输出细节可能已漂移；上述结果对应 2026-12-08 01:14–01:25 的实际运行，**不代表最新 revision**。
+- 0.5.9 这五条结果对应 2026-12-08 **03:50–03:56 的一次串行运行**（`--expose-gc --max-old-space-size=2048`，
+  无并发、不用 6144），跑的就是本发布树的最终代码（`lib/compact-log.js` 指纹 `d3089863`、
+  `lib/write-guard.js` 指纹 `2F03BD4D`）。更早 01:14–01:25 那批数字是**并发修改中的中间态**，
+  项目数与输出细节都可能已漂移，**不要混用**。
 
 ---
 
@@ -383,7 +422,7 @@ B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `Ses
 | PERSISTENCE.md（内部文档，不发布） | 写盘 / fork / 导出 / 恢复；「标记不跨拷贝边界」的方法论 |
 | MEMORY.md（内部文档，不发布） | 骨架常驻内存实测（B 组红线、C 组区间回收） |
 | E2E.md（内部文档，不发布） | 真实会话端到端回归的 14 项验收与判据 |
-| COMPACT-FIX.md / COMPACT-CONTRACT.md（内部文档，不发布） | 列式日志诊断 / 列式视图 × 宿主访问形态（**结论互相矛盾，均为旧快照**） |
+| COMPACT-FIX.md / COMPACT-CONTRACT.md（内部文档，不发布） | 列式日志诊断 / 列式视图 × 宿主访问形态（**当前结论只看 `COMPACT-CONTRACT.md` §Z**；其余节与 COMPACT-FIX.md 都是旧快照） |
 | FAST-RESTORE.md（内部文档，不发布） | fork/restore 快路径的判定规则、已知差异与风险 |
 | PROVENANCE-LEAK.md（内部文档，不发布） | provenance 累积泄漏的三层修复与实测 |
 
@@ -397,7 +436,7 @@ B 组完整 `apply()`（`windowEnabled: true`）。因为插件补丁打在 `Ses
 
 | 版本 | 内容 |
 |---|---|
-| **0.5.9（计划）** | 列式紧凑日志（`lib/compact-log.js` **原型、未接入 `index.js`**，宿主契约结论待重跑）+ `deriveEventMessage` 对空 `content` 返回 `null` 的缺口 |
+| **0.5.9（2026-12-08）** | 列式紧凑日志**源码随仓库、默认关**（npm 包不含 `compact-log.js` / `compact-container.js` 本体，只发 `compact-view.js`）；写盘守卫的 **O(n) 扫描消除**（`liveGuardHint` 改按 seq 点查闭包）：100k 窗口化会话追加 1 条并落盘 **29,660 → 5,367 µs**，**装/不装的增量与长度脱钩**（+18.7 ms → +1.6~1.8 ms） |
 | **0.5.8（2026-12-08）** | fork 快路径、`memoHeapHighWaterMb` 堆压力兜底阀接通、provenance 泄漏修复、常驻指标改为真 heap、磁盘回填实测否决；**列存不在本版**（留到 0.5.9） |
 | 0.5.7 | 骨架形状合法化（7 条宿主路径不再崩）、写盘三层拦截、窗口 keep-set 补齐、标记迁出事件对象 |
 | 0.5.6 | 旧槽位清 `undefined` 导致宿主崩（已证伪的方案） |
