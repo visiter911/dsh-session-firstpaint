@@ -59,6 +59,100 @@ import { installListArtifactsCache } from './lib/list-artifacts-cache.js'
 import { installFrameSplit } from './lib/frame-split.js'
 import { installLoadsProbe } from './lib/loads-probe.js'
 
+// ==================== 被吞异常的显式记录（SFP-CATCH-SUPPRESSED） ====================
+//
+// ## 为什么必须有
+//
+// `catch` 里只 `return` / 只赋值，会把**失败原因**整只吞掉：上层看到的是
+// 「没有证据 / 没有判据 / 没有会话」，与「本来就没有」完全同形。本文件里最危险的
+// 五处全部属于这一类，而且方向都是**放行或静默降级**：
+//
+//   - 壳证据收集失败 → 当"无证据" → 合法空正文判定放行壳；
+//   - 判活判据异常 → 默认 `return true`（当作还活着）；
+//   - 写盘守卫的 `sessionOf` 取值失败 → 判据缺席 → 克隆骨架放行；
+//   - `sessionsRoot` 探测失败 → 静默退化到自推导路径（可能不同树）；
+//   - 投影缓存读取失败 → `undefined`（首屏投影静默缺失）。
+//
+// 所以每个被吞点给一个**唯一码**并计数；行格式与 `lib/profile.js` 的
+// `noteSuppressed` 完全一致（同一前缀，聚合工具一次 grep 收全仓）：
+//
+//     SFP-CATCH-SUPPRESSED code=<模块>.<语义> total=<本模块该码次数> global=<全仓次数> detail=<msg>
+//
+// 计数进两个地方：
+//   1. 本模块 `CATCH_SUPPRESSED`（汇总行 `supp=` 用，`catchSuppressedStats()` 可读）；
+//   2. `lib/profile.js` 定义的**全局共享表**
+//      （`globalThis[Symbol.for('dsh.sessionFirstpaint.suppressedErrors')]`）——
+//      `emitSuppressedStats()` / `suppressedErrorStats()` 因此一处看得到全仓。
+//
+// 热路径（写盘判据逐事件调用）不能逐次打行：同码只在**首次**与**每 100 次**打
+// 一行，计数不丢。
+const CATCH_SUPPRESSED = new Map()
+const SFP_SUPPRESSED_KEY = Symbol.for('dsh.sessionFirstpaint.suppressedErrors')
+
+/** 记录通道自身失败次数（全局表写不动 / diag 抛错）——也是可见计数，不是静默。 */
+let catchRecordFailures = 0
+
+/** 取（或懒建）全仓共享的被吞错误计数表。 */
+function suppressedTable() {
+  let table = globalThis[SFP_SUPPRESSED_KEY]
+  if (table === undefined || table === null || typeof table !== 'object') {
+    table = Object.create(null)
+    Object.defineProperty(globalThis, SFP_SUPPRESSED_KEY, {
+      value: table,
+      writable: false,
+      configurable: false,
+      enumerable: false,
+    })
+  }
+  return table
+}
+
+/**
+ * 记录一次被吞的异常（只留痕，不改变业务控制流）。
+ *
+ * @param {string} code - 唯一码 `<模块>.<语义>`。
+ * @param {unknown} error - 被吞的异常。
+ * @param {(line: string) => void} emit - 本模块诊断出口（通常是 `diag`）。
+ * @returns {void}
+ */
+function noteSuppressed(code, error, emit) {
+  const total = (CATCH_SUPPRESSED.get(code) ?? 0) + 1
+  CATCH_SUPPRESSED.set(code, total)
+  let global = 0
+  try {
+    const table = suppressedTable()
+    table[code] = (table[code] ?? 0) + 1
+    global = table[code]
+  } catch {
+    // 全局表写不动（globalThis 被锁）：本模块计数已记上 → `catchRecordFailures` 可见。
+    catchRecordFailures += 1
+  }
+  if (total !== 1 && total % 100 !== 0) return
+  const detail = String(error?.message ?? error).slice(0, 160)
+  try {
+    emit(`SFP-CATCH-SUPPRESSED code=${code} total=${total} global=${global} detail=${detail}`)
+  } catch {
+    // 诊断出口本身抛错：行计数已在 `CATCH_SUPPRESSED`，失败次数进 `catchRecordFailures`。
+    catchRecordFailures += 1
+  }
+}
+
+/**
+ * 本模块被吞异常计数快照（汇总行与探针用）。
+ *
+ * @returns {{ total: number, failures: number, codes: Record<string, number> }} 快照。
+ */
+export function catchSuppressedStats() {
+  return { total: suppressedTotal(), failures: catchRecordFailures, codes: Object.fromEntries(CATCH_SUPPRESSED) }
+}
+
+/** 本模块被吞异常总次数。 */
+function suppressedTotal() {
+  let sum = 0
+  for (const count of CATCH_SUPPRESSED.values()) sum += count
+  return sum
+}
+
 // ---- 壳解码（vendored fork）：**惰性加载**，import 期零副作用、零 throw ----
 //
 // 历史事故：早期版本在模块顶层 `await import(vendored)`，而 vendored 自己在顶层
@@ -663,7 +757,10 @@ function cachedProjectionBlock(ctx, header, keys) {
     if (Object.keys(block.values).length === 0) return undefined
     if (!Number.isFinite(block.asOfSeq)) return undefined
     return { asOfSeq: block.asOfSeq, values: block.values }
-  } catch {
+  } catch (error) {
+    // 投影缓存读取失败 → 首屏快照静默缺 `projections`：客户端只能按已加载窗口折叠，
+    // 99 轮的会话在状态栏显示成 2 轮（**错数据**，且与"缓存本来就没记录"同形）。
+    noteSuppressed('index.projection-cache', error, diag)
     return undefined
   }
 }
@@ -750,7 +847,11 @@ function resolveSessionsRoot(ctx, config) {
   let hostRoot
   try {
     hostRoot = ctx?.sessionPersistence?.root
-  } catch {
+  } catch (error) {
+    // 会话根探测失败 → 静默退化到**自推导**路径（`sessionsRootPath()`）。两棵树
+    // 不一致时，所有回盘 `rangeReader` 都是 MISS → 骨架补不回正文 → 整批拒写/空白，
+    // 而表面症状只是"补不到"，看不出根目录猜错了。
+    noteSuppressed('index.sessions-root', error, diag)
     hostRoot = undefined
   }
   if (typeof hostRoot === 'string' && hostRoot !== '') return hostRoot
@@ -2055,7 +2156,14 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
   let evidence = []
   try {
     evidence = shellEvidenceOf(event)
-  } catch {
+  } catch (error) {
+    // ## 最危险的一处：壳证据收集失败 → 当"无证据"
+    //
+    // 它决定 `isLegitEmptyWithoutShellEvidence()` 是否放行一条正文为空的待写事件。
+    // 证据收集抛错时旧实现 `evidence = []`，于是「**不知道**有没有壳证据」被当成
+    // 「**确定没有**壳证据」→ 壳/瘦身占位正文可能被判"合法空"放行、写进磁盘
+    // （重读零报错，不可逆）。码 + 计数让这条路径可计数、可定位。
+    noteSuppressed('index.shell-evidence', error, diag)
     evidence = []
   }
   // ## 只有**强证据**是硬否决票
@@ -2646,7 +2754,11 @@ export function apply(ctx, config) {
         sessionOf: (id) => {
           try {
             return ctx.sessions?.get?.(id)
-          } catch {
+          } catch (error) {
+            // 注入给写盘守卫的会话取值器：抛错 → 守卫拿到 `undefined` → 内存侧判据
+            // 整个缺席（`liveGuardHint` / `memoryLiveEvent` 都退化）→ 克隆骨架在
+            // 写盘批次里被静默放行。这是「守卫自己看不见」的根因之一。
+            noteSuppressed('index.writeguard-session-of', error, diag)
             return undefined
           }
         },
@@ -2922,7 +3034,16 @@ export function apply(ctx, config) {
         try {
           releaseProvenance(session?.id)
           // 扩窗态收回：会话关闭/驱逐时把写入期临时扩开的真身重新骨架化。
-          try { windowedLog?.reclaim?.(session) } catch { /* 不阻断宿主 */ }
+          try {
+            windowedLog?.reclaim?.(session)
+          } catch (error) {
+            // ## 体内只有一句注释的空体（本次清零的同类）
+            //
+            // 扩窗态回收失败 = 该会话的写入期真身没有重新骨架化：常驻内存降不下来、
+            // 窗口状态残留。它不改变数据正确性，但旧实现连计数都没有 —— "收不回来"
+            // 与"本来就不需要收"完全同形，探针无法区分。码 + 计数让回收失败可观测。
+            noteSuppressed('index.window-reclaim', error, diag)
+          }
         } catch {
           /* 不阻断宿主 */
         }
@@ -2936,8 +3057,14 @@ export function apply(ctx, config) {
         const dropped = sweepProvenance((id) => {
           try {
             return ctx.sessions?.get?.(id) !== undefined
-          } catch {
-            // 判据抛错时保守不删（返回 true = 当作还活着）。
+          } catch (error) {
+            // ## 判定函数异常 → 默认 `return true`（默认接受）
+            //
+            // `sweepProvenance` 的判活闸：抛错时返回 true = "当作还活着" → 该条
+            // provenance **永不被清理**。方向是保守的（不误删在用的会话），但它把
+            // 「判据坏了」和「会话还活着」变成同一种结果：条目只会在 LRU 里慢慢被
+            // 挤掉，泄漏量看不见。码 + 计数让"判据坏了多少次"可观测。
+            noteSuppressed('index.sweep-live', error, diag)
             return true
           }
         })
