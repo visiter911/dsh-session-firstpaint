@@ -996,27 +996,59 @@ if (host === undefined) {
     const STATE = Symbol.for('dsh.sessionFirstpaint.windowState')
     const heapMB = () => { globalThis.gc(); return process.memoryUsage().heapUsed / 1048576 }
 
-    /** 造一个「真实形态」会话：绝大多数是 log-only，约 10% 是 surface 消息。 */
+    /**
+     * 造一个「真实形态」会话：**前段纯日志 + 后段 surface 消息**。
+     *
+     * ## 为什么前段必须是非 surface 区段（2026-12-10 修：② 一直"崩溃"的真因）
+     *
+     * 旧夹具在 **seq 0** 就放 `system/message`（带 `surfaceOp:'append'`），于是
+     * `min(surface.nodes) = 0` → `boundary = 0` → `tryWindow` 在 `if (start <= 0)`
+     * 打 `WINDOW-NOOP` 直接 `return false`，那行 `defineProperty(session, STATE, …)`
+     * 根本没执行 → `session[STATE]` 整体不存在。后面的 `st.rangesBudget` / `st.ranges`
+     * 于是全成 `TypeError`：**把「夹具没窗口化」伪装成「产品崩溃」**，还吞掉了
+     * 文件里它之后的所有用例（实测只跑到第 ① 组就断）。
+     *
+     * 现在：先灌 ~5,000 条**非 surface** 的纯日志（turn/start、step/start/end、
+     * turn/end；turn 严格递增——重复 `turn/start{turn:1}` 不合规），再开 surface 段
+     * （完整的 turn/start → step/start → user/message → step/end → turn/end），
+     * 使 `min(surface.nodes) ≈ 5,000 > 0` → `boundary > 0` → 窗口化真正生效。
+     */
     function makeLive(n, tag) {
       const out = []
       let s = 0
       const push = (e) => { e.seq = s++; out.push(e) }
-      push({
-        type: 'system/message', time: 1, surfaceOp: 'append',
-        data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
-      })
+      let turn = 0
+      // ---- 前段：纯日志（不进 surface），约 min(5,000, n/3) 条 ----
+      // 注意：`system/message` 是 surface-eligible 类型，宿主校验要求它**必须**带
+      // `surfaceOp`（"requires a surfaceOp marker"），所以首条不能放它 —— 前缀只是
+      // turn/step 这些非 surface 类型（`min(surface.nodes)` 因而 ≈ 5,000）。
+      const prefixTurns = Math.floor(Math.max(0, Math.min(5000, Math.floor(n / 3) - 1)) / 4)
+      for (let index = 0; index < prefixTurns && s < n; index += 1) {
+        turn += 1
+        push({ type: 'turn/start', time: 2 + s, data: { turn } })
+        push({ type: 'step/start', time: 3 + s, data: { turn, step: 1 } })
+        push({ type: 'step/end', time: 4 + s, data: { turn, step: 1 } })
+        push({ type: 'turn/end', time: 5 + s, data: { turn, reason: { kind: 'completed' } } })
+      }
+      // ---- 后段：surface 段（每轮 6 条，system/user 消息进 surface） ----
+      let surfaceStarted = false
       while (s < n) {
-        // 约 10 条里只有 1 条进 surface，其余是纯日志事件。
-        // 用 turn/start + step/start 这类**非 surface** 类型，避免每条都成为
-        // surface 节点（那样 `deriveMessages` 会读到全部事件，没法窗口化）。
-        push({ type: 'turn/start', time: 2 + s, data: { turn: 1 } })
-        push({ type: 'step/start', time: 3 + s, data: { turn: 1, step: s } })
-        if (s % 10 === 0) {
+        turn += 1
+        push({ type: 'turn/start', time: 6 + s, data: { turn } })
+        push({ type: 'step/start', time: 7 + s, data: { turn, step: 1 } })
+        if (!surfaceStarted) {
+          surfaceStarted = true
           push({
-            type: 'user/message', time: 4 + s, surfaceOp: 'append',
-            data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+            type: 'system/message', time: 8 + s, surfaceOp: 'append',
+            data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
           })
         }
+        push({
+          type: 'user/message', time: 9 + s, surfaceOp: 'append',
+          data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+        })
+        push({ type: 'step/end', time: 10 + s, data: { turn, step: 1 } })
+        push({ type: 'turn/end', time: 11 + s, data: { turn, reason: { kind: 'completed' } } })
       }
       return out.slice(0, n)
     }
@@ -1234,28 +1266,46 @@ if (host === undefined) {
     {
       const events = makeLive(20000, 'cap')
       const store = makeStore(events)
+      /** ② 自己的 diag 缓冲：夹具没窗口化时用它把 `WINDOW-NOOP` / `WINDOW-FAIL` 打出来。 */
+      const capDiag = []
       const handle = installWindowedLog({
         sessions: store, windowEvents: 2000, enabled: true,
         rangeRead: (session, from, to) => events.slice(from, to).map((e) => structuredClone(e)),
-        diag: () => {},
+        diag: (line) => { capDiag.push(String(line)) },
       })
       const live = store.prepare('session-cap', { seed: events.map((e) => ({ ...e })), meta: { ...header, id: 'session-cap' } })
       const st = live[STATE]
-      check('窗口状态可读且预算 64MB', st?.rangesBudget, 64 * 1024 * 1024)
-      for (let i = 0; i < 10; i++) handle.materialize(live, i * 200, i * 200 + 200)
-      check('普通浏览段数上限 = 2', st.ranges.length <= 2, true)
-      {
-        const saved = st.rangesBudget
-        st.rangesBudget = 2048
-        for (let i = 0; i < 6; i++) handle.materialize(live, i * 200, i * 200 + 200)
-        const kept = st.ranges.length
-        st.ranges = []
-        st.rangesBudget = saved
-        check('总字节超预算会淘汰（预算 2KB 时 ≤2 段）', kept <= 2, true)
+      // ## 空值保护（2026-12-10）：`st` 不存在 ≠ 产品崩溃
+      //
+      // `tryWindow` 在 `start <= 0`（boundary=0 / 会话太小）时打 `WINDOW-NOOP` 后
+      // **直接返回**，`defineProperty(session, STATE, …)` 根本没执行 —— 这是设计
+      // （packed/compact 路径也有意不写 STATE），不是产品 bug。旧代码直接
+      // `st.rangesBudget` 会抛 TypeError，把整个文件后面的用例全部吞掉。
+      // 所以：先断言夹具确实窗口化了；不成立就**跳过**后续 `st.*` 断言并说明原因。
+      // 后续 4 条断言一字未改。
+      const windowed = st !== undefined
+      check('夹具确实窗口化了（boundary>0 → STATE 存在）', windowed, true)
+      if (!windowed) {
+        const windowLines = capDiag.filter((line) => /WINDOW-(NOOP|FAIL|SKIP)/u.test(line))
+        console.log(`     夹具未窗口化，跳过 4 条 st.* 断言（段数上限 / 总字节淘汰 / wide 释放 / rangesBudget）`
+          + `；WINDOW diag=${windowLines.length === 0 ? '（无）' : windowLines.slice(0, 3).join(' | ')}`)
+      } else {
+        check('窗口状态可读且预算 64MB', st?.rangesBudget, 64 * 1024 * 1024)
+        for (let i = 0; i < 10; i++) handle.materialize(live, i * 200, i * 200 + 200)
+        check('普通浏览段数上限 = 2', st.ranges.length <= 2, true)
+        {
+          const saved = st.rangesBudget
+          st.rangesBudget = 2048
+          for (let i = 0; i < 6; i++) handle.materialize(live, i * 200, i * 200 + 200)
+          const kept = st.ranges.length
+          st.ranges = []
+          st.rangesBudget = saved
+          check('总字节超预算会淘汰（预算 2KB 时 ≤2 段）', kept <= 2, true)
+        }
+        live.snapshotEvents(0, live.seq)
+        const wideLeft = st.ranges.filter((r) => r.wide === true).length
+        check('整段回填后 wide 段被释放（不再永久驻留）', wideLeft, 0)
       }
-      live.snapshotEvents(0, live.seq)
-      const wideLeft = st.ranges.filter((r) => r.wide === true).length
-      check('整段回填后 wide 段被释放（不再永久驻留）', wideLeft, 0)
       handle.stop()
     }
   } else {
