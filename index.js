@@ -23,27 +23,600 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { readTailEventsFromFile } from './lib/tail-read.js'
+import { compactWriteHint } from './lib/compact-view.js'
 import { installProfile, installQueryProbe } from './lib/profile.js'
 import { installGcWatch } from './lib/gc-watch.js'
 import { sampleOnce } from './lib/sample.js'
 import { installFastLoad } from './lib/fast-load.js'
+import { existsSync } from 'node:fs'
 import { installQueryFastPath } from './lib/query-fast.js'
 import { installPrefetch, PREFETCH_DEFAULTS } from './lib/prefetch.js'
 import { installHistoryCap } from './lib/history-cap.js'
-import { isSlimmedEvent, releaseProvenance, setProvenanceDiag, sweepProvenance } from './lib/slim-events.js'
+import {
+  hasSyntheticId,
+  isSkeletonEvent,
+  isSlimmedEvent,
+  releaseProvenance,
+  setProvenanceDiag,
+  sweepProvenance,
+} from './lib/slim-events.js'
 import { installMemoBudget, MEMO_BUDGET_DEFAULTS } from './lib/memo-budget.js'
 import { installSlimMemo } from './lib/slim-memo.js'
 import { installWriteGuard } from './lib/write-guard.js'
+// 保结构壳的**证据分级**判据（`lib/windowed-log.js` 也在消费同一套 API）：
+// `shellEvidenceOf` 返回证据名数组，强证据才允许判壳拒写，弱证据只计数放行。
+import {
+  isStrongShellEvidence,
+  isWeakShellEvidence,
+  shellEvidenceOf,
+} from './lib/shell-shape.js'
 import { SurfaceBodyLoader } from './lib/surface-body.js'
 import { installSurfaceBody } from './lib/surface-body-patch.js'
 import { installHeapGuard } from './lib/heap-guard.js'
-import { installLoadFlight } from './lib/load-flight.js'
+import { installLoadDedupe, installLoadFlight } from './lib/load-flight.js'
 import { installCatalogFastPath } from './lib/catalog-fast.js'
 import { installListArtifactsCache } from './lib/list-artifacts-cache.js'
 import { installFrameSplit } from './lib/frame-split.js'
 import { installLoadsProbe } from './lib/loads-probe.js'
+
+// ---- 壳解码（vendored fork）：**惰性加载**，import 期零副作用、零 throw ----
+//
+// 历史事故：早期版本在模块顶层 `await import(vendored)`，而 vendored 自己在顶层
+// 拿环境变量并 throw —— 真机没设环境变量时**整个插件加载失败**。
+// 现在只在首次真正调用时加载，任何失败返回 `undefined`，由 profile 打
+// `SHELLDECODE-SKIP reason=…` 并回落原路径。
+const SHELL_HOST_ROOT = resolveHostModulesRoot()
+let shellModulePromise
+/**
+ * 最近一次 vendor 加载 / 壳解码失败的**原因**。
+ *
+ * 早先 `.catch(() => undefined)` 与 `catch { return undefined }` 把错误整只吞掉，
+ * 真机上只剩 `SHELLDECODE-SKIP reason=host-root`，分不清「模块没加载」与
+ * 「解码执行时炸了」。这里保留错误对象，同时**照旧抛给 profile**，由
+ * `classifyShellFailure` 分档成 `load-error` / `decode-error` 后回落原实现。
+ */
+let shellLastError
+/**
+ * 壳解码「不可用」的原因（`host-root` / `load-error`），供诊断与离线自测读取。
+ */
+let shellDecodeUnavailable
+/** 不可用原因只在同一段安装期打一次日志。 */
+let shellDecodeUnavailableLogged = false
+/** `SHELLDECODE-LOAD-ERROR` 只打一次，避免每次冷开刷屏。 */
+let shellLoadErrorLogged = false
+
+/**
+ * 标记「壳解码这条加速整体不可用」，只记一次日志。
+ *
+ * ## 为什么不抛错（根因修复）
+ *
+ * 壳解码只是**冷开加速**：不可用时 profile 会走宿主自己的完整解码 —— 那条路
+ * 产出的一定是真身，不是不完整数据。把它改成抛错等于让「打开会话」直接失败，
+ * 属于把环境问题推给用户。这里显式记录原因并返回 undefined，让 profile 正常
+ * 降级到宿主实现；**只有解码输入本身非法（文件不存在/坏帧）才抛错**。
+ *
+ * @param {'host-root' | 'load-error'} reason - 不可用原因。
+ * @param {Error | undefined} error - 原始错误（load-error 时保留）。
+ * @returns {undefined} 恒为 undefined（调用方 = profile 的「无壳」契约）。
+ */
+function markShellDecodeUnavailable(reason, error) {
+  shellDecodeUnavailable = reason
+  if (error !== undefined) shellLastError = error
+  if (!shellDecodeUnavailableLogged) {
+    shellDecodeUnavailableLogged = true
+    diag( //#FSP:014EC
+      `SHELLDECODE-UNAVAILABLE reason=${reason}`
+      + (error === undefined ? '' : ` msg=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)}`)
+      + '（禁用壳解码加速：profile 走宿主完整解码，数据必为真身）',
+    )
+  }
+  return undefined
+}
+
+/**
+ * 壳解码（惰性）：不可用时返回 undefined（调用方必须回落）。
+ *
+ * ## 第二参数必须**原样转发**（fix-profile 留下的唯一受限点）
+ *
+ * `lib/profile.js` 是按 `shellDecode(file, { sourceId, signal })` 调用的：
+ *   - `sourceId` → vendored `markShellEvents(shell, options.sourceId)` 给每条壳事件
+ *     打溯源标记（create/fork 回补必须读**源会话**，读目标 id 必错）；
+ *   - `signal`   → 壳解码的取消/超时通道（profile 超时兜底要能**真正打断**解码，
+ *     否则回落原实现时会有两份解码同时占堆、内存 2×）。
+ * vendored 侧（`decodeShellForOpen(filePath, options)` → `decodeMinimalStream`）早就
+ * 支持这两个参数（`lib/vendor/persistence-jsonl.js:4508` / `:4650` / `:4849`），但这个
+ * 薄包装只声明了 `(filePath)` —— 真机上第二参数**永远到不了 vendor**：
+ * (a) abort 打不断解码；(b) 加载失败与 host-root 不可区分。
+ *
+ * ## 错误不再吞成 undefined
+ *
+ * 加载失败与解码执行失败都**照旧抛给 profile**（`classifyShellFailure` 据此分档，
+ * 打 `SHELLDECODE-SKIP reason=load-error|decode-error msg=…`），外层 `decodeShell`
+ * 统一回落原实现——控制流不变，只是诊断可读。vendored 自己 catch 后返回
+ * undefined 的那条路没有 Error 可抛，仍返回 undefined，但这里保留 `shellLastError`
+ * 并打一条 `SHELLDECODE-LOAD-ERROR`，真机能看出卡在哪一步。
+ *
+ * @param {string} filePath - 会话 `.jsonl.zstd` 路径。
+ * @param {{ sourceId?: string, signal?: AbortSignal }} [options] - 原样透传给 vendor。
+ * @returns {Promise<object | undefined>} `{ header, shell, stats }` 或 undefined。
+ */
+export async function shellDecodeForOpen(filePath, options) {
+  if (SHELL_HOST_ROOT === undefined) {
+    // 根因修复见 `resolveHostModulesRoot`（resourcesPath 优先，多候选）。
+    // 仍然解析不到 = 本进程不是 DSH 宿主（测试/嵌入）：**显式禁用该加速**，
+    // 让 profile 走宿主完整解码（数据必为真身），不把环境问题变成用户可见崩溃。
+    return markShellDecodeUnavailable('host-root', undefined)
+  }
+  shellModulePromise ??= import('./lib/vendor/persistence-jsonl.js')
+    .then(async (mod) => {
+      const vendored = await mod.loadVendored(SHELL_HOST_ROOT)
+      if (vendored === undefined || vendored === null) {
+        // vendored 把「宿主依赖解析失败」自己压成了 undefined（它的契约）。
+        // 同样是「加速不可用」：记录原始原因后按 unavailable 处理（不抛错）。
+        const error = new Error(
+          'loadVendored 返回空（hostRoot=' + SHELL_HOST_ROOT + '）',
+        )
+        shellLoadErrorLogged = true
+        diag(`SHELLDECODE-LOAD-ERROR msg=${error.message}`) //#FSP:02129
+        return markShellDecodeUnavailable('load-error', error)
+      }
+      return vendored
+    })
+    .catch((error) => {
+      // import 失败 / loadVendored 抛错：保留原因并抛给 profile（分档 load-error），
+      // 不再伪装成 host-root。
+      shellLastError = error
+      if (!shellLoadErrorLogged) {
+        shellLoadErrorLogged = true
+        const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
+        diag(`SHELLDECODE-LOAD-ERROR msg=${msg}`) //#FSP:02337
+      }
+      throw error //#FSP:0237C
+    })
+  const mod = await shellModulePromise
+  if (mod === undefined || mod === null) {
+    // 防御性分支：上面的 then 现在保证返回模块或标记 unavailable。
+    return markShellDecodeUnavailable('load-error', shellLastError)
+  }
+  try {
+    return await mod.decodeShellForOpen(filePath, options)
+  } catch (error) {
+    // **解码输入非法**（文件不存在 / 坏帧 / 权限）：保留原始错误并抛出，
+    // 由 profile 分档成 decode-error 后回落宿主完整解码（数据仍为真身）。
+    shellLastError = error
+    throw error //#FSP:025CC
+  }
+}
+/** vendor 预热状态（离线探针可读：是否开始/完成、耗时）。 */
+const vendorPrewarm = { started: false, startedAt: 0, settledAt: 0, ok: false }
+/** 预热失败只打一次码。 */
+let vendorPrewarmFailLogged = false
+
+/**
+ * 读取 vendor 预热状态（供离线自测；返回快照，避免外部改内部状态）。
+ *
+ * @returns {{started: boolean, ok: boolean, ms: number}} 预热状态快照。
+ */
+export function vendorPrewarmOf() {
+  return {
+    started: vendorPrewarm.started,
+    ok: vendorPrewarm.ok,
+    ms: vendorPrewarm.startedAt === 0 || vendorPrewarm.settledAt === 0
+      ? 0
+      : vendorPrewarm.settledAt - vendorPrewarm.startedAt,
+  }
+}
+
+/**
+ * apply 期后台预热 vendor（真机实测首次 open 里 `loadVendored` = 158–178ms）。
+ *
+ * 复用 `shellDecodeForOpen` 的**同一个 memoized promise**（`shellModulePromise`），
+ * 所以首次 open 等到它时模块与宿主依赖已在后台加载完。
+ *
+ * 失败**不许静默**：打一次性码 `SFP-VENDOR-PREWARM-FAILED`（走本文件 diag 通道）；
+ * 同时清空 memoized promise，让首次 open 走既有 `load-error` 路径自行重试
+ * （失败不固化、不影响主流程）。
+ *
+ * @returns {void}
+ */
+function prewarmShellVendor() {
+  if (SHELL_HOST_ROOT === undefined) return
+  if (shellModulePromise !== undefined) return
+  vendorPrewarm.started = true
+  vendorPrewarm.startedAt = Date.now()
+  shellModulePromise = import('./lib/vendor/persistence-jsonl.js')
+    .then(async (mod) => {
+      const vendored = await mod.loadVendored(SHELL_HOST_ROOT)
+      if (vendored === undefined || vendored === null) {
+        throw new Error('loadVendored 返回空（hostRoot=' + SHELL_HOST_ROOT + '）') //#FSP:02C60
+      }
+      return vendored
+    })
+    .then((vendored) => {
+      vendorPrewarm.settledAt = Date.now()
+      vendorPrewarm.ok = true
+      return vendored
+    })
+    .catch((error) => {
+      vendorPrewarm.settledAt = Date.now()
+      vendorPrewarm.ok = false
+      if (!vendorPrewarmFailLogged) {
+        vendorPrewarmFailLogged = true
+        const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
+        diag(`[I02E71]  SFP-VENDOR-PREWARM-FAILED reason=${msg}`) //#FSP:PREWARM1
+      } //#FSP:02E71
+      // 不把失败固化在 memoized promise 上：首次 open 仍会自行加载（既有 load-error 路径）。
+      shellModulePromise = undefined
+      return undefined
+    })
+}
+
+/** 原因码：后台全扫在**前缀**里找到该 rpcId（同步那次答了 false）。 */
+const PROMPT_RECEIPT_LATE_HIT = 'SFP-PROMPT-RECEIPT-LATE-HIT'
+
+/** 原因码：后台全扫本身失败（不许静默）。 */
+const PROMPT_RECEIPT_BG_FAILED = 'SFP-PROMPT-RECEIPT-BGFAILED'
+
+/** 原因码：后台全扫重试达上限（之后不再自动重试；同步路径仍会先做权威全扫）。 */
+const PROMPT_RECEIPT_BG_EXHAUSTED = 'SFP-PROMPT-RECEIPT-BG-EXHAUSTED'
+
+/** 原因码：读惰性 `event.data` 抛错（跳过该事件、不抛给提交路径；收据保持不完整）。 */
+const PROMPT_RECEIPT_MATERIALIZE_THROW = 'SFP-PROMPT-RECEIPT-MATERIALIZE-THROW'
+
+/** 原因码：某一份 `hasPromptRequest` 实现没找到/形状不符（不静默）。 */
+const PROMPT_RECEIPT_CONTROLLER_MISSING = 'SFP-PROMPT-RECEIPT-CONTROLLER-MISSING'
+
+/** `SFP-PROMPT-RECEIPT-CONTROLLER-MISSING` 每个 `which` 只打一次。 */
+const promptReceiptMissingLogged = new Set()
+
+/** 惰性 payload 抛错码只打一次。 */
+let materializeThrowLogged = false
+
+/** 后台全扫最多重试次数（到上限后只留同步兜底）。 */
+const PROMPT_RECEIPT_BG_MAX_RETRIES = 3
+
+/** 接管统计（离线探针可读；不导出可变对象）。 */
+const promptReceiptStats = {
+  backgroundScans: 0,
+  lateHits: 0,
+  bgFailures: 0,
+  unmaterializedPayloads: 0,
+  materializeThrows: 0,
+  promptReceiptFullScans: 0,
+  promptReceiptFastHits: 0,
+  promptReceiptBgRetries: 0,
+}
+
+/**
+ * 读取 `hasPromptRequest` 接管统计（供离线自测；返回快照）。
+ *
+ * @returns {{
+ *   backgroundScans: number, lateHits: number, bgFailures: number, unmaterializedPayloads: number,
+ *   materializeThrows: number,
+ *   promptReceiptFullScans: number, promptReceiptFastHits: number, promptReceiptBgRetries: number,
+ * }} 计数器快照。
+ */
+export function promptReceiptStatsOf() {
+  return { ...promptReceiptStats }
+}
+
+/**
+ * 逐字段复刻宿主的收据扫描（`dsh-api-session-controller:961-974`）。
+ *
+ * 语义必须一致：`messages` 去重、`agent/inbox/spliced` 取 `data.inserted`、
+ * `event.seq < inheritedEventCount` 的事件**只记 message.id 不记 request**、
+ * 只收 `source.kind ∈ {user, retry}` 且带 `rpcId` 的请求。
+ *
+ * @param {object} session - 会话。
+ * @param {{messages: Set<string>, requests: Set<string>}} receipts - 收据。
+ * @param {number} from - 扫描起点。
+ * @param {{requestId: string, seq: number | undefined} | undefined} [track] - 可选：
+ *   记录 `requestId` **首次出现**的 seq（后台全扫用它识别「晚命中」）。
+ * @returns {boolean} `true` = 整段干净扫完；`false` = 中途有惰性 payload 抛错
+ *   （该事件按「无收据」跳过；调用方**不得**把 receipts 置 complete，必须下次重扫）。
+ */
+function scanPromptReceipts(session, receipts, from, track) {
+  let clean = true
+  for (const event of session.snapshotEvents(from)) {
+    if (event.type !== 'agent/inbox/spliced' && event.type !== 'user/message') continue
+    // ## 防御：这两类事件的 payload 必须已物化，否则就是「穿透壳读 payload」
+    //
+    // `agent/inbox/spliced` 属 `shell-contract` class B（宿主读整份 `data.inserted`），
+    // 理论上永远是真身；`user/message` 的壳也保留 `id`/`source`。但**这里没有任何断言**
+    // 保护那个假设：一旦 `spliced` 将来被归到可壳化类型，或惰性事件物化失败，
+    // `event.data.inserted` 会是 `undefined` → 下面的 `for...of` 直接抛 `TypeError`
+    //（而且抛在我们自己的代码里，不是宿主）。
+    //
+    // 处置：形状不合格就**跳过该事件**并打唯一码。方向是安全的——跳过 = 少一条收据，
+    // 最坏后果是"把已接受的 prompt 判成没接受"，绝不会误判成"已接受"。
+    //
+    // ## 惰性 getter 会直接 throw（A-4）
+    //
+    // 惰性载荷模式下 `event.data` 是 **getter**，未物化时抛错。这个 throw 绝不能冒泡到
+    // `hasPromptRequest` 的调用方（`commands.js:305/332/344/366` 的提交路径会直接报错，
+    // 比"假 false"更严重）。这里就地兜住：计 `materializeThrows`、打一次性码、
+    // 该事件按「无收据」跳过，并让本次扫描返回 `clean = false`（调用方据此保持
+    // `complete !== true`，下次查询重扫）。
+    let eventData
+    try {
+      eventData = event.data
+    } catch (error) {
+      clean = false
+      promptReceiptStats.materializeThrows += 1
+      if (!materializeThrowLogged) {
+        materializeThrowLogged = true
+        const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+        const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
+        diag(`[I0425D]  ${PROMPT_RECEIPT_MATERIALIZE_THROW} seq=${String(event?.seq)} id=${sessionId}` //#FSP:0425D
+          + ` reason=${msg} at=index.js:scanPromptReceipts（跳过该事件，不抛给提交路径）`)
+      }
+      continue
+    }
+    const inserted = event.type === 'agent/inbox/spliced' ? eventData?.inserted : undefined
+    const payloadUsable = event.type === 'agent/inbox/spliced'
+      ? Array.isArray(inserted)
+      : eventData !== null && typeof eventData === 'object'
+    if (!payloadUsable) {
+      promptReceiptStats.unmaterializedPayloads += 1
+      if (promptReceiptStats.unmaterializedPayloads === 1) {
+        const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+        diag(`SFP-PROMPT-RECEIPT-UNMATERIALIZED id=${sessionId} seq=${event.seq} type=${event.type}` //#FSP:04536
+          + ' at=index.js:scanPromptReceipts（payload 未物化 → 跳过该事件，不会误判"已接受"）')
+      }
+      continue
+    }
+    const messages = event.type === 'agent/inbox/spliced' ? inserted : [eventData]
+    for (const message of messages) {
+      if (receipts.messages.has(message.id)) continue
+      receipts.messages.add(message.id)
+      if (event.seq < session.inheritedEventCount) continue
+      const source = message.source
+      if ((source.kind === 'user' || source.kind === 'retry') && 'rpcId' in source) {
+        receipts.requests.add(source.rpcId)
+        if (track !== undefined && track.seq === undefined && track.requestId === source.rpcId) {
+          track.seq = event.seq
+        }
+      }
+    }
+  }
+  return clean
+}
+
+/**
+ * 在原型链上找「自己拥有」指定方法的原型。
+ *
+ * @param {object | undefined} target - 实例。
+ * @param {string} method - 方法名。
+ * @returns {object | undefined} 原型。
+ */
+function promptOwnerOf(target, method) {
+  if (target === null || target === undefined) return undefined
+  for (let proto = Object.getPrototypeOf(target); proto !== null; proto = Object.getPrototypeOf(proto)) {
+    if (typeof Object.getOwnPropertyDescriptor(proto, method)?.value === 'function') return proto
+  }
+  return undefined
+}
+
+/**
+ * 接管 `SessionCommandController.hasPromptRequest`：**每会话首查权威全扫一次**，之后增量快扫。
+ *
+ * ## 为什么改掉「尾部快扫 + 未命中返回 false + 后台补扫」
+ *
+ * `dsh-api-session-controller:commands.js:305/332/344/366` 拿到 `false` 就**走真正提交路径**
+ * → 同一 `requestId` 会被再次提交/执行。未命中返回 false 的窗口里答案已经错了，
+ * 后台 LATE-HIT 警告救不回来。所以**正确性优先**：
+ *
+ * ## 状态机（不变量：`complete === true` ⇒ `scanFrom === 0`）
+ *
+ * 1. 收据不完整（`complete !== true`）→ **同步**做一次**权威全扫**（`scanFrom = 0`，
+ *    扫到 `session.seq`）→ `complete = true`；答案与宿主逐例一致。每会话只付这一次代价；
+ * 2. 收据完整 → 只增量扫 `[offset, seq)`（新追加的事件）；命中 → `promptReceiptFastHits += 1`，
+ *    未命中**可信号**返回 false（收据已含全历史）；
+ * 3. 同步权威全扫**抛错**时：调度后台重试（有上限），并把错误**上抛**（绝不返回可疑 false
+ *    让宿主重复提交）；后台失败 → `bgScheduled` 复位 + `promptReceiptBgRetries += 1`，
+ *    失败满 `PROMPT_RECEIPT_BG_MAX_RETRIES` 次打 `SFP-PROMPT-RECEIPT-BG-EXHAUSTED`，
+ *    之后仍由「下次查询先同步全扫」兜底；
+ * 4. `complete` **只在确实从 0 扫过时**才为 true（配 `scanFrom`），杜绝「假完整导致永不补扫」；
+ * 5. `receipts.offset` 每条路径都推进到 `session.seq`，与宿主一致；
+ * 6. 形状不认识 → 直接交给原实现（原语义、零风险）。
+ *
+ * @param {object} options - 安装参数。
+ * @param {object | undefined} options.commands - `sessionController.commands`（SessionCommandController 实例）。
+ * @param {object | undefined} options.logger - 插件 logger（用户可见警告通道）。
+ * @param {(line: string) => void} options.diag - 诊断输出。
+ * @returns {() => void} 还原函数。
+ */
+export function installPromptReceiptFastPath({ commands, controller, logger, diag: log }) {
+  /** 被接管的 proto → 原方法（支持两份实现各自一份原型）。 */
+  const originalByProto = new WeakMap()
+
+  /**
+   * 取 `receiver` 所在原型上被我们替换掉的原实现。
+   * 形状不认识时包装要交回原实现，绝不能猜。
+   *
+   * @param {object} receiver - `hasPromptRequest` 的 `this`。
+   * @returns {Function} 原方法。
+   */
+  function originalOf(receiver) {
+    const owner = promptOwnerOf(receiver, 'hasPromptRequest')
+    const original = owner === undefined ? undefined : originalByProto.get(owner)
+    if (typeof original !== 'function') {
+      throw new Error( //#FSP:05565
+        '[session-firstpaint index.js prompt-receipt] hasPromptRequest 原实现不可用'
+        + '（实例的原型不在接管表里）：拒绝猜测原语义',
+      )
+    }
+    return original
+  }
+
+  /**
+   * 后台补全扫（安全网：只在**同步权威全扫抛错**后调度；失败可重试，有上限）。
+   *
+   * @param {object} session - 会话。
+   * @param {object} receipts - 该会话的收据。
+   * @param {string} requestId - 触发本次后台扫的 rpcId。
+   * @returns {void}
+   */
+  function scheduleBackgroundFullScan(session, receipts, requestId) {
+    if (receipts.bgScheduled === true) return
+    const retries = receipts.bgRetries ?? 0
+    if (retries >= PROMPT_RECEIPT_BG_MAX_RETRIES) {
+      if (receipts.bgExhaustedLogged !== true) {
+        receipts.bgExhaustedLogged = true
+        const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+        log(`[I05565]  ${PROMPT_RECEIPT_BG_EXHAUSTED} id=${sessionId} retries=${retries}`)
+      }
+      return
+    }
+    receipts.bgScheduled = true
+    promptReceiptStats.backgroundScans += 1
+    setImmediate(() => {
+      try {
+        const track = { requestId, seq: undefined }
+        const clean = scanPromptReceipts(session, receipts, 0, track)
+        if (clean) {
+          receipts.scanFrom = 0
+          receipts.offset = session.seq
+          receipts.complete = true
+        } else {
+          // 惰性 payload 抛错（码已由 scanPromptReceipts 打过）：收据不完整，留待重扫。
+          receipts.complete = false
+          receipts.bgScheduled = false
+        }
+        if (track.seq !== undefined) {
+          promptReceiptStats.lateHits += 1
+          const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+          log(`[I05565]  ${PROMPT_RECEIPT_LATE_HIT} id=${sessionId} rpcId=${requestId} seq=${track.seq}`)
+          logger?.warn?.(
+            `[session-firstpaint] prompt receipt late hit: rpcId=${requestId} was accepted`
+            + ` before the authoritative scan completed (id=${sessionId}, seq=${track.seq}).`,
+          )
+        }
+      } catch (error) {
+        // 失败必须可重试：复位调度标记 + 记重试次数（绝不静默）。
+        receipts.bgScheduled = false
+        receipts.bgRetries = (receipts.bgRetries ?? 0) + 1
+        receipts.complete = false
+        promptReceiptStats.bgFailures += 1
+        promptReceiptStats.promptReceiptBgRetries += 1
+        const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
+        log(`[I05565]  ${PROMPT_RECEIPT_BG_FAILED} reason=${msg} retries=${receipts.bgRetries}`)
+      }
+    })
+  }
+
+  function hasPromptRequest(session, requestId) {
+    const receiptsMap = this?.promptReceipts
+    // 形状不认识就交回原实现（原语义、零风险）。
+    if (!(receiptsMap instanceof WeakMap)
+      || session === null || typeof session !== 'object'
+      || typeof requestId !== 'string'
+      || typeof session.snapshotEvents !== 'function'
+      || typeof session.seq !== 'number') {
+      return originalOf(this).call(this, session, requestId)
+    }
+    let receipts = receiptsMap.get(session)
+    if (receipts === undefined) {
+      receipts = {
+        offset: 0,
+        messages: new Set(),
+        requests: new Set(),
+        // 新收据**必须**先做一次权威全扫；`complete` 只在确实从 0 扫过时才置 true。
+        complete: false,
+        scanFrom: undefined,
+        bgScheduled: false,
+        bgRetries: 0,
+        bgExhaustedLogged: false,
+      }
+      receiptsMap.set(session, receipts)
+    } else if (receipts.complete === undefined) {
+      // 宿主自己建的收据：它从 0 扫过 → 视为完整（不变量：complete ⇒ scanFrom === 0）。
+      receipts.complete = true
+      receipts.scanFrom = 0
+    }
+    // ---- ① 收据不完整：同步做一次权威全扫（每会话一次代价，答案与宿主逐例一致）----
+    if (receipts.complete !== true) {
+      let clean
+      try {
+        clean = scanPromptReceipts(session, receipts, 0)
+      } catch (error) {
+        // 全扫失败：调度后台重试（有上限），错误上抛 —— 绝不返回可疑 false。
+        scheduleBackgroundFullScan(session, receipts, requestId)
+        throw error //#FSP:06651
+      }
+      if (clean) {
+        receipts.scanFrom = 0
+        receipts.offset = session.seq
+        receipts.complete = true
+        promptReceiptStats.promptReceiptFullScans += 1
+      } else {
+        // 惰性 payload 抛错（已跳过该事件并打码）：收据**不完整**，下次查询重扫。
+        receipts.complete = false
+        receipts.offset = session.seq
+      }
+      if (receipts.requests.has(requestId)) return true
+      return false
+    }
+    // ---- ② 收据完整：只增量扫新追加的事件（[offset, seq)），答案可信 ----
+    if (receipts.offset !== session.seq) {
+      const clean = scanPromptReceipts(session, receipts, receipts.offset)
+      if (clean) {
+        receipts.offset = session.seq
+      } else {
+        // 增量扫遇到惰性抛错：收据不再可信，强制下次查询走权威全扫。
+        receipts.complete = false
+      }
+    }
+    if (receipts.requests.has(requestId)) {
+      promptReceiptStats.promptReceiptFastHits += 1
+      return true
+    }
+    return false
+  }
+
+  // ---- 装到**两份实现**上：`sessionController`（index.js:952）与 `commands`（commands.js:380）----
+  // 宿主在 `dsh-api-session-controller/lib/index.js:891/916/925/942` 用的是 SessionController 那份，
+  // `commands.js:305/332/344/366` 用的是 commands 那份；只接一份会漏掉另一份的全扫。
+  const installed = []
+  for (const [which, target] of [['controller', controller], ['commands', commands]]) {
+    const proto = promptOwnerOf(target, 'hasPromptRequest')
+    if (proto === undefined) {
+      if (!promptReceiptMissingLogged.has(which)) {
+        promptReceiptMissingLogged.add(which)
+        log(`[I06651]  ${PROMPT_RECEIPT_CONTROLLER_MISSING} which=${which}`)
+      }
+      continue
+    }
+    if (proto.hasPromptRequest === hasPromptRequest) continue // 同一原型被两个 target 共享：只装一次
+    const original = proto.hasPromptRequest
+    originalByProto.set(proto, original)
+    Object.defineProperty(proto, 'hasPromptRequest', {
+      value: hasPromptRequest, writable: true, configurable: true, enumerable: false,
+    })
+    installed.push({ which, proto, original })
+    log(`PROMPT-RECEIPT-ARMED which=${which} hasPromptRequest（首查权威全扫 + 增量快扫）`)
+  }
+  if (installed.length === 0) {
+    log('PROMPT-RECEIPT-SKIP hasPromptRequest-not-found')
+    return () => {}
+  }
+
+  return () => {
+    for (const { proto, original } of installed) {
+      if (proto.hasPromptRequest === hasPromptRequest) {
+        Object.defineProperty(proto, 'hasPromptRequest', {
+          value: original, writable: true, configurable: true, enumerable: false,
+        })
+      }
+      originalByProto.delete(proto)
+    }
+    log(`PROMPT-RECEIPT stopped which=${installed.map((item) => item.which).join(',')}`)
+  }
+}
+
 import { installWindowedLog } from './lib/windowed-log.js'
 import { createRangeReader } from './lib/range-reader.js'
+
 
 export const name = 'session-firstpaint'
 
@@ -185,6 +758,66 @@ function resolveSessionsRoot(ctx, config) {
 }
 
 /**
+ * 全局唯一区间读取器挂在插件上下文上的键名。
+ *
+ * 放在上下文里而不是只做模块级变量：`apply()` 每次被调用（测试/热重载）
+ * 都带自己的 `sessionsRoot`/`diag`，模块级单例会让后一次 apply 复用前一次的
+ * 旧根目录（表现为一片 `RANGE-MISS`）。按上下文缓存则「一次 apply = 一个实例」，
+ * 同一次 apply 里所有安装点拿到**同一个引用**。
+ */
+const RANGE_READER_KEY = '__firstpaintRangeReader'
+
+/**
+ * 共享读取器最多保留多少份会话帧索引。
+ *
+ * 取 **1** 的依据（真机内存证据）：每个缓存项持有一份**整份压缩日志字节**
+ * （75 MB 文件 ≈ 65 MB 驻留）+ 帧表；旧值 4 等于最多同时驻留 4 份（约 260 MB）。
+ * 只留当前会话那一份，切换会话时靠重读文件重建（建索引约 16–30 ms，可接受）。
+ */
+const RANGE_READER_MAX_CACHED_INDEXES = 1
+
+/**
+ * 取（必要时创建）**本插件唯一**的区间读取器。
+ *
+ * ## 为什么必须唯一（本次改动的根因）
+ *
+ * 早先 `index.js` / `lib/surface-body.js` / `lib/write-guard.js` /
+ * `lib/query-fast.js` **各自** `createRangeReader()` 一次 = 4 个实例。
+ * 每个实例有独立的 `indexCache`，每个缓存项又持有整份压缩日志字节
+ * （真机 75 MB 文件 ≈ 65 MB 驻留）+ frames：最坏情况白占 260 MB，
+ * 是 node 侧峰值 1,522.9 MB 的最大嫌疑之一。
+ *
+ * 现在只在 `apply()` 里建一次，另外三处改为**注入**（不再自建）。
+ *
+ * @param {object} ctx - 插件上下文（缓存键挂在它上面）。
+ * @param {string} sessionsRoot - 会话日志根目录（只影响新建的那个实例）。
+ * @param {(line: string) => void} diag - 诊断输出。
+ * @returns {(session: object, from: number, to: number, options?: object) => object[] | undefined}
+ *   区间读取函数。
+ */
+function sharedRangeReader(ctx, sessionsRoot, diag) {
+  const cached = ctx?.[RANGE_READER_KEY]
+  if (typeof cached === 'function') return cached
+  const reader = createRangeReader({
+    sessionsRoot,
+    diag,
+    maxCachedIndexes: RANGE_READER_MAX_CACHED_INDEXES,
+  })
+  try {
+    Object.defineProperty(ctx, RANGE_READER_KEY, {
+      value: reader,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    })
+  } catch {
+    // 上下文不可写（冻结 / 只读代理）时不必失败：本次 apply 内所有安装点
+    // 用的是同一个局部引用，唯一性仍然成立。
+  }
+  return reader
+}
+
+/**
  * 诊断日志缓冲：**绝不**在关键路径上做同步文件 I/O。
  *
  * 旧实现每行都 `statSync` + `appendFileSync`：前者是同步 syscall，
@@ -251,7 +884,7 @@ function readTrail() {
 }
 
 /** 追加一行诊断（纯内存操作，调用方可以放心放在关键路径上）。 */
-function diag(line) {
+function diag(line) { //#FSP:09BAF
   // 观测自身的输出不进轨迹，否则会把自己淹没。
   if (!line.startsWith('STALL ') && !line.startsWith('GC ')) {
     const space = line.indexOf(' ')
@@ -318,7 +951,7 @@ function startLagMonitor(sessionId) {
     }
     if (now - startedAt >= LAG_WINDOW_MS) {
       stopLagMonitor()
-      diag(
+      diag( //#FSP:0A4FB
         `LAG ${sessionId} samples=${samples} max=${maxLag}ms`
         + ` over50=${overThreshold} over200=${over200}`
         + ` worst=${worst.map(item => `+${item.at}:${item.lag}`).join(',') || 'none'}`,
@@ -370,18 +1003,23 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
     stat = await ctx.sessionPersistence.stat(sessionId)
   } catch (error) {
     log(`stat 失败，退回原实现：${String(error)}`)
-    diag(`MISS stat-failed ${sessionId} ${String(error)}`)
+    diag(`MISS stat-failed ${sessionId} ${String(error)}`) //#FSP:0AC56
     return undefined
   }
   const statMs = Date.now() - tStat
   if (stat === undefined) {
-    diag(`MISS no-stat ${sessionId}`)
+    diag(`MISS no-stat ${sessionId}`) //#FSP:0ACF7
     return undefined
   }
   // 只处理当前格式代的 zstd 产物；历史代与未压缩布局都退回。
   const location = stat.location
   if (location === undefined || typeof location.path !== 'string') return undefined
   if (!location.path.endsWith('.jsonl.zstd')) return undefined
+  // 四项必填（会被原样拷进 snapshot.header 发给客户端）：缺/类型错就在这里显式抛，
+  // 绝不把 undefined 送进渲染层；也避免为此白读一遍尾部。
+  // 分级校验：id/version 硬性（缺了抛）；createdAt/isSeeded 软性（缺了降级、快照不发该键），
+  // 绝不把 undefined 送进渲染层，也不因展示元数据缺失打死首屏。
+  const headerFlags = validateFirstPaintHeader(sessionId, stat.header)
 
   // ---- 预缓存命中：尾部窗口已经在空闲时算好，直接用 ----
   const cachedEntry = prefetch.lookup(location.path)
@@ -403,14 +1041,14 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
       }
       const totalMs = Date.now() - tStat
       log(`首屏命中预缓存：${cached.records.length} 条事件，cursor=${cached.cursor}，用时 ${totalMs} ms`)
-      diag(
+      diag( //#FSP:0B516
         `HIT-CACHED ${sessionId} stat=${statMs}ms total=${totalMs}ms`
         + ` records=${cached.records.length} cursor=${cached.cursor}`
         + ` proj=${cached.projections === undefined ? 'no' : 'yes'}`,
       )
       return cached
     }
-    diag(
+    diag( //#FSP:0B621
       `HIT-CACHED-UNALIGNED ${sessionId} first=${firstType}`
       + ` records=${cached.records.length}`,
     )
@@ -433,18 +1071,19 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
   } catch (error) {
     if (signal?.aborted === true) return undefined
     log(`尾部读取失败，退回原实现：${String(error)}`)
-    diag(`MISS read-failed ${sessionId} ${String(error)}`)
+    diag(`MISS read-failed ${sessionId} ${String(error)}`) //#FSP:0B944
     return undefined
   }
   const readMs = Date.now() - tRead
   if (tail === undefined) {
     log('尾部解析未得到连续窗口，退回原实现')
-    diag(`MISS tail-failed ${sessionId}`)
+    diag(`MISS tail-failed ${sessionId}`) //#FSP:0BA24
     return undefined
   }
   const totalMs = statMs + readMs
 
   const header = stat.header
+  // 上面已分级校验过（validateFirstPaintHeader）；这里只取用。
   // 整份会话的投影基线（sessionStats 等）：不带它，客户端只能按窗口折叠，
   // 99 轮的会话会在状态栏显示成 2 轮。
   const projections = cachedProjectionBlock(ctx, header)
@@ -453,8 +1092,9 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
     header: {
       version: header.version,
       id: header.id,
-      createdAt: header.createdAt,
-      isSeeded: header.isSeeded,
+      // 展示元数据：软校验失败时**留空（不发该键）**，绝不把 undefined 发下去。
+      ...headerFlags.createdAtOk ? { createdAt: header.createdAt } : {},
+      ...headerFlags.isSeededOk ? { isSeeded: header.isSeeded } : {},
       ...header.cwd === undefined ? {} : { cwd: header.cwd },
       ...header.parentSession === undefined ? {} : { parentSession: header.parentSession },
       ...header.origin === undefined ? {} : { origin: header.origin },
@@ -471,7 +1111,7 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
     ...projections === undefined ? {} : { projections },
   }
   log(`首屏命中：${tail.events.length} 条事件（${tail.messages} 条消息 / ${tail.turns} 轮），cursor=${tail.cursor}，解码 ${tail.decodedFrames}/${tail.frames} 帧，只读 ${(tail.bytesRead / 1048576).toFixed(2)} MB，用时 ${totalMs} ms`)
-  diag(
+  diag( //#FSP:0C1EA
     `HIT ${sessionId} bytesRead=${(tail.bytesRead / 1048576).toFixed(2)}MB`
     + ` window=${(tail.windowBytes / 1048576).toFixed(2)}MB fromStart=${tail.fromFileStart}`
     + ` stat=${statMs}ms read=${readMs}ms total=${totalMs}ms`
@@ -542,6 +1182,71 @@ function resolveCompactLru(config) {
     return configured
   }
   return 2000
+}
+
+
+
+
+/**
+ * 宿主模块根（`<exe>/resources/app/dsh/node_modules/@deepseek-ai`）。
+ *
+ * 用于加载 `lib/vendor/persistence-jsonl.js`（插件 hook 不到宿主私有解码器）。
+ * 支持 `DSH_FIRSTPAINT_HOST_MODULES` 覆盖；推不出就不启用并打 `SHELLDECODE-SKIP`。
+ *
+ * @returns {string | undefined} 无尾斜杠的宿主模块根。
+ */
+function resolveHostModulesRoot() {
+  const override = process.env.DSH_FIRSTPAINT_HOST_MODULES
+  if (typeof override === 'string' && override !== '') return override.replace(/[\\/]+$/u, '')
+  // ## 根因修复：多候选解析（不再只靠 execPath 拼）
+  //
+  // 早先只用 `process.execPath` 拼 `<exeDir>/resources/app/dsh/node_modules/@deepseek-ai`：
+  // 主进程里能拼对，但嵌入 / 改名 / 测试进程里拼不出来，于是**壳解码整条路被
+  // 静默禁用**（表现为 `SHELLDECODE-SKIP reason=host-root`）。现在按可靠性顺序试：
+  //   1. `process.resourcesPath`（Electron 官方 API，指向 `<app>/resources`）；
+  //   2. `execPath` 推导；
+  //   3. `execPath` 同级 `app/dsh`（部分打包形态）。
+  const candidates = []
+  try {
+    if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
+      candidates.push(`${process.resourcesPath}/app/dsh/node_modules/@deepseek-ai`)
+    }
+  } catch {
+    // 非 Electron：没有 resourcesPath 字段，试下一个候选。
+  }
+  try {
+    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
+    candidates.push(`${exeDir}/resources/app/dsh/node_modules/@deepseek-ai`)
+    candidates.push(`${exeDir}/app/dsh/node_modules/@deepseek-ai`)
+  } catch {
+    // execPath 不可用：只剩 resourcesPath 候选。
+  }
+  for (const candidate of candidates) {
+    try {
+      if (existsSync(candidate)) return candidate
+    } catch {
+      // 该候选不可检查：试下一个。
+    }
+  }
+  return undefined
+}
+
+/**
+ * 尾部真身条数的下限（`keepFloorEvents`，默认 300）。
+ *
+ * 窗口化按 surface 节点决定尾部真身之后，需要一条下限保护：surface 节点可能
+ * 只有 0~2 个（新建会话 / 刚 compaction），此时不能退化成「整份 log 全骨架」。
+ * 300 取的是 `historyPageEvents` 默认一页，一页内浏览不需要读盘。
+ *
+ * @param {object | undefined} config - 插件配置。
+ * @returns {number} 正整数下限。
+ */
+function resolveKeepFloorEvents(config) {
+  const configured = config?.keepFloorEvents
+  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
+    return configured
+  }
+  return 300
 }
 
 /**
@@ -812,19 +1517,22 @@ function noteFire(kind, firstMs, records) {
 function flushBurst() {
   burstTimer = null
   const total = burst.warm + burst.cancelled
-  if (total === 0) {
+  const refillFailures = firstPaintStats.snapshotRefillFailures
+  // 没有切换、也没有补正文活动时什么都不写；只有补失败也必须出这一行（否则计数只增不报）。
+  if (total === 0 && refillFailures === 0 && refilledTotal === 0) {
     burst.windowStart = 0
     return
   }
   const seconds = Math.max(0.001, (Date.now() - burst.windowStart) / 1000)
   const avg = burst.firstMsCount === 0 ? 0 : burst.firstMsSum / burst.firstMsCount
   const last = latestWarmOpen
-  diag(
+  diag( //#FSP:10039
     `WARM-BURST switches=${total} opened=${burst.warmOpen} cancelled=${burst.cancelled}`
     + ` ${seconds.toFixed(1)}s (${(total / seconds).toFixed(1)}/s)`
     + ` first avg=${avg.toFixed(0)}ms max=${burst.firstMsMax}ms`
     + (last === undefined ? '' : ` last=${last.sessionId} ${last.firstMs}ms`)
-    + ` cap=${burstCap}`,
+    + ` cap=${burstCap}`
+    + ` refill=${refilledTotal} refillFailures=${refillFailures}`,
   )
   burst.warm = 0
   burst.warmOpen = 0
@@ -833,6 +1541,8 @@ function flushBurst() {
   burst.firstMsMax = 0
   burst.firstMsCount = 0
   burst.windowStart = 0
+  refilledTotal = 0
+  firstPaintStats.snapshotRefillFailures = 0
 }
 
 /** 爆发汇总行里回显的消息上限，便于对照。 */
@@ -850,6 +1560,9 @@ let bodyRangeReader
 
 /** 补正文累计条数，供 `REFILL` 汇总行使用。 */
 let refilledTotal = 0
+
+/** 原因码：首屏 snapshot 补正文抛错（返回未补的 frame，但必须可观测）。 */
+const SNAPSHOT_REFILL_FAIL = 'SFP-INDEX-SNAPSHOT-REFILL-FAIL'
 
 /**
  * 给 `follow` 交出的 snapshot 帧补回真实正文。
@@ -895,9 +1608,24 @@ function refillSnapshotBodies(frame, sessionId) {
   // `<root>/<workspace>/<id>/` 逐个 workspace 找），所以传 `{ id }` 就够。
   let real
   try {
-    real = bodyRangeReader({ id: sessionId }, lo, hi + 1)
-  } catch {
-    return frame
+    // `src` 是第 4 个可选参数（只影响 RANGE 行的发起方归因），不是 session 上的字段。
+    real = bodyRangeReader({ id: sessionId }, lo, hi + 1, { src: 'refill-snapshot' })
+  } catch (error) {
+    // ## 补正文失败**不许静默**（A1）：必须能区分「补失败」与「本来空」
+    //
+    // 行为保持不变：仍把**未补**的 frame 交给首屏（绝不因此打死首屏）。
+    // 但补失败是可观测的：
+    //   - 唯一码 + 诊断（只在真失败时打，正常首屏路径零额外日志）；
+    //   - 计数进 `firstPaintStats.snapshotRefillFailures`，随 `WARM-BURST` 汇总行输出并归零；
+    //   - 返回**新对象**并带 `refillFailed: true`（不改原 frame：宿主帧可能是冻结的，
+    //     且这个标记会随 snapshot 帧一起交给客户端）。
+    const reasonText = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)
+    firstPaintStats.snapshotRefillFailures += 1
+    diag( //#FSP:110B0
+      `[I110B0]  ${SNAPSHOT_REFILL_FAIL} id=${String(sessionId)} events=${need}`
+      + ` reason=${reasonText} at=index.js:refillSnapshotBodies`,
+    )
+    return { ...frame, refillFailed: true }
   }
   if (!Array.isArray(real) || real.length === 0) return frame
 
@@ -1060,7 +1788,7 @@ function installPatch(ctx, config, prefetch) {
     const tFollow = Date.now()
     if (cold) {
       coldOpen = { at: tFollow, sessionId }
-      diag(`BEGIN ${sessionId} cold=true cap=${cap}`)
+      diag(`BEGIN ${sessionId} cold=true cap=${cap}`) //#FSP:12FB3
       startLagMonitor(sessionId)
     }
 
@@ -1078,8 +1806,14 @@ function installPatch(ctx, config, prefetch) {
         // 把插件的取消信号一起传下去：尾部读内部的解压循环会检查它。
         snapshot = await tryTailFirst(ctx, sessionId, log, config, prefetch, cancelSignal ?? signal)
       } catch (error) {
+        // 输入缺陷（header 缺必填字段）必须**显式冒泡**给客户端，不许被"退回原实现"吞掉：
+        // 其余尾部读异常仍按既有语义回落宿主原实现（宿主自己会完整解码，数据完整）。
+        if (error?.code === FIRSTPAINT_HEADER_INCOMPLETE) {
+          diag(`MISS tail-threw ${sessionId} ${String(error?.message ?? error)}`) //#FSP:134DC
+          throw error //#FSP:1353B
+        }
         log(`尾部读取异常，退回原实现：${String(error)}`)
-        diag(`MISS tail-threw ${sessionId} ${String(error)}`)
+        diag(`MISS tail-threw ${sessionId} ${String(error)}`) //#FSP:135AD
         snapshot = undefined
       }
 
@@ -1102,7 +1836,7 @@ function installPatch(ctx, config, prefetch) {
           return true
         } catch (error) {
           log(`启动原实现失败，直接转交：${String(error)}`)
-          diag(`MISS inner-start-failed ${sessionId} ${String(error)}`)
+          diag(`MISS inner-start-failed ${sessionId} ${String(error)}`) //#FSP:13961
           inner = undefined
           pending = undefined
           return false
@@ -1111,7 +1845,7 @@ function installPatch(ctx, config, prefetch) {
 
       if (snapshot !== undefined) {
         const tEmit = Date.now()
-        diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`)
+        diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`) //#FSP:13A5D
         // 冷会话首帧交出后**仍然**标记 settled，但它 `cold=true`，
         // 驱逐判定里依然会被中断——因为首帧之后还有秒级的完整解码
         // 在抢主线程，那才是必须打断的部分。
@@ -1121,12 +1855,12 @@ function installPatch(ctx, config, prefetch) {
         // 收到并画出这一帧。这一步之后才允许解码开始抢主线程。
         const tFlush = Date.now()
         await new Promise(resolve => setTimeout(resolve, 0))
-        diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`)
+        diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`) //#FSP:13D10
         if (!startInner()) return
         try {
           // 丢弃原实现那份等价 opening（cursor 与上面同一个尾部 seq）。
           const opening = await pending
-          diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`)
+          diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:13E1A
           if (opening.done === true) return
           // 首屏之后的完整读取是最贵的一段（秒级同步解码）。
           // 一旦被新会话取代就立刻退出，不要继续抢主线程。
@@ -1204,6 +1938,521 @@ function installPatch(ctx, config, prefetch) {
   return restore
 }
 
+// ---------------------------------------------------------------------------
+// 窗口化骨架写盘守卫：共享判据（模块级）
+//
+// 骨架**绝不能**落盘：`message.content=[]`（消息类）或 `tool/call.arguments=''`
+// 写进 `session.v4.jsonl.zstd` 就是**永久数据损坏**——persistence 实测：这样的
+// 文件 re-read 零报错（`decodeStoredLog` 照收），没有任何事后发现的机会。
+//
+// 判据全部**只看事件本身**（不读盘，正常发消息的批次零 I/O）：
+//   1. 进程内标记：`isSkeletonEvent` / `isSlimmedEvent`（WeakSet，克隆后失效）；
+//   2. 克隆安全的合成 id：`skeleton-<seq>`（`hasSyntheticId`，JSON 往返仍保留）；
+//   3. 正文形状：消息类 `content` 是非空数组、`tool/call` 的 `arguments` 非空串。
+// 结构事件（permission/preset、turn/start、step/start …）本来就没有正文，
+// 绝不能被算成「空正文」——`.107` 就是因此把整批误拒（count=36604）。
+// ---------------------------------------------------------------------------
+
+/** message 类事件：正文放在 `content` 数组里（骨架是 `[]`）。 */
+const GUARD_MESSAGE_TYPES = new Set([
+  'user/message', 'system/message', 'developer/message', 'assistant/message', 'tool/result',
+])
+
+/**
+ * 找 `persistBatch` 的挂载点（写盘守卫要包在那个对象上）。
+ *
+ * **根因修复**：早先只遍历 `Object.getPrototypeOf(target)` 原型链，遇到代理
+ * 包装 / class field / 实例自有方法的 persistence 就误判成「没有写盘入口」，
+ * 整层守卫静默缺席。现在按「原型链 → 属性可访问」两段找，并把挂载点返回给
+ * 调用方（它负责在上面 defineProperty 与还原）。
+ *
+ * @param {object | undefined} target - `ctx.sessionPersistence`。
+ * @returns {object | undefined} 挂载点（原型或实例本身）；确实没有写盘方法时 undefined。
+ */
+function findPersistBatchOwner(target) {
+  if (target === null || target === undefined) return undefined
+  for (let p = Object.getPrototypeOf(target); p !== null; p = Object.getPrototypeOf(p)) {
+    if (typeof Object.getOwnPropertyDescriptor(p, 'persistBatch')?.value === 'function') return p
+  }
+  // 方法可访问但不在原型链上（代理透出 / 实例自有）：把实例当挂载点。
+  return typeof target.persistBatch === 'function' ? target : undefined
+}
+
+/**
+ * 取 message 类事件的正文块数组。
+ *
+ * `undefined` 表示这条事件**本来就没有 content 容器**：磁盘上真实存在
+ * `developer/message` / `system/message` 的 `data: {}`（结构事件，实测 76 条），
+ * 它们不是壳，不能判成「正文为空」。
+ *
+ * @param {object} event - 会话事件。
+ * @returns {readonly unknown[] | undefined} 正文块数组。
+ */
+function messageContentOf(event) {
+  if (event === null || typeof event !== 'object') return undefined
+  const data = event.data
+  if (data === null || typeof data !== 'object') return undefined
+  const content = event.type === 'user/message' ? data.content : data.message?.content
+  return Array.isArray(content) ? content : undefined
+}
+
+/**
+ * 消息类事件的正文是否为空。
+ *
+ * `content: []` 是骨架；`content` **存在但不是数组**同样按空处理（形状被压坏）。
+ * `content` 缺失（`data` 里根本没有消息体）**不算空**：那是合法的结构事件。
+ *
+ * @param {object} event - 会话事件。
+ * @returns {boolean} 正文是否为空。
+ */
+function messageBodyEmpty(event) {
+  const content = messageContentOf(event)
+  if (content !== undefined) return content.length === 0
+  const data = event.data
+  if (data === null || typeof data !== 'object') return false
+  const message = event.type === 'user/message' ? data : data.message
+  if (message === null || typeof message !== 'object') return false
+  return Object.hasOwn(message, 'content')
+}
+
+/**
+ * `tool/call` 的 `arguments` 是否为空。
+ *
+ * 宿主契约里它是**字符串**（`dsh-session/src/types.ts`：`arguments: string`，
+ * 即序列化后的 JSON；无参工具是 `'{}'`——非空），骨架会把载荷串清成 `''`。
+ * 所以「空」只可能是壳，正常无参工具不会被误判。
+ *
+ * @param {unknown} argumentsValue - `event.data.arguments`。
+ * @returns {boolean} 是否为空。
+ */
+function toolArgumentsEmpty(argumentsValue) {
+  if (argumentsValue === undefined || argumentsValue === null || argumentsValue === '') return true
+  if (Array.isArray(argumentsValue)) return argumentsValue.length === 0
+  if (typeof argumentsValue === 'object') return Object.keys(argumentsValue).length === 0
+  return false
+}
+
+/**
+ * 「合法空正文」判据（**只用于放行，不用于判壳**）：无任何壳证据 + 该类型本来就允许空。
+ *
+ * 真机事故（2026-12-10）：`seq=66030` 是**尾部真身**、内容合法为空，却被
+ * `shellReasonOf` 的 `empty-content` 无条件判壳 → 整批拒写（用户消息发不出去且无报错）。
+ * 壳的"空"与合法的"空"必须分开：
+ *   - 有**任何**壳证据（进程内标记 / 合成 id / 瘦身标记 / `shellEvidenceOf` 任意一条 /
+ *     `data.__sfpShell`）→ 不是合法空，仍交 `shellReasonOf` 判壳并拒写；
+ *   - 无证据且类型是消息类 → 只认 `messageBodyEmpty`（**仅空正文这一条**）；
+ *   - `tool/call` → 只认 `toolArgumentsEmpty`；
+ *   - 其它类型 → false（结构事件不参与）。
+ *
+ * @param {object} event - 待写事件。
+ * @returns {boolean} 是否可判为合法空正文并放行。
+ */
+export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
+  if (event === null || typeof event !== 'object') return false
+  if (isSkeletonEvent(event)) return false
+  if (hasSyntheticId(event)) return false
+  if (isSlimmedEvent(event)) return false
+  let evidence = []
+  try {
+    evidence = shellEvidenceOf(event)
+  } catch {
+    evidence = []
+  }
+  // ## 只有**强证据**是硬否决票
+  //
+  // 合法空正文（`content: []`）本身必然带 `payload-emptied:data.content` 的**弱证据** ——
+  // 若拿"任何证据"当否决，真机那条合法空消息仍然会被拒（验收 ① 就永远红）。
+  if (Array.isArray(evidence) && evidence.some(isStrongShellEvidence)) return false
+  if (event.data !== null && typeof event.data === 'object' && event.data.__sfpShell === true) return false
+  // ## 弱证据 + 落在「可能被壳化」的前缀区间 ⇒ **不能**算合法空正文
+  //
+  // 否则：只带弱证据的历史壳 / slim 产物（没有强证据、也不在前缀之外）会被判"合法空"
+  // 放行 → 壳被写进盘，违反 `write-path-never-persists-shell`。
+  // `prefixLength` 来自克隆安全的 `compactWriteHint`（按 sessionId 查列存记录）；
+  // **拿不到就保守判壳**（宁可多拒，也不许放行壳）。
+  const weak = Array.isArray(evidence) ? evidence.filter(isWeakShellEvidence) : []
+  if (weak.length > 0) {
+    const hint = typeof compactWriteHint === 'function' ? compactWriteHint(sessionId) : undefined
+    const prefixLength = typeof hint?.prefixLength === 'number' ? hint.prefixLength : 0
+    if (prefixLength > 0 && typeof event.seq === 'number' && event.seq < prefixLength) {
+      if (!weakShellGuardLogged) {
+        weakShellGuardLogged = true
+        diag( //#FSP:1665B
+          `SFP-WRITE-WEAK-SHELL-GUARD id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
+          + ` weak=[${weak.slice(0, 4).join(',')}] prefixLength=${prefixLength}`
+          + ' at=index.js:isLegitEmptyWithoutShellEvidence（弱证据落在前缀区间 → 仍判壳，不许当合法空正文放行）',
+        )
+      }
+      return false
+    }
+    // 拿不到 prefixLength（root/记录缺失）→ 保守：不许当合法空正文
+    if (!(prefixLength > 0)) return false
+  }
+  const type = event.type
+  if (GUARD_MESSAGE_TYPES.has(type)) return messageBodyEmpty(event)
+  // `tool/call` 的**空 `arguments`** 不在本判据内放行：
+  // 宿主契约里无参工具的 `arguments` 是 `'{}'`（非空），空串只可能是壳（见 `toolArgumentsEmpty` 注释）。
+  return false
+}
+
+/** `SFP-WRITE-WEAK-SHELL-GUARD` 只打一次。 */
+let weakShellGuardLogged = false
+
+/**
+ * 整批复检：找出第一条**真壳**，同时收集可放行的合法空正文 seq。
+ *
+ * 与 {@link findFirstShellInBatch} 的唯一区别：合法空正文条目（无壳证据）**跳过**，
+ * 不再把"本来就地空"判成壳。带证据的壳行为完全不变（仍返回，调用方拒批）。
+ *
+ * @param {readonly object[]} events - 待写批次。
+ * @returns {{ shell: object | undefined, legitEmptySeqs: number[] }} 真壳与放行的合法空正文 seq。
+ */
+export function findFirstShellSkippingLegitEmpty(events, sessionId) {
+  if (!Array.isArray(events)) return { shell: undefined, legitEmptySeqs: [] }
+  let shell
+  const legitEmptySeqs = []
+  for (const event of events) {
+    const reason = shellReasonOf(event)
+    if (reason === undefined) continue
+    if (isLegitEmptyWithoutShellEvidence(event, sessionId)) {
+      if (typeof event?.seq === 'number') legitEmptySeqs.push(event.seq)
+      legitEmptyPassed += 1
+      continue
+    }
+    // 不早退：继续扫完整批，把后面可放行的合法空正文也记录上（日志能解释"拒的是哪条"）
+    if (shell === undefined) {
+      shell = { seq: typeof event?.seq === 'number' ? event.seq : undefined, type: event?.type, reason }
+    }
+  }
+  return { shell, legitEmptySeqs }
+}
+
+/** 合法空正文放行累计（`findFirstShellSkippingLegitEmpty` 消费方打码用）。 */
+let legitEmptyPassed = 0
+/** `SFP-WRITE-LEGIT-EMPTY-INDEX` 只打一次（避免每批刷屏）。 */
+let legitEmptyIndexLogged = false
+
+/**
+ * 打一次「合法空正文已放行」的收据（`findFirstShellSkippingLegitEmpty` 的两个消费点共用）。
+ *
+ * @param {string} sessionId - 会话 id。
+ * @param {readonly number[]} seqs - 被放行的合法空正文 seq。
+ * @returns {void}
+ */
+function logLegitEmptyIndex(sessionId, seqs) {
+  if (legitEmptyIndexLogged || !Array.isArray(seqs) || seqs.length === 0) return
+  legitEmptyIndexLogged = true
+  diag( //#FSP:1718F
+    `SFP-WRITE-LEGIT-EMPTY-INDEX id=${String(sessionId).slice(0, 8)}`
+    + ` seqs=[${seqs.slice(0, 8).join(',')}] count=${seqs.length}`
+    + ' at=index.js:repair（无任何壳证据的合法空正文 → 放行，不拒批）',
+  )
+}
+
+/**
+ * 廉价空载荷统计（**不读盘**）：只统计「本来该有正文」的两类事件。
+ *
+ * 与 `WRITEGUARD-EMPTY-BODY` 的口径完全一致：结构事件单独计、不参与判定。
+ *
+ * @param {readonly object[]} events - 待写批次。
+ * @returns {{emptyMessage: number, emptyToolCall: number, structural: number}} 分档计数。
+ */
+function countEmptyPayload(events) {
+  let emptyMessage = 0
+  let emptyToolCall = 0
+  let structural = 0
+  if (!Array.isArray(events)) return { emptyMessage, emptyToolCall, structural }
+  for (const event of events) {
+    if (event === null || typeof event !== 'object') continue
+    const type = event.type
+    if (GUARD_MESSAGE_TYPES.has(type)) {
+      if (messageBodyEmpty(event)) emptyMessage += 1
+    } else if (type === 'tool/call') {
+      if (toolArgumentsEmpty(event.data?.arguments)) emptyToolCall += 1
+    } else {
+      structural += 1
+    }
+  }
+  return { emptyMessage, emptyToolCall, structural }
+}
+
+/**
+ * 输入校验失败文案：`[<SHIFT>] <原因码> id=… at=index.js:<函数名> detail`。
+ *
+ * 位移码占位 `[<SHIFT>]` 写成**字面量**（不是变量引用）：由 `seal-audit --write --fill-placeholders`
+ * 统一回填，本文件不自行编号，也不与其它模块的码体系混用。
+ *
+ * 这两个原因码不是**事件作用域**的（`inheritedEventCount` / `header` 都是整体输入），
+ * 所以不带 `seq=`，也不编造占位值。
+ *
+ * @param {string} reason - 原因码。
+ * @param {string | undefined} id - 会话 id。
+ * @param {string} site - 本文件内的函数名。
+ * @param {string} detail - 具体字段/类型信息。
+ * @returns {string} 固定格式的诊断文案。
+ */
+function invalidInputLine(reason, id, site, detail) {
+  // 不带位移码：本 helper 被多个原因码共用（`reason` 是入参），填任何单码都是错归因；
+  // 位移定位靠**各调用点自己**的行尾 `//#FSP` 槽位。
+  return `${reason} id=${String(id)} at=index.js:${site} ${detail}`
+}
+
+/** 原因码：写盘包装收到的 `inheritedEventCount` 是**非法值**（非安全非负整数）。 */
+const INHERITED_COUNT_INVALID = 'SFP-INDEX-INHERITED-INVALID'
+
+/**
+ * 归一化并校验 `inheritedEventCount`（`persistBatch` / `materialize` 的继承段长度）。
+ *
+ * ## 口径（与宿主 `toHeaderLine` 完全一致）
+ *
+ * - `undefined` / `null` = **宿主合法缺省**（宿主自己就是 `inheritedEventCount ?? 0`）→ 视为 `0`，
+ *   **不抛、不打码**；
+ * - 安全非负整数 → 原值返回；
+ * - 其余（负数 / 非安全整数 / 非 number：`'x'`、`NaN`、`Infinity`…）→ 抛
+ *   `SFP-INDEX-INHERITED-INVALID`（带 `got` / `typeof`）。
+ *
+ * 为什么只拦非法值、不拦缺省：宿主 `appendLines` 根本不用这个参数、
+ * `toHeaderLine` 又用 `?? 0` 兜底，所以「缺省」在宿主侧是**正常路径**；
+ * 把它打成写失败会让正常发消息直接报错。而非法值不会报错、只会把继承段写错 —— 必须拦。
+ *
+ * @param {string | undefined} id - 会话 id（仅用于文案）。
+ * @param {unknown} value - 待归一化/校验的值。
+ * @param {string} site - 调用方函数名（`persistBatch` / `materialize`）。
+ * @returns {number} 归一化后的继承段长度（`undefined`/`null` → `0`）。
+ */
+function normalizedInheritedEventCount(id, value, site) {
+  if (value === undefined || value === null) return 0
+  if (Number.isSafeInteger(value) && value >= 0) return value
+  throw new Error( //#FSP:18052
+    invalidInputLine(
+      INHERITED_COUNT_INVALID, id, site,
+      `got=${String(value)} typeof=${typeof value}`
+      + '（只接受安全非负整数；undefined/null 是宿主合法缺省，等价 0）',
+    ),
+  )
+}
+
+/** 原因码：首屏 snapshot 的 header 缺**硬性**字段（`id` / `version`）或类型不对。 */
+const FIRSTPAINT_HEADER_INCOMPLETE = 'SFP-INDEX-HEADER-INCOMPLETE'
+
+/** 原因码：首屏 header 的**展示元数据**（`createdAt` / `isSeeded`）缺失或被降级（不打死首屏）。 */
+const FIRSTPAINT_HEADER_DEGRADED = 'SFP-INDEX-HEADER-DEGRADED'
+
+/** 首屏诊断统计（离线探针可读；不导出可变对象）。 */
+const firstPaintStats = { headerDegraded: 0, snapshotRefillFailures: 0 }
+
+/**
+ * 读取首屏诊断统计（供离线自测；返回快照，避免外部改内部状态）。
+ *
+ * @returns {{headerDegraded: number, snapshotRefillFailures: number}} 计数器快照。
+ */
+export function firstPaintStatsOf() {
+  return { ...firstPaintStats }
+}
+
+/**
+ * 首屏 header **分级**校验（硬/软两级）。
+ *
+ * - **硬**：`id`（非空字符串）、`version`（有限数）缺失或类型错 → 抛
+ *   `SFP-INDEX-HEADER-INCOMPLETE`：这两个缺了确实没法用（会话身份 / 格式代）。
+ * - **软**：`createdAt` / `isSeeded` 缺失或类型错 → **不抛**：它们只是展示元数据，
+ *   老会话/迁移会话可能本来就没有；打 `SFP-INDEX-HEADER-DEGRADED`，
+ *   `firstPaintStats.headerDegraded += 1`，并让快照**不发该键**（而不是发 `undefined`）。
+ *
+ * @param {string} sessionId - 会话 id（仅用于文案）。
+ * @param {unknown} header - `sessionPersistence.stat()` 返回的 header。
+ * @returns {{ createdAtOk: boolean, isSeededOk: boolean }} 软字段是否可用于快照。
+ */
+function validateFirstPaintHeader(sessionId, header) {
+  if (header === null || typeof header !== 'object') {
+    const error = new Error(
+      invalidInputLine(
+        FIRSTPAINT_HEADER_INCOMPLETE, sessionId, 'tryTailFirst',
+        `bad=[header:${header === null ? 'null' : typeof header}]（id/version 是硬性字段）`,
+      ),
+    )
+    error.code = FIRSTPAINT_HEADER_INCOMPLETE
+    throw error //#FSP:1890E
+  }
+  const hard = []
+  const soft = []
+  if (typeof header.id !== 'string' || header.id === '') hard.push(`id:${typeof header.id}`)
+  if (typeof header.version !== 'number' || !Number.isFinite(header.version)) {
+    hard.push(`version:${typeof header.version}`)
+  }
+  const createdAtOk = Number.isSafeInteger(header.createdAt)
+    && header.createdAt >= 0
+    && !Object.is(header.createdAt, -0)
+  if (!createdAtOk) soft.push(`createdAt:${typeof header.createdAt}`)
+  const isSeededOk = typeof header.isSeeded === 'boolean'
+  if (!isSeededOk) soft.push(`isSeeded:${typeof header.isSeeded}`)
+  if (hard.length > 0) {
+    const error = new Error(
+      invalidInputLine(
+        FIRSTPAINT_HEADER_INCOMPLETE, sessionId, 'tryTailFirst',
+        `bad=[${hard.join(',')}]（id/version 是硬性字段：缺了没法用，拒绝出首屏）`,
+      ),
+    )
+    error.code = FIRSTPAINT_HEADER_INCOMPLETE
+    throw error //#FSP:18CAE
+  }
+  if (soft.length > 0) {
+    firstPaintStats.headerDegraded += 1
+    diag( //#FSP:18D10
+      `[I18D10]  ${FIRSTPAINT_HEADER_DEGRADED} id=${String(sessionId)}`
+      + ` bad=[${soft.join(',')}] at=index.js:tryTailFirst`,
+    )
+  }
+  return { createdAtOk, isSeededOk }
+}
+
+/**
+ * 壳原因的统一文案：`<原因码> id=… seq=… at=index.js:<函数名>`（**不带位移码**，见 helper 注释）。
+ *
+ * 一个原因码只对应一个原因（见 {@link shellReasonOf} 的清单），不许把两个原因
+ * 合并成一个码。
+ *
+ * @param {string} reason - `shellReasonOf` 返回的原因码。
+ * @param {string | undefined} id - 会话 id。
+ * @param {string | number | undefined} seq - 事件 seq。
+ * @param {string} site - 本文件内的函数名（`repair` / `postcheckOf`）。
+ * @returns {string} 固定格式的诊断文案。
+ */
+function shellReasonLine(reason, id, seq, site) {
+  // 不带位移码：本 helper 被多个原因码共用（`reason` 是入参），填任何单码都是错归因；
+  // 位移定位靠**各调用点自己**的行尾 `//#FSP` 槽位。
+  return `${reason} id=${String(id)} seq=${String(seq)} at=index.js:${site}`
+}
+
+/**
+ * 壳原因诊断统计（离线探针可读；不导出可变对象、不给默认假值）。
+ *
+ * `suspectPayload`：**形状像壳但没有强证据**的次数（合法空文本消息也长这样），
+ * 这类只计数 + 打 `SFP-SHELL-PAYLOAD-SUSPECT`，**不拒写**。
+ */
+const shellReasonStats = { suspectPayload: 0 }
+
+/**
+ * 读取壳原因诊断统计（供离线自测；返回快照，避免外部改内部状态）。
+ *
+ * @returns {{suspectPayload: number}} 计数器快照。
+ */
+export function shellReasonStatsOf() {
+  return { ...shellReasonStats }
+}
+
+/**
+ * 取事件自带的 id（只读；没有就返回 undefined，不在文案里编造值）。
+ *
+ * @param {object} event - 会话事件。
+ * @returns {string | undefined} message id / user/message 的 id。
+ */
+function shellEventIdOf(event) {
+  const data = event?.data
+  if (data === null || typeof data !== 'object') return undefined
+  const message = event.type === 'user/message' ? data : data.message
+  if (message === null || typeof message !== 'object') return undefined
+  return typeof message.id === 'string' ? message.id : undefined
+}
+
+/**
+ * 弱证据：形状命中但三条强证据都不成立 → 只计数 + 打 SUSPECT 诊断，**不拒写**。
+ *
+ * ## 为什么不能凭形状拒写
+ *
+ * `lib/windowed-log.js` 记载磁盘上存在 1,908 条真身就是「`content` 全是空文本块」
+ * 的合法消息；`shellEvidenceOf` 只给出 `payload-emptied:*` 弱证据，分不出
+ * 「只清 text 的壳」与「合法的空文本消息」。只凭形状拒写 = 用户发一条空文本消息会被拒写 —— 那是把崩溃推给用户。
+ *
+ * @param {object} event - 会话事件。
+ * @returns {void}
+ */
+function noteSuspectShellPayload(event) {
+  shellReasonStats.suspectPayload += 1
+  diag(shellReasonLine('SFP-SHELL-PAYLOAD-SUSPECT', shellEventIdOf(event), event?.seq, 'shellReasonOf')) //#FSP:19870
+}
+
+/**
+ * 「这条事件是不是壳」统一判据（写前整批复检 / 写后自检共用）。
+ *
+ * ## 多重证据规则（不许只凭形状拒写）
+ *
+ * 证据分级**全部来自 `lib/shell-shape.js`**（与 `windowed-log.js` / `write-guard.js`
+ * 同一套 API，避免两处判据漂移）：
+ *
+ *     shellEvidenceOf(event)          // string[]：强证据在前、弱证据在后
+ *     isStrongShellEvidence(name)    // synthetic-id / time-zero / source-missing-provider-model
+ *     isWeakShellEvidence(name)      // payload-emptied:<路径>
+ *
+ * **既有 5 个原因（行为一律不变，真拦）**
+ *
+ * | 原因码 | 判据 | 克隆后仍可判 |
+ * |---|---|---|
+ * | `skeleton-marker` | 进程内骨架标记（`isSkeletonEvent`） | 否（WeakSet 不跨克隆） |
+ * | `synthetic-id` | 合成 id `skeleton-<seq>`（`hasSyntheticId`；同时是强证据之一） | 是 |
+ * | `slimmed-marker` | 瘦身占位标记（`isSlimmedEvent`） | 否（WeakSet 不跨克隆） |
+ * | `empty-content` | 消息类 `content` 为空 / 非数组 | 是 |
+ * | `empty-arguments` | `tool/call.arguments` 为空 | 是 |
+ *
+ * **强证据（任一命中 → 判壳并拒写）**
+ *
+ * | 原因码 | 证据名（来自 `shellEvidenceOf`） |
+ * |---|---|
+ * | `SFP-SHELL-PAYLOAD-EMPTY` | `synthetic-id` / `time-zero` / `source-missing-provider-model` |
+ *
+ * **弱证据（仅 `payload-emptied:*` → 不拒写）**
+ *
+ * | 原因码 | 行为 |
+ * |---|---|
+ * | `SFP-SHELL-PAYLOAD-SUSPECT` | 计数 `shellReasonStats.suspectPayload` + 一行诊断；`shellReasonOf` 返回 undefined（放行） |
+ *
+ * 弱证据不能拒写的理由：磁盘上存在真身就是「content 全是空文本块」的合法消息
+ * （`lib/windowed-log.js` 记载 1,908 条），只凭形状拒写 = 用户发一条空文本消息
+ * 会被拒写 —— 那是把崩溃推给用户。
+ *
+ * @param {object} event - 会话事件。
+ * @returns {string | undefined} 壳的原因（见上表）；不是壳/仅疑似返回 undefined。
+ */
+function shellReasonOf(event) {
+  if (event === null || typeof event !== 'object') return undefined
+  // ---- 既有 5 个判据：行为一律不变 ----
+  if (isSkeletonEvent(event)) return 'skeleton-marker'
+  if (hasSyntheticId(event)) return 'synthetic-id'
+  if (isSlimmedEvent(event)) return 'slimmed-marker'
+  const type = event.type
+  if (GUARD_MESSAGE_TYPES.has(type)) {
+    if (messageBodyEmpty(event)) return 'empty-content'
+  } else if (type === 'tool/call') {
+    if (toolArgumentsEmpty(event.data?.arguments)) return 'empty-arguments'
+  }
+  // ---- 证据分级：唯一判据源 lib/shell-shape.js ----
+  const evidence = shellEvidenceOf(event)
+  if (evidence.length === 0) return undefined
+  // 强证据 → 判壳并拒写
+  if (evidence.some(isStrongShellEvidence)) return 'SFP-SHELL-PAYLOAD-EMPTY'
+  // 仅弱证据 → **不拒写**：计数 + 诊断，返回 undefined（放行）
+  if (evidence.some(isWeakShellEvidence)) noteSuspectShellPayload(event)
+  return undefined
+}
+
+/**
+ * 整批找第一条壳（写前**硬闸门**；出口给离线自测，见 test.mjs 之外的临时脚本）。
+ *
+ * @param {readonly object[]} events - 待写批次。
+ * @returns {{seq: number | undefined, type: string | undefined, reason: string} | undefined}
+ *   第一条壳；整批干净返回 undefined。
+ */
+export function findFirstShellInBatch(events) {
+  if (!Array.isArray(events)) return undefined
+  for (const event of events) {
+    const reason = shellReasonOf(event)
+    if (reason !== undefined) {
+      return { seq: typeof event?.seq === 'number' ? event.seq : undefined, type: event?.type, reason }
+    }
+  }
+  return undefined
+}
+
 /**
  * 插件入口：安装运行时补丁，并注册还原。
  * @param {object} ctx - 插件上下文。
@@ -1216,6 +2465,56 @@ export function apply(ctx, config) {
   let prefetch = NULL_PREFETCH
   /** 窗口化句柄（供诊断/离线自测读取）。 */
   let windowedLog
+  /** 是否已判定「必须关掉窗口化」（写盘守卫装不上时的正确降级：不留骨架）。 */
+  let windowingDisabled = false
+
+  /**
+   * 关掉窗口化（幂等；apply 作用域共享，两个写盘守卫都用它）。
+   *
+   * ## 为什么这是正确语义（不是回退）
+   *
+   * 写盘守卫装不上时，唯一安全的做法是**别造骨架**：窗口化一旦生效，
+   * `session.log` 里就会出现 `content: []` 的骨架，而没有任何守卫能在写盘前
+   * 把它们换回真身 → 骨架可能落盘（不可逆）。反过来，只要窗口化不生效，
+   * `session.log` 里全是真身，写盘路径就不需要任何回补，正确性仍然成立。
+   *
+   * 两种时序都要覆盖：
+   *   - 还没装窗口化（lib 写盘守卫先装、先失败）→ 只记标记，稍后窗口化**不会安装**；
+   *   - 已经装了窗口化 → `handle.stop()` 把已窗口化的会话恢复真身。
+   *
+   * @param {string} reason - 关掉的原因（写进日志）。
+   * @param {string} [detail] - 追加细节。
+   * @returns {() => void} 卸载函数（窗口化已由这里停掉/阻止，无需再还原）。
+   */
+  function disableWindowing(reason, detail) {
+    windowingDisabled = true
+    const suffix = detail === undefined ? '' : ` ${detail}`
+    const handle = windowedLog
+    if (handle === undefined) {
+      // 窗口化还没装：标记已禁用，后面那个 effect 会直接跳过安装。
+      diag( //#FSP:1AF97
+        `WINDOW-WRITE-GUARD-ABORT reason=${reason}${suffix}`
+        + '（窗口化尚未安装：已标记禁用，稍后不会安装；session.log 保持真身）',
+      )
+      return () => {}
+    }
+    try {
+      handle.stop()
+    } catch (error) {
+      // 连窗口化都停不下来：这是必须立刻处理的故障（骨架可能落盘）。
+      throw new Error( //#FSP:1B114
+        '[session-firstpaint index.js window-skeleton-write-guard] 无法安装写盘守卫'
+        + `（reason=${reason}）且无法停用窗口化：${String(error?.message ?? error)}`
+        + '；拒绝在「窗口化开着但没有写盘守卫」的状态下继续运行',
+      )
+    }
+    windowedLog = undefined
+    diag( //#FSP:1B279
+      `WINDOW-WRITE-GUARD-ABORT reason=${reason}${suffix}`
+      + '（已禁用窗口化：session.log 恢复真身，写盘不再需要回补）',
+    )
+    return () => {}
+  }
   ctx.effect(
     () => {
       prefetch = installPrefetch({
@@ -1239,6 +2538,19 @@ export function apply(ctx, config) {
     'session-firstpaint: prefetch',
   )
   ctx.effect(() => installPatch(ctx, config, prefetch), 'session-firstpaint: follow patch')
+  // 幂等扫描起点抬到 surface 边界（真机 resume 全扫 68,276 条 ≈2.5s）。
+  // 接管 `sessionController.commands.hasPromptRequest`；未命中回退原语义全扫一次并留码+警告。
+  ctx.effect(
+    () => installPromptReceiptFastPath({
+      commands: ctx.sessionController?.commands,
+      // 宿主另一份实现（dsh-api-session-controller/lib/index.js:952，调用点 :891/916/925/942）
+      // 必须一起接管，否则那份每次提交仍会 snapshotEvents(0) 全扫。
+      controller: ctx.sessionController,
+      logger: ctx.logger,
+      diag,
+    }),
+    'session-firstpaint: prompt receipt fast path',
+  )
   // 解码缓存扩容：宿主写死只缓存 2 个会话，切第三个就挤出第一个，
   // 切回来又要 2~4 秒重新解码。这里换成字节预算 + LRU（默认 900 MB）。
   // 必须在任何会话被打开之前装好，否则早期解码进不了新策略。
@@ -1303,10 +2615,24 @@ export function apply(ctx, config) {
   // 补写历史那种本不该发生的情形才会回盘。
   const sessionsRoot = resolveSessionsRoot(ctx, config)
 
+  // ---- 唯一的区间读取器：**只在这里建一次**，下面四类安装点全部注入同一个引用 ----
+  //
+  // 收敛对象（旧行为 = 4 份重复驻留）：
+  //   1. 首屏 follow 补正文（`refillSnapshotBodies` → 模块级 `bodyRangeReader`）
+  //   2. 历史页补正文（`installHistoryCap` 的 `rangeReader`）
+  //   3. 窗口化日志上翻窗（`installWindowedLog` 的 `rangeRead`）
+  //   4. 写盘防护（`installWriteGuard`）/ surface 正文补全（`SurfaceBodyLoader`）
+  //      / 导出路径壳正文回盘（`installQueryFastPath`）
+  //
+  // 后三者旧实现各自 `createRangeReader()`，各自一份 `indexCache`，每项持整份
+  // 压缩日志字节（真机 75 MB 文件 ≈ 65 MB 驻留）——这就是本次要消掉的那部分。
+  const rangeReader = sharedRangeReader(ctx, sessionsRoot, diag)
+
+
   let writeGuard = () => {}
   ctx.effect(
     () => {
-      writeGuard = installWriteGuard({
+      const installed = installWriteGuard({
         persistence: ctx.sessionPersistence,
         // **必须传 sessionsRoot**（persistence 实测 R0）：
         // `rangeReader` 靠它定位 `~/.dsh/sessions/<ws>/<id>/session.v4.jsonl.zstd`。
@@ -1324,8 +2650,21 @@ export function apply(ctx, config) {
             return undefined
           }
         },
+        // **注入全局唯一的读取器**（不再让 write-guard 自建）：帧索引与帧字节
+        // 只驻留一份，写盘回补/历史页/上翻窗共用同一份缓存。
+        rangeReader,
         diag,
       })
+      if (installed === false) {
+        // `lib/write-guard.js` 装不上（挂载点被冻结/锁定）时**返回 false、不抛**
+        // （它自己已打 `WRITEGUARD-INSTALL-FAIL`）。这里必须接住：
+        //   ① `writeGuard` 保持可调用（否则 dispose 时 `writeGuard()` 会 TypeError）；
+        //   ② **关掉窗口化** —— 没有写盘守卫就不许造骨架，这样 `session.log`
+        //      里全是真身，写盘不需要回补，正确性仍然成立。
+        writeGuard = () => {}
+        return disableWindowing('install-failed')
+      }
+      writeGuard = installed
       return () => {
         writeGuard()
         writeGuard = () => {}
@@ -1350,7 +2689,8 @@ export function apply(ctx, config) {
   //   试过「只看 shadowedSeqs 预测」，18 个会话里 15 个精确、3 个各差 1 条。
   //   replace 的嵌套语义与 sourceEventSeqs 的引用关系耦合，启发式复刻不了。
   //   老老实实跑 fold —— Session 构造本来就会跑，只是拿 surface.nodes 而已。
-  const surfaceLoader = new SurfaceBodyLoader({ sessionsRoot, diag })
+  // 注入同一个共享读取器：loader 不再自建 `RangeReader`（旧行为 = 第 2 份重复驻留）。
+  const surfaceLoader = new SurfaceBodyLoader({ sessionsRoot, diag, rangeReader })
   let surfaceBody = () => {}
   ctx.effect(
     () => {
@@ -1381,7 +2721,11 @@ export function apply(ctx, config) {
   //
   // `rangeReader` 与窗口化日志共用同一个实例：帧索引按会话 LRU 缓存，
   // 两处复用能省掉重复建索引（实测 48062 帧的会话建索引约 30 ms）。
-  bodyRangeReader = createRangeReader({ sessionsRoot, diag })
+  //
+  // 2026-12-10：不再在这里 `createRangeReader()`——直接用 `apply()` 顶部建好的
+  // **那一个**共享实例（`maxCachedIndexes: 1`）。旧行为在这里建第 3 份实例，
+  // 每份都持整份压缩日志字节（真机 75 MB ≈ 65 MB 驻留）。
+  bodyRangeReader = rangeReader
   ctx.effect(
     () => installHistoryCap({
       sessionController: ctx.sessionController,
@@ -1394,13 +2738,38 @@ export function apply(ctx, config) {
     }),
     'session-firstpaint: history page cap',
   )
+  // ## vendor 预热（真机实测首次 open 里 loadVendored = 158–178ms；挪到 apply 期后台跑）
+  //
+  // 与 `shellDecodeForOpen` 共用同一个 memoized promise；失败打一次性码
+  // `SFP-VENDOR-PREWARM-FAILED`，不影响主流程（首次 open 会自行重试）。
+  prewarmShellVendor()
+  // 加载层 in-flight 去重（48.6s 放大器的接线）：profile 的 `timedOpen` 在
+  // `access === 'read'` 路径用它合并同会话的并发整份解码。
+  // **契约：profile 期望一个带 `.run` 的对象**（拼 `loadDedupe.run` 会让它判成
+  // `provided=function` → 打 `SFP-LOAD-DEDUPE-MISSING` 并退回去重），所以这里传对象本身。
+  const loadDedupe = installLoadDedupe({ diag })
   // 分段计时补丁：只读计时，不改变任何行为，用来定位冷读的各段耗时。
   ctx.effect(
-    () => installProfile({
-      persistence: ctx.sessionPersistence,
-      diag,
-      thresholdMs: config?.profileThresholdMs,
-    }),
+    () => {
+      const stopProfile = installProfile({
+        persistence: ctx.sessionPersistence,
+        diag,
+        thresholdMs: config?.profileThresholdMs,
+        loadDedupe,
+      // 壳解码：**只有显式 `shellDecode: true` 才启用；未设 / `false` 均关闭**
+      // （`cordis.patch.yml` 不传该键 ⇒ 默认关闭，与本表达式一致）。
+      // 启用后的失效模式是「未知消费者慢但正确」：白名单机制保证未知调用方走完整真身，
+      // 不会是「静默丢正文」。
+      shellDecode: config?.shellDecode === true ? shellDecodeForOpen : undefined,
+      shellSkipReason: config?.shellDecode === true
+        ? (SHELL_HOST_ROOT === undefined ? 'host-root' : undefined)
+        : 'disabled',
+      })
+      return () => {
+        loadDedupe.stop()
+        stopProfile?.()
+      }
+    },
     'session-firstpaint: cold-read profile',
   )
   // surface 快照计时：这些方法内部逐个 structuredClone 事件，
@@ -1426,6 +2795,8 @@ export function apply(ctx, config) {
     () => installQueryFastPath({
       sessionQuery: ctx.sessionQuery,
       persistence: ctx.sessionPersistence,
+      // **注入同一个共享读取器**：导出路径的壳正文回盘不再自建第 4 份实例。
+      rangeReader,
       diag,
     }),
     'session-firstpaint: query fast path',
@@ -1550,6 +2921,8 @@ export function apply(ctx, config) {
         // 这里抛会干扰宿主 teardown（宿主只 warn，但没必要制造噪音）。
         try {
           releaseProvenance(session?.id)
+          // 扩窗态收回：会话关闭/驱逐时把写入期临时扩开的真身重新骨架化。
+          try { windowedLog?.reclaim?.(session) } catch { /* 不阻断宿主 */ }
         } catch {
           /* 不阻断宿主 */
         }
@@ -1568,7 +2941,7 @@ export function apply(ctx, config) {
             return true
           }
         })
-        if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`)
+        if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`) //#FSP:206DF
       } catch {
         /* 清扫失败不影响启动 */
       }
@@ -1599,6 +2972,12 @@ export function apply(ctx, config) {
   //   窗口语义会影响所有读历史的宿主插件。
   ctx.effect(
     () => {
+      // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
+      // 不造骨架是唯一安全的选择（session.log 保持真身，写盘不需要回补）。
+      if (windowingDisabled) {
+        diag('WINDOW-SKIP write-guard-unavailable（写盘守卫装不上：不装窗口化，session.log 保持真身）') //#FSP:20D5D
+        return () => {}
+      }
       const compactEnabled = resolveCompactEnabled(config)
       const handle = installWindowedLog({
         sessions: ctx.sessions,
@@ -1617,14 +2996,25 @@ export function apply(ctx, config) {
         // 列存（形态 B）：只对**只读会话**接管 log。默认关；
         // 关掉时下面三个参数完全不生效，也不装载列存模块（惰性 import）。
         compact: compactEnabled,
+        // packed 骨架（列存容器，2026-12-08 接线）：`boundary = min(surface.nodes)`，
+        // `[0,boundary)` 走 packed 列、`[boundary,total)` 真身。
+        // 三态开关由 **lib/windowed-log.js** 解释（本文件不读、不复制任何 env 解析）：
+        // `DSH_FIRSTPAINT_PACKED=1` 开启（优先于本项）、`=0` 关闭（优先于本项）、
+        // 未设/其它值按本项；本项未设 config 键时默认开（`!== false`），
+        // 与 windowed-log 的「生产入口传 `!== false`（默认开）」契约一致。
+        packedShell: config?.packedShell !== false,
         compactMinEvents: resolveCompactMinEvents(config),
         compactLru: resolveCompactLru(config),
+        // 尾部真身下限（防 surface 过少/为空时退化）：不配也行，代码默认 300。
+        keepFloorEvents: resolveKeepFloorEvents(config),
+        // 冷启动后裁剪 `coldLogMemo`（常驻优化）。**默认关**：开了导出/查询会多一次完整重解码。
+        trimColdMemo: config?.trimColdMemo === true,
         diag,
       })
       windowedLog = handle
       // 单独一行（不改 `INSTALL` 行）：关闭时**不输出**，保证关闭态日志逐字节相同。
       if (compactEnabled) {
-        diag(
+        diag( //#FSP:2181D
           `COMPACT on minEvents=${resolveCompactMinEvents(config)} lru=${resolveCompactLru(config)}`
           + '（列存接管只读会话 log；写时切换回真事件）',
         )
@@ -1652,57 +3042,506 @@ export function apply(ctx, config) {
   // 而是**只要批次里出现骨架对象**就整批回盘；回盘失败就丢弃该条并告警。
   ctx.effect(
     () => {
-      const target = ctx.sessionPersistence
-      const proto2 = target === undefined || target === null
-        ? undefined
-        : (() => {
-            for (let p = Object.getPrototypeOf(target); p !== null; p = Object.getPrototypeOf(p)) {
-              if (typeof Object.getOwnPropertyDescriptor(p, 'persistBatch')?.value === 'function') return p
-            }
-            return undefined
-          })()
-      if (proto2 === undefined) {
-        diag('WINDOW-WRITE-GUARD-SKIP persistBatch-not-found')
+      // ---- 根因修复①：先确认「被保护的东西」装上了没有 ----
+      //
+      // 句柄在**上一个 effect**（windowed log）里同步赋值给 `windowedLog`；
+      // `apply()` 按代码顺序执行 effect，所以这里拿到的是安装结果常量。
+      // 早先每次写盘都去读可变闭包 `windowedLog`：窗口化卸载 / HMR 之后读到
+      // undefined，于是「无 handle」被判成异常 —— 那是**判据写错了**，不是环境坏了。
+      const handle = windowedLog
+      if (handle === undefined || typeof handle.rehydrateForWrite !== 'function') {
+        // 窗口化没生效（sessions 上找不到 prepare，或已卸载）⇒ 内存 log 里**没有骨架**
+        // ⇒ 写盘拿到的必然是真身，没有需要回补的东西。不装守卫就是正确处理
+        // （既不直通、也不抛错：这条路径上根本不存在「不完整数据」）。
+        diag( //#FSP:220DA
+          'WINDOW-WRITE-GUARD-SKIP windowing-inactive'
+          + '（窗口化未生效：session.log 只有真身，写盘无需回补）',
+        )
         return () => {}
       }
-      const originalPersistBatch2 = proto2.persistBatch
-      const originalMaterialize2 = proto2.materialize
-      /** 从批次里修掉骨架；补不到就整批拒绝（抛错，宁可写失败不可写坏）。 */
-      const repair = (header, events) => {
-        const handle = windowedLog
-        if (handle === undefined) return events
+
+      // ---- 根因修复②：找 persistBatch/materialize 的挂载点 ----
+      //
+      // 正常宿主：方法在 persistence 的**原型链**上（persistence-jsonl 的类方法）。
+      // 同时认实例自有属性与「属性可访问但不在原型链上」的代理形态：早先只走
+      // 原型链，代理包装的 persistence 会被误判成没有写盘入口 → 整层守卫静默缺席。
+      //
+      // 装不上时的正确处理（`disableWindowing`，apply 作用域共享）：
+      // 关掉窗口化让 `session.log` 恢复真身，而不是抛错或带着骨架硬跑。
+      const target = ctx.sessionPersistence
+
+      const owner2 = findPersistBatchOwner(target)
+      if (owner2 === undefined) {
+        // 该 persistence 没有 JSONL 写盘入口（只读 / 内存实现）：没有会话文件可被
+        // 写坏；但窗口化本身仍会造骨架，**一并关掉**才是零风险的正确处理。
+        return disableWindowing('persistBatch-not-found')
+      }
+      const originalPersistBatch2 = owner2.persistBatch
+      const originalMaterialize2 = owner2.materialize
+      /** 挂载点（= owner2；保留原名，install/cleanup 用它定义与还原）。 */
+      const proto2 = owner2
+      /** `WRITEGUARD-NO-ID` 限流：同一进程 10 s 最多一条，其余只计数。 */
+      let noIdLogAt = 0
+      let noIdSuppressed = 0
+
+      /** 没有会话 id 时的限流告警（回补要按 id 定位，没有 id 直接拒绝写盘）。 */
+      function logNoIdThrottled(events) {
+        const now = Date.now()
+        if (now - noIdLogAt < 10_000) {
+          noIdSuppressed += 1
+          return
+        }
+        noIdLogAt = now
+        const suppressed = noIdSuppressed
+        noIdSuppressed = 0
+        const { emptyMessage, emptyToolCall } = countEmptyPayload(events)
+        diag( //#FSP:228E9
+          `WRITEGUARD-NO-ID batch=${Array.isArray(events) ? events.length : -1}`
+          + ` emptyMessage=${emptyMessage} emptyToolCall=${emptyToolCall}`
+          + (suppressed > 0 ? ` suppressed=${suppressed}` : ''),
+        )
+      }
+
+      /** 从批次里修掉骨架；补不到就整批复检，仍不行就拒绝（**绝不回落宿主原实现**）。 */
+      const repair = (header, events, isMaterialized) => {
         const sessionId = header?.id
-        if (typeof sessionId !== 'string') return events
+        const batch = Array.isArray(events) ? events.length : -1
+        // ① 句柄是**安装期常量**（上面已确认 `rehydrateForWrite` 存在），所以这里
+        //    不存在「守卫层不可用」这种运行期分支 —— 早先每次写盘读可变闭包、
+        //    读到 undefined 就直通/抛错，是把「安装判据」写成了「每次写盘判据」。
+        // ② 没有会话 id：回补要按 id 定位。这是**非法输入**（宿主 header 必带 id，
+        //    本插件也从不构造无 id 的 header），所以这里允许抛错。
+        if (typeof sessionId !== 'string' || sessionId === '') {
+          logNoIdThrottled(events)
+          throw new Error( //#FSP:22D8B
+            '[session-firstpaint index.js persistBatch/materialize · repair] 批次缺少字符串 header.id'
+            + `（batch=${batch}）：无法按会话 id 回补壳事件，拒绝写盘（不回落宿主原实现）`,
+          )
+        }
         // 注意：**不要**用 `header.parentSession` 找父会话——宿主
         // `SessionStore.fork()` 传的 meta 只有 `cwd` 和 `isSeeded`，
         // 不含 `parentSession`（实测 `B.header.parentSession === undefined`）。
         // 所以这里没有可用的父 id，靠骨架自带的 `skeletonSourceOf` 就够了。
-        const fixed = handle.rehydrateForWrite(sessionId, events)
-        if (fixed === undefined) {
-          throw new Error(
-            `session-firstpaint: refusing to persist window skeletons for session "${sessionId}"`
-            + '（回盘失败，拒绝写盘以免永久损坏会话文件）',
+        const fixed = handle.rehydrateForWrite(sessionId, events, { isMaterialized: isMaterialized === true })
+        if (fixed === undefined || fixed.ok === false) {
+          // 显式失败契约（2026-12-08）：`rehydrateForWrite` 不再用 `undefined` 表达失败。
+          // `{ ok:false, reason, id, seqs }` 携带精确原因，先落日志再走下面的拒绝路径。
+          if (fixed !== null && typeof fixed === 'object' && fixed.ok === false) {
+            logNoIdThrottled(`WRITEPATH-REHYDRATE reason=${String(fixed.reason)} id=${String(fixed.id).slice(0, 16)} seqs=${Array.isArray(fixed.seqs) ? fixed.seqs.length : -1}`)
+          }
+          // **必须**先打日志再抛：宿主会吞掉这里抛出的异常，界面与插件日志
+          // 都不会留下任何痕迹，用户只感知到「消息发不出去且无报错」。
+          // （2026-12-08 实机故障就是这条静默路径。）
+          const offenders = []
+          for (const event of events) {
+            if (offenders.length >= 8) break
+            if (typeof event?.type === 'string' && event?.seq !== undefined) {
+              offenders.push(`${event.seq}:${event.type}`)
+            }
+          }
+          // 降级而不是拒绝：抛错 = prompt rejected（用户「点击发送就报错」）；
+          // 退回宿主原实现 = 慢但能发出去。原因与 offender 全打进日志。
+          // ## 降级必须**改走宿主原实现**，绝不原样返回壳批次
+          //
+          // 历史教训（`.107` V2）：这里曾经 `return events`，于是未回补的壳事件被直接写盘
+          // —— 200 条 message 抽样里 103 条正文为空、无 refusing、无报错（静默数据损坏）。
+          // 不变量：**磁盘上永远不许出现壳事件**。
+          //
+          // 现在：先尝试一次「整份源读 + 全量替换」（见 windowed-log 的 WRITEPATH-FULLREAD），
+          // 仍失败则拒绝写盘（抛错让用户看见），绝不写入空正文。
+          // 写前硬闸门：只统计**本来该有正文**的两类事件
+          //
+          // `.107` 教训：早先把 permission/preset、sandbox/mode、approval/policy、turn/start、step/start
+          // 这些**结构事件**也算成"空正文"（count=36604），于是整批被误判非法、误拒。
+          // 结构事件本来就没有正文，必须分开计数、且不参与闸门判定。
+          let emptyMessage = 0
+          let emptyToolCall = 0
+          let structural = 0
+          for (const event of events) {
+            if (event === null || typeof event !== 'object') continue
+            const type = event.type
+            if (type === 'user/message' || type === 'system/message' || type === 'developer/message'
+              || type === 'assistant/message' || type === 'tool/result') {
+              const content = type === 'user/message' ? event.data?.content : event.data?.message?.content
+              if (!Array.isArray(content) || content.length === 0) emptyMessage += 1
+            } else if (type === 'tool/call') {
+              const args = event.data?.arguments
+              const empty = args === undefined || args === null || args === ''
+                || (typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0)
+              if (empty) emptyToolCall += 1
+            } else {
+              structural += 1
+            }
+          }
+          diag( //#FSP:23D94
+            `WRITEGUARD-EMPTY-BODY id=${sessionId} emptyMessage=${emptyMessage}`
+            + ` emptyToolCall=${emptyToolCall} structural=${structural} batch=${events.length}`,
+          )
+          // ## 不许回落宿主原实现（规则 ①）
+          //
+          // 早先这里在「整批复检无壳」时 `return events`，等于把回补失败的批次
+          // 直接交给宿主原实现去写 —— 那就是「直通」，而且回补失败本身已经说明
+          // 我们拿不到完整真身。现在一律拒绝：先打日志（带 offender 与原因），再抛错。
+          const scanLegit = findFirstShellSkippingLegitEmpty(events, sessionId)
+          if (scanLegit.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegit.legitEmptySeqs)
+          const remaining = scanLegit.shell
+          if (remaining !== undefined) {
+            diag( //#FSP:2411E
+              `WRITEGUARD-REJECT id=${sessionId} firstBadSeq=${String(remaining.seq)}`
+              + ` firstBadType=${String(remaining.type)} reason=${remaining.reason}`
+              + ` batch=${events.length} materialized=${isMaterialized === true}`
+              + ` offenders=[${offenders.join(',')}]`
+              + '（回补失败：拒绝写盘，不回落宿主原实现）',
+            )
+            diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:242CF
+            throw new Error( //#FSP:24334
+              `[session-firstpaint index.js persistBatch/materialize · repair] 回补失败 for session "${sessionId}"`
+              + `（reason=${remaining.reason}, seq=${String(remaining.seq)}, batch=${events.length}）：`
+              + `拒绝写盘（不回落宿主原实现）；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
+            )
+          }
+          // ## 没有强证据 → **按原批次写盘**（不许凭形状拒写）
+          //
+          // `rehydrateForWrite` 返回 undefined 不等于「批次里有壳」：它只表示
+          // 「没有可回补的源」（新会话还没有盘上真身、没有 provenance 账本，
+          // 或者形似壳的事件根本不需要回补）。此时若照旧拒写，合法消息
+          // （例如"content 全是空文本块"的真身）就会被判死 —— 用户发一条空文本
+          // 消息直接报错，属于把崩溃推给用户。
+          // 判据已经保证：只有强证据（合成 id / time=0 / assistant 缺 provider-model /
+          // 标记 / 空 content / 空 arguments）才走到上面的 throw。
+          diag(shellReasonLine('SFP-WRITE-REHYDRATE-UNAVAILABLE', sessionId, undefined, 'repair')) //#FSP:247DB
+          return events
+        }
+        // ③ 回补「成功」也要整批复检（写前硬闸门）。
+        //
+        // `rehydrateForWrite` 可能返回 `repaired:0` 却仍有壳：`tool/call` 的
+        // `arguments` 被清空的那类骨架不满足它的 `looksMinimalEvent`（判据看
+        // `data` 键数，不看 `arguments`），于是根本不会去回补 → 空 arguments
+        // 原样落盘。磁盘上永远不许出现壳事件，这里再拦一次才交给底层写。
+        const scanLegitFixed = findFirstShellSkippingLegitEmpty(fixed.events, sessionId)
+        if (scanLegitFixed.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegitFixed.legitEmptySeqs)
+        const remaining = scanLegitFixed.shell
+        if (remaining !== undefined) {
+          diag( //#FSP:24B67
+            `WRITEGUARD-REJECT id=${sessionId} firstBadSeq=${String(remaining.seq)}`
+            + ` firstBadType=${String(remaining.type)} reason=${remaining.reason}`
+            + ` batch=${Array.isArray(fixed.events) ? fixed.events.length : -1}`
+            + '（回补后整批复检仍含壳，拒绝写盘）',
+          )
+          diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:24CCE
+          throw new Error( //#FSP:24D31
+            `session-firstpaint: refusing to persist shell events for session "${sessionId}"`
+            + `（回补后整批复检仍含壳：seq=${String(remaining.seq)} ${remaining.reason}）`
+            + `；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
           )
         }
         return fixed.events
       }
-      async function persistBatch(header, events, isMaterialized, inheritedEventCount) {
-        return originalPersistBatch2.call(
-          this, header, repair(header, events), isMaterialized, inheritedEventCount,
+      /**
+       * 写前预检：对**即将交给底层写盘的那个数组**统计空正文（不是中间产物）。
+       *
+       * 只看「本来该有正文」的两类：`user/message`、`assistant/message`、`tool/result`（content）与 `tool/call`（arguments）。
+       * `developer/message` / `system/message` 允许合法空 content（实测源文件里就存在），不计入。
+       *
+       * @param {string} sessionId - 会话 id。
+       * @param {readonly object[]} events - 真正要写出的数组。
+       * @returns {{emptyMessage:number, emptyToolCall:number, samples:number[]}} 统计结果。
+       */
+      function preflightOf(sessionId, events) {
+        let emptyMessage = 0
+        let emptyToolCall = 0
+        const samples = []
+        if (Array.isArray(events)) {
+          for (const event of events) {
+            if (event === null || typeof event !== 'object') continue
+            const type = event.type
+            if (type === 'user/message' || type === 'assistant/message' || type === 'tool/result') {
+              const content = type === 'user/message' ? event.data?.content : event.data?.message?.content
+              if (!Array.isArray(content) || content.length === 0) {
+                emptyMessage += 1
+                if (samples.length < 5 && typeof event.seq === 'number') samples.push(event.seq)
+              }
+            } else if (type === 'tool/call') {
+              const args = event.data?.arguments
+              const empty = args === undefined || args === null || args === ''
+                || (typeof args === 'object' && !Array.isArray(args) && Object.keys(args).length === 0)
+              if (empty) {
+                emptyToolCall += 1
+                if (samples.length < 5 && typeof event.seq === 'number') samples.push(event.seq)
+              }
+            }
+          }
+        }
+        diag( //#FSP:25605
+          `WRITE-PREFLIGHT id=${sessionId} total=${Array.isArray(events) ? events.length : -1}`
+          + ` emptyMessage=${emptyMessage} emptyToolCall=${emptyToolCall}`
+          + ` samples=[${samples.join(',')}]`,
+        )
+        return { emptyMessage, emptyToolCall, samples }
+      }
+
+      /** 写后自检回读条数（**末尾 N 条**就够；整份回读只是白花时间）。 */
+      const TAIL_POSTCHECK_EVENTS = 20
+      /**
+       * 单批超过这么多条就跳过写后自检。
+       *
+       * 宿主 `encodeMaterialization`（persistence-jsonl:3277）把**整批事件压成一个帧**：
+       * fork / 恢复大会话的首次落盘是一个几十 MB 的巨帧。尾部读要定位帧边界，
+       * 巨帧找不到起始 magic 就只能一路扩窗到整份文件，再解压那个巨帧（实测
+       * 会出现数百 MB 的瞬时解压）——为了自检反倒制造一次长耗时/内存峰值。
+       * 这种整份首写只发生一次，且事件刚经过 `repair` 硬闸门；**增量追加**
+       * （正常发消息，1~几条）永远走自检，这才是空正文真正高发的那条路。
+       */
+      const POSTCHECK_MAX_BATCH = 500
+      /**
+       * 写后自检的**硬上限**（毫秒）。
+       *
+       * 自检是「已经写成功之后」的附加校验，绝不允许它把写盘结果拖成秒级：
+       * 一旦读尾部超过这个时间就中止（`AbortController` 传给
+       * `readTailEventsFromFile`），记 `WRITEGUARD-POSTCHECK-SKIP reason=timeout`
+       * 后**放行**（写盘已成功，跳过自检只会少一次校验，不会写坏数据）。
+       *
+       * 150ms：真机上「尾部窗口被迫跨进首写巨帧」时单次解压可达 2.3s；
+       * 本批条数 ≤ 20 时 `maxMessages` 已收窄到本批条数（正常 ≈ 1–10ms），
+       * 这一条是「本批条数 > 20」等病态场景的兜底 —— 宁可少一次校验，不可拖慢写盘。
+       */
+      const POSTCHECK_TIMEOUT_MS = 150
+      /** 写后自检「读不回来」只告警一次，避免每次写盘刷屏。 */
+      let postcheckSkipLogged = false
+
+      /** 写后自检读不到时告警（只第一次）；不影响已成功的写入。 */
+      function logPostcheckSkip(sessionId, reason, detail) {
+        if (postcheckSkipLogged) return
+        postcheckSkipLogged = true
+        diag( //#FSP:25F6D
+          `WRITEGUARD-POSTCHECK-SKIP id=${sessionId} reason=${reason}`
+          + (detail === undefined ? '' : ` ${detail}`),
         )
       }
+
+      /**
+       * 写后自检：**只回读尾部 20 条**，断言 seq 连续、message 类 content 非空、
+       * `tool/call` arguments 非空。失败 → 抛 `WRITEGUARD-POSTCHECK-FAIL`。
+       *
+       * ## 为什么必须回读磁盘（而不是复用入参）
+       *
+       * 入参是「我们想写的」，磁盘才是「真正写进去的」。宿主写盘链路会
+       * `snapshotJsonValue` 深拷贝、按行序列化，任何一步都可能把正文丢掉；
+       * 这种损坏**重读零报错**，只能靠写后立刻回读一次逮住。
+       *
+       * ## 为什么不整份回读（早先那块实现为什么是死代码）
+       *
+       * 早先这里用 `bodyRangeReader({ id }, 0, 0x7fffffff)` 读整份：`readRange`
+       * 会把 `to - from` 当成**期望条数**，实测必然 `RANGE-SHORT`（got=3
+       * expected=2147483647）→ 返回 undefined → 每次写盘都打一条
+       * `WRITEGUARD-POSTCHECK-SKIP reason=empty-read` 然后放行 —— 自检全程没跑。
+       * 即便改成真实尾 seq，整份解码对大会话也是每次写盘多一次全量解压。
+       * 所以改为「`findLog` 拿路径 + 尾部读 20 条」：代价是读最后 4 MB 的一帧窗口，
+       * 与首屏尾部读共用同一个现成实现（`lib/tail-read.js`）。
+       *
+       * ## 只对本批负责
+       *
+       * 尾部窗口里 `seq < 本批首条` 的事件属于历史（可能本来就有合法的空文本），
+       * 不归这次写盘负责，不做正文断言；本批写出的事件一条都不许是壳。
+       *
+       * @param {object} store - persistence 实例（取 `findLog`）。
+       * @param {string} sessionId - 会话 id。
+       * @param {readonly object[]} written - 真正交给底层写盘的数组。
+       * @returns {Promise<void>} 自检通过返回，发现写坏抛错。
+       */
+      async function postcheckOf(store, sessionId, written) {
+        if (!Array.isArray(written) || written.length === 0) return
+        // 整份首写（fork/恢复大会话）是单个巨帧：回读要么扩到整份文件、要么解压巨帧，
+        // 代价远大于收益。增量追加才是空正文高发路径，自检只守它。
+        if (written.length > POSTCHECK_MAX_BATCH) {
+          logPostcheckSkip(sessionId, 'large-batch', `written=${written.length}`)
+          return
+        }
+        const last = written.at(-1)
+        if (last === null || typeof last !== 'object' || typeof last.seq !== 'number') return
+        if (store === null || typeof store !== 'object' || typeof store.findLog !== 'function') {
+          logPostcheckSkip(sessionId, 'no-findLog')
+          return
+        }
+        let path
+        try {
+          const resolved = await store.findLog(sessionId)
+          path = resolved?.currentPath ?? resolved?.sourcePath
+        } catch (error) {
+          logPostcheckSkip(sessionId, 'findLog', String(error?.message ?? error).slice(0, 120))
+          return
+        }
+        if (typeof path !== 'string' || path === '') {
+          logPostcheckSkip(sessionId, 'no-path')
+          return
+        }
+        // 尾部 20 条的序列化体积（宿主把整批压成**一个帧**，这就是回读要面对的帧）。
+        // 超过尾部读窗口（`lib/tail-read.js` 初始 4 MB）时，回读只能一路扩窗到
+        // 整帧再一次性解压 —— 那会在写盘路径上制造一次大内存峰值。宁可跳过自检。
+        let tailBytes = 0
+        const TAIL_BYTES_BUDGET = 3 * 1024 * 1024
+        for (const event of written.slice(-TAIL_POSTCHECK_EVENTS)) {
+          try {
+            tailBytes += JSON.stringify(event)?.length ?? 0
+          } catch {
+            tailBytes = Number.POSITIVE_INFINITY
+            break
+          }
+          if (tailBytes > TAIL_BYTES_BUDGET) break
+        }
+        if (tailBytes > TAIL_BYTES_BUDGET) {
+          logPostcheckSkip(sessionId, 'large-frame', `tailBytes~${tailBytes}`)
+          return
+        }
+        let tail
+        const controller = new AbortController()
+        const timer = setTimeout(() => controller.abort(), POSTCHECK_TIMEOUT_MS)
+        if (typeof timer.unref === 'function') timer.unref()
+        try {
+          tail = await readTailEventsFromFile({
+            path,
+            // ## 只读到「本批条数」为止（真机 2.3s → ≤10ms 的关键）
+            //
+            // 固定读 20 条时，本批只写 3 条也要凑 20 条 → 尾部窗口一路往前扩，
+            // 最终跨进「首写巨帧」（vendor `encodeMaterialization` 把整批压成一帧，
+            // 50–110MB JSONL）→ 解压整帧 ≈2.3s，全部落在写盘之后的等待里。
+            // 本批条数少于窗口时只读本批：校验目标本来就是「本批编码没丢正文」，
+            // 跨批内容不该由它验。`written.length >= 1` 已在上面保证。
+            maxMessages: Math.min(TAIL_POSTCHECK_EVENTS, written.length),
+            signal: controller.signal,
+          })
+        } catch (error) {
+          logPostcheckSkip(
+            sessionId,
+            controller.signal.aborted ? 'timeout' : 'read',
+            String(error?.message ?? error).slice(0, 120),
+          )
+          return
+        } finally {
+          clearTimeout(timer)
+        }
+        if (controller.signal.aborted) {
+          // `readTailEventsFromFile` 在 abort 时按契约返回 undefined（不抛）。
+          logPostcheckSkip(sessionId, 'timeout', `ms=${POSTCHECK_TIMEOUT_MS}`)
+          return
+        }
+        const events = Array.isArray(tail?.events) ? tail.events : []
+        if (events.length === 0) {
+          logPostcheckSkip(sessionId, 'empty-read')
+          return
+        }
+        // ① seq 必须连续（宿主契约：日志 seq 稠密；出现空洞=写坏了）
+        for (let index = 1; index < events.length; index += 1) {
+          const prev = events[index - 1]?.seq
+          const seq = events[index]?.seq
+          if (typeof prev !== 'number' || typeof seq !== 'number') continue
+          if (seq === prev + 1) continue
+          diag( //#FSP:27805
+            `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
+            + ` reason=seq-gap prev=${prev} tail=${events.length}`,
+          )
+          throw new Error( //#FSP:278BD
+            `session-firstpaint: post-write check failed for session "${sessionId}"`
+            + `（磁盘尾部 seq 不连续：${prev} → ${seq}）`,
+          )
+        }
+        // ② 本批写出的那一段不许出现壳（message content 空 / tool/call arguments 空）
+        const firstSeq = written[0]?.seq
+        for (const event of events) {
+          const seq = event?.seq
+          if (typeof seq !== 'number') continue
+          if (typeof firstSeq === 'number' && seq < firstSeq) continue
+          const reason = shellReasonOf(event)
+          if (reason === undefined) continue
+          diag( //#FSP:27B43
+            `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
+            + ` firstBadType=${String(event.type)} reason=${reason}`
+            + ` tail=${events.length} written=${written.length}`,
+          )
+          diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:27C3E
+          throw new Error( //#FSP:27C92
+            `session-firstpaint: post-write check failed for session "${sessionId}"`
+            + `（磁盘上 seq=${seq} 的 ${String(event.type)} 正文为空：${reason}）`
+            + `；${shellReasonLine(reason, sessionId, seq, 'postcheckOf')}`,
+          )
+        }
+        // ③ 本批尾部（最多 20 条）必须都能在磁盘尾部读到：写丢了同样是写盘故障
+        const expectedSeqs = []
+        for (const event of written) {
+          if (typeof event?.seq === 'number') expectedSeqs.push(event.seq)
+        }
+        expectedSeqs.splice(0, Math.max(0, expectedSeqs.length - TAIL_POSTCHECK_EVENTS))
+        if (expectedSeqs.length > 0) {
+          const seen = new Set()
+          for (const event of events) {
+            if (typeof event?.seq === 'number') seen.add(event.seq)
+          }
+          for (const seq of expectedSeqs) {
+            if (seen.has(seq)) continue
+            diag( //#FSP:2804D
+              `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
+              + ` reason=seq-missing tail=${events.length} written=${written.length}`,
+            )
+            throw new Error( //#FSP:2811E
+              `session-firstpaint: post-write check failed for session "${sessionId}"`
+              + `（seq=${seq} 写入后回读不到）`,
+            )
+          }
+        }
+        diag( //#FSP:281F9
+          `WRITEGUARD-POSTCHECK id=${sessionId} tail=${events.length}`
+          + ` written=${written.length} ok`,
+        )
+      }
+
+      async function persistBatch(header, events, isMaterialized, inheritedEventCount) {
+        // 继承段长度先归一化：宿主合法缺省（undefined/null → 0，与 toHeaderLine 的 `?? 0` 同口径），
+        // 只有非法值才会抛（非法值在宿主侧不会报错、只会写错继承段）。
+        const inherited = normalizedInheritedEventCount(header?.id, inheritedEventCount, 'persistBatch')
+        const fixed = repair(header, events, isMaterialized)
+        if (typeof header?.id === 'string') preflightOf(header.id, fixed)
+        const result = await originalPersistBatch2.call(
+          this, header, fixed, isMaterialized, inherited,
+        )
+        if (typeof header?.id === 'string') await postcheckOf(this, header.id, fixed)
+        return result
+      }
       async function materialize(meta, inheritedEventCount, events) {
-        return originalMaterialize2.call(this, meta, inheritedEventCount, repair(meta, events))
+        // 整份首次落盘：不许裁剪（isMaterialized === false）。继承段长度同样先归一化。
+        const inherited = normalizedInheritedEventCount(meta?.id, inheritedEventCount, 'materialize')
+        const fixed = repair(meta, events, false)
+        if (typeof meta?.id === 'string') preflightOf(meta.id, fixed)
+        const result = await originalMaterialize2.call(this, meta, inherited, fixed)
+        if (typeof meta?.id === 'string') await postcheckOf(this, meta.id, fixed)
+        return result
       }
-      Object.defineProperty(proto2, 'persistBatch', {
-        value: persistBatch, writable: true, configurable: true, enumerable: false,
-      })
-      if (typeof originalMaterialize2 === 'function') {
-        Object.defineProperty(proto2, 'materialize', {
-          value: materialize, writable: true, configurable: true, enumerable: false,
+      try {
+        Object.defineProperty(proto2, 'persistBatch', {
+          value: persistBatch, writable: true, configurable: true, enumerable: false,
         })
+        if (typeof originalMaterialize2 === 'function') {
+          Object.defineProperty(proto2, 'materialize', {
+            value: materialize, writable: true, configurable: true, enumerable: false,
+          })
+        }
+      } catch (error) {
+        // 挂载点不可写（冻结 / 代理拒绝 defineProperty）：先回滚已装的一半，
+        // 再**禁用窗口化** —— 装不上守卫就不许窗口化，写盘仍是真身。
+        try {
+          if (proto2.persistBatch === persistBatch) {
+            Object.defineProperty(proto2, 'persistBatch', {
+              value: originalPersistBatch2, writable: true, configurable: true, enumerable: false,
+            })
+          }
+        } catch {
+          // 回滚失败：下面 disableWindowing 仍会把窗口化停掉，正确性由它兜底。
+        }
+        return disableWindowing(
+          'install-failed',
+          `defineProperty=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
+        )
       }
-      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）')
+      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:28CB0
       return () => {
         if (proto2.persistBatch === persistBatch) {
           Object.defineProperty(proto2, 'persistBatch', {
@@ -1719,11 +3558,10 @@ export function apply(ctx, config) {
     'session-firstpaint: window skeleton write guard',
   )
   // 插件装载/重载时留一条记录，用来确认磁盘上的新代码确实被加载了。
-  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`)
+  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`) //#FSP:28FCD
 }
 
 /** 供离线自测读取的最近一次冷开时间，避免为测试导出内部状态。 */
 export function lastColdOpen() {
   return { ...coldOpen }
 }
-

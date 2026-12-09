@@ -101,7 +101,139 @@ On the real session `c6fe563f` (100,975 events / 259.52 MB JSON), read off the *
 **In plain words: the memory gains previously written into this file came from synthetic data
 and do not represent real sessions.**
 
+### Opening a large session — what actually got faster
+
+Two real wins landed and were verified on 2026-12-08 (second half).
+
+**1. `Session.create` no longer deep-freezes the seed.** `Session.create` went
+**6,964.9 ms → 679.0 ms**, and the win is **not limited to forks — the first session hits it
+too**. Mechanism: `Session.fromRestore(…, 'shared-frozen')`, with the create segment logged as
+`cost=9ms`:
+
+```
+WINDOW-FAST-RESTORE id=c6fe563f events=100975 cost=9ms
+```
+
+Before the change the same path logged `WINDOW-FAST-RESTORE-SKIP reason=no-session-class`.
+Regression: `probe-fast-restore` **61/61**.
+
+**Basis note — do not compare it with the older figures.** Today's **679.0 ms** is a *different
+basis* from the older **91 ms / 162 ms**: 679.0 ms **includes windowing preparation
+(`tryWindow`)**, while the create segment itself is `cost=9 ms` (see the
+`WINDOW-FAST-RESTORE` log above). The older values stay as they are; none of the three may be
+substituted for another.
+
+**2. The window is chosen by surface, not by a fixed 2,000.** The keep set is now
+`surface(±1) ∪ floor 300 ∪ active tail 50 ∪ last 2 events ∪ FULL types`. Measured
+`keptFull 21,134,983 B → 11,113,957 B` (**−47%**) with `keep 2000 → 300`; all **1,368** surface
+seqs are covered and `nodeMissing=0`.
+
+**Round label — `keptFull` has three values in this file, they must not be mixed.** The pair
+above (**21,134,983 B → 11,113,957 B**) belongs to the **surface-based window round** and its keep
+rule. The packed/shell round below reports a different value (**16,209,532 B / 5,907** real
+events). Each number is only valid with its round and its keep rule.
+
+The first screen is unaffected, because it is a **tail range read**, not a window read:
+`a84d0598` **154 ms**, `c6fe563f` **306 ms**.
+
+### Verified and rejected
+
+Seven routes were tested today and **do not work**. Each row is the measurement that killed it,
+kept so the same idea is not re-funded next month.
+
+| Hypothesis | Verdict (measured) |
+|---|---|
+| The write guard silently refuses batches, which is why a message cannot be sent | **Unreachable in production.** The host's `persistBatch` is `isMaterialized ? appendLines(incremental) : materialize(whole)`, and `materialize` carries `rejectExistingLog` (reject when the file already exists on disk) → the whole-log write only happens **on the first durable write of a brand-new session**, when there are no skeletons yet |
+| Trimming `data` on non-surface events in the memo saves memory | **It costs +5.6 MB** instead (580.1 → 585.7, two independent processes). The 45,786 trimmable `data` entries are already small; the space is in `message` events (24k × 2–5 KB) and FULL types (`header` 76–83 KB per event), which **cannot** be trimmed. Off by default |
+| A sidecar (store skeletons + decode only the tail) can reach 1.27 s | **Not in a single pass**: `surface.nodes` is only known after the fold, so message bodies must be kept in full → sidecar **31.1 MB per session**, deserialisation **2.5 s**. Not viable |
+| The plugin's own streaming decoder is faster | **1.5–2× slower** (**7.7 s vs the host's 5.3 s**). The host uses a private decoder that reuses one stream handle; the public API is more expensive per frame |
+| Larger frames reduce decode cost | Frame boundaries == call frequency, and the read side tolerates big frames; but it needs **write-side batching or an offline rewrite** = a **format decision**, outside the plugin's reach |
+| Hijacking the load path avoids decoding | **Architecturally impossible**: the host's `persistence.open()` decodes everything itself (**5,023 ms**); the plugin can only replace the return value of `handle.read`, by which time the cost is already paid → wired up, `open` became **8,846 ms (63% slower)**. Worse, export goes through the same open+read and **all 11,433 `tool/call.arguments` bodies came back empty (red line broken)**. **Wiring reverted** |
+| Cut the prefix flat at a compaction boundary | No: `surfaceOp.replace.startSeq` is a **forward-penetrating reference chain** — cutting at 94,770 requires 84,577, which requires 82,418, … so it needs the **reference-closure fixed point** |
+
+The common thread: the expensive work sits inside the host's `Session.create` /
+`persistence.open()`, and every plugin-side entry point runs **after** it. Where the plugin tried
+to *move* work instead of removing it (streaming decoder, sidecar, larger frames), the extra pass
+and the public per-frame API cost more than the host's private fast path. Row 6 is worse than
+slow — it silently emptied 11,433 `tool/call.arguments` bodies, so it was reverted, not tuned.
+
+### Two systemic root causes
+
+These two are not bugs in a single file; they are properties of the host contract. Everything
+below them was re-derived from them.
+
+**1. The host deep-copies a batch before it calls the write hook**
+(`dsh-session-persistence/lib/index.js:219` `snapshotJsonValue`). Every marker based on
+**object identity** — `WeakSet`, `Symbol`, an extra array property — **is gone** by the time the
+write path sees the object. This cost us **five separate failures in one day**:
+
+| Marker (all identity-based) | Result |
+|---|---|
+| skeleton marker on the event object | **73,239 → 0** after the copy |
+| `shellMinimal` | lost with the copy |
+| `shellSourceId` | lost with the copy |
+| `isSkeletonEvent` | lost with the copy |
+| `surfaceInvariantOf` | lost with the copy |
+
+The conclusion is **not** "find a better marker". It is that **the write path must not depend on
+identity at all** — it has to key by `seq`, the only field that survives the copy.
+
+**2. Semantic decisions made from byte counts or event counts break host contracts.** Two
+thresholds were tried, and both damaged state **silently** — no throw, no validation error, just a
+wrong value reaching the host:
+
+| Threshold tried | What it broke |
+|---|---|
+| **64 B** | `turn/end.reason` became `{}` → **a failed turn is reported as completed**; `goal/change.goal` became `{}` → the **goal projection reports failure** |
+| **128 characters** | a long `cwd` became an empty string; `objective` became empty |
+
+A field's **layer membership** is the only safe criterion: payload may move to a sidecar, but its
+*shape* may never be inferred from its size.
+
+### Skeleton/sidecar architecture
+
+The layering finally agreed on tonight:
+
+| Layer | Contents | Rule |
+|---|---|---|
+| **Skeleton** | placeholder only — `type` / `time` / structural slots, **no payload** | target **≤10 B/ev** |
+| **Sidecar** | payload: `content` / `arguments` / `summary` / `id` tables | stored column-wise |
+| **Access** | materialise whichever `data.xxx` a reader actually touches | surface closure + tail window |
+| **Boundary** | `boundary = min(seq of surfaceManager.nodes)`, measured **≈94,765** on `c6fe563f` | `seq >= boundary` must always return the real event; `seq < boundary` payload may be dropped |
+
+**`surfaceOp` presence is not a boundary.** A compacted log **must** keep its `surfaceOp`, so
+"has a `surfaceOp`" ≠ "is in the final surface"; the same applies to `isSurfaceEvent()` as a
+boundary predictor.
+
+Measured:
+
+| Item | Value |
+|---|---|
+| Skeleton (old implementation) | **130,903,116 B / 1,296.4 B/ev** (independent re-check, two paths byte-identical) |
+| `keptFull` — **packed/shell round** | **16,209,532 B** (**5,907** real events) |
+| Sidecar cache | **11,777,189 B**, ceiling **32 MiB** (`DSH_FIRSTPAINT_SHELL_CACHE_MAX_MB` overrides) |
+| First open / cache hit | **5.75 s / 2.14 s** (**1.44 s** of the hit is `inflate` decompressing **130.9 MB** of JSON) |
+| Heap — **event representation layer** | full resident events **574.39 MB → packed 42.54 MB (−92.6%)** |
+| Packed skeleton | **0.94 MB / 10.8 B/ev** (prefix `[0, 94,765)`) |
+| First durable write — real machine | **8.24 s** (`COMPACT-SNAPSHOT` ×10 **3,027 ms** + first append **260 ms**) |
+| First durable write — after optimisation, isolated local fixture | **1,018 ms** (materialise **1,042,415 → 94,765** times, **−91%**); **real machine not re-measured yet** |
+
+**What −92.6% does and does not mean.** It is the **event representation layer**: full resident
+events **574.39 MB → packed 42.54 MB**. It is **not the process peak**. `surface-boundary` measures
+the process peak as almost unchanged — `MODE=full` **553.2 → 551.4 MB**, `MODE=shell`
+**516.9 → 514.3 MB** — because the peak is dominated by the host's `coldLogMemo` full decode, not
+by the `log` side. Quoting −92.6% as a process-peak reduction is wrong.
+
+**Round label for `keptFull`:** **16,209,532 B / 5,907** real events is the **packed/shell** round;
+**21,134,983 → 11,113,957 B** (in *Opening a large session* above) is the **surface-based window**
+round. Both stay; they are not comparable.
+
 ### Fingerprint of this tree
+
+**This table is updated per round — citing a size/hash without its round label is meaningless.**
+
+Round **A — this batch's original landing** (the tree the earlier rows of this batch were bound
+to):
 
 | File | Size | sha256 (first 8) |
 |---|---|---|
@@ -111,8 +243,21 @@ and do not represent real sessions.**
 | `lib/compact-log.js` | 109,313 B | `92B32466` |
 | `test.mjs` | 75,117 B / 1,559 lines | `8277A12A` |
 
-Re-checked with `Get-FileHash` while this entry was written; the numbers above are the ones
-the measurements in this section are bound to.
+Round **B — 2026-12-08, second half** (the tree *Opening a large session* and *Verified and
+rejected* above were measured on):
+
+| File | Size | sha256 (first 8) |
+|---|---|---|
+| `index.js` | 79,001 B | `4A0064C0` |
+| `lib/windowed-log.js` | 148,671 B | `CA60E44A` |
+| `test.mjs` | 78,016 B | `C0A38814` |
+
+Unchanged between rounds and re-checked with `Get-FileHash` in round B: `lib/history-cap.js`
+**25,552 B / `B8815F74`**, `lib/write-guard.js` **32,828 B / `456DF740`**, `lib/compact-log.js`
+**109,313 B / `92B32466`**.
+
+Read with `Get-FileHash` in each round; every number above is valid **only inside its own
+round**.
 
 ## 0.5.9 (2026-12-08)
 

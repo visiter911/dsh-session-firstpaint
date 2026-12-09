@@ -237,7 +237,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 | `historyTrimStream` | **true** | true | 清空翻页回包里的 assistant stream（`history-cap.js:259`） |
 | `historyRewrite` | **false** | false | 改写翻页回包（**会跳页**，默认关；`history-cap.js:273`） |
 | `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:553`）。默认关：窗口语义影响所有读历史的宿主插件 |
-| `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
+| `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`），但**已降级为「下限保护」，不再是主判据**：keep 集现在按 surface 取值 = `surface(±1) ∪ floor 300 ∪ 活跃尾部 50 ∪ 最后 2 条 ∪ FULL 类型`。实测 `keep 2000 → 300`、`keptFull 21,134,983 B → 11,113,957 B（−47%）`（见 5.5）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
 | `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:574`）；与窗口化**正交** |
 | `compactEnabled` | **false** | 未配置（= false） | 列式紧凑日志开关（`index.js:473-477`）。**默认关**：ON 路径在现有回归里覆盖率为 0，理由见 `CHANGELOG.md` 0.5.9「Default off」。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量。**内存侧的实测定案**：表示层 7.14×，但生产首屏峰值只省 6.4%，且叠加 `dsh-session-title` 每次 open 的物化瞬时峰值（GB 级）→ 维持默认关（3.1、第六节 #13） |
 | `compactMinEvents` | **3000** | 未配置 | 低于该事件数不建列存（`index.js:488-494`，照抄窗口化的 `MIN_EVENTS` 门槛） |
@@ -392,6 +392,87 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 ~1.5 ms 常数（代价是每个槽位都带真身，常数更大）；但**不再需要为了「越聊越慢」而关窗口化**——
 随 n 放大的那一段已经没有了。只看首屏、之后不怎么聊的场景，窗口化仍然划算，但**理由要写对**：
 真实大会话上它省的主要是**打开速度**（11 ms vs 80 ms），首屏峰值上的内存收益并不大（见 3.1 与 5.3）。
+
+---
+
+### 5.5 打开一个 100k 会话的 13 s：**94.3% 在宿主**
+
+「插件让大会话打开变快」必须写成可分解的账，否则没法判断还剩多少空间。真机 100k 会话
+打开（约 **13 s**）的构成：
+
+| 段 | 耗时 | 归谁 |
+|---|---|---|
+| `Session.create`（clone + freeze） | **7,337.8 ms** | 宿主 |
+| `open`（全量 decode） | **4,938.7 ms** | 宿主 |
+| 尾读（首屏） | **497.7 ms** | 插件 |
+| 窗口化 | **237.8 ms** | 插件 |
+
+- √ 宿主 **94.3%**，插件 **5.7%**。
+- √ `Session.create` 那 **7.3 s 今天已被消除**：`Session.fromRestore(…, 'shared-frozen')` 实测 **6,964.9 ms → 679.0 ms**（create 段 `cost=9ms`；改前打 `WINDOW-FAST-RESTORE-SKIP reason=no-session-class`；`probe-fast-restore` 61 项全过）。
+- **口径提醒**：本次 679.0 ms 与旧轮的 91 / 162 ms **不同口径**——679.0 含**窗口化准备（`tryWindow`）开销**，create 段本身 `cost=9 ms`（见 `WINDOW-FAST-RESTORE` 日志），**不可与旧值直接比较**。
+- × 剩下 **~5 s 是宿主的全量 decode**，插件够不到——七条想绕开它的路线已全部实测证否，见 `DECISIONS.md` **D-11**。
+
+**窗口缩小不影响首屏**：keep 集改为按 `surface` 取值（`surface(±1) ∪ floor 300 ∪ 活跃尾部 50 ∪ 最后 2 条 ∪ FULL 类型`），`keep 2000 → 300`，`keptFull 21,134,983 B → 11,113,957 B（−47%）`（**surface-based window 那一轮的 keep 规则**；packed/壳路线那一轮另记 **16,209,532 B**，见 5.6，两轮不可混比）；surface **1,368** 个 seq 全部覆盖、`nodeMissing=0`。首屏走的是**尾部范围读**，与窗口大小无关：`a84d0598` **154 ms**、`c6fe563f` **306 ms**。
+
+---
+
+### 5.6 2026-12-08 晚间：两个系统性根因，与六条被证否的路线
+
+**今天落地的改动**：写路径改按 `seq` 记账（不再依赖对象身份）、边界改取 `min(surfaceManager.nodes 的 seq)`、壳（只放占位）+ 旁路（载荷）分层接线。**被证否的路线**见本节末尾。
+
+**根因 1：写盘钩子拿到的是深拷贝。** 宿主在调用写盘钩子前会深拷贝整个批次
+（`dsh-session-persistence/lib/index.js:219` `snapshotJsonValue`），所以一切基于**对象身份**的标记
+（`WeakSet` / `Symbol` / 数组属性）在写路径上**全部失效**。今天因此栽了 **5 次**：骨架标记
+**73,239 → 0**、`shellMinimal`、`shellSourceId`、`isSkeletonEvent`、`surfaceInvariantOf`。
+**结论**：写路径只能按 `seq` 记账，不能依赖对象身份。
+
+**根因 2：用「字节数 / 条数」做语义决定。** 阈值一上就破坏宿主契约，而且是**静默**的（不抛错、不报警）：
+**64 B** 让 `turn/end.reason` 变 `{}`（**失败被报成 completed**）、`goal/change.goal` 变 `{}`（goal 投影 failure）；
+**128 字符**让长 `cwd` 变空串、`objective` 变空。
+
+**今晚定下的分层**（详见 `DECISIONS.md` D-12 / D-13）：
+
+| 层 | 放什么 | 规则 |
+|---|---|---|
+| **骨架** | 占位（`type` / `time` / 结构位），**不许含载荷** | 目标 **≤10 B/ev** |
+| **旁路** | `content` / `arguments` / `summary` / `id` 表等载荷 | 列存 |
+| **访问** | 谁读 `data.xxx` 就物化谁 | surface 闭包 + 尾部窗口 |
+| **边界** | `boundary = min(surfaceManager.nodes 的 seq)` | `c6fe563f` 实测 **≈94,765**；`seq >= boundary` 必须随时可取真身，`seq < boundary` 载荷可丢 |
+
+**实测**：
+
+| 项 | 数值 |
+|---|---|
+| 骨架（旧实现） | **130,903,116 B / 1,296.4 B/ev**（独立复核，两条路径逐字节一致） |
+| `keptFull` —— **packed / 壳路线这一轮** | **16,209,532 B**（**5,907** 条真身） |
+| 旁路缓存 | **11,777,189 B**，上限 **32 MiB**（`DSH_FIRSTPAINT_SHELL_CACHE_MAX_MB` 可覆盖） |
+| 首开 / 缓存命中 | **5.75 s / 2.14 s**（其中 **inflate 1.44 s** 解压 **130.9 MB** JSON） |
+| 堆 —— **事件表示层** | 完整事件全驻留 **574.39 MB** → packed **42.54 MB（−92.6%）** |
+| packed 骨架 | **0.94 MB / 10.8 B/ev**（前缀 `[0, 94,765)`） |
+| 首写耗时 —— 真机 | **8.24 s**（`COMPACT-SNAPSHOT` ×10 **3,027 ms** + 首次 append **260 ms**） |
+| 首写耗时 —— 优化后本机隔离夹具 | **1,018 ms**（物化 **1,042,415 → 94,765** 次，**−91%**）；**真机待复测** |
+
+**−92.6% 的口径**：它是**「事件表示层」的堆**（完整事件全驻留 **574.39 MB** → packed **42.54 MB**），
+**不是进程峰值**。`surface-boundary` 实测进程峰值几乎不变：`MODE=full` **553.2 → 551.4 MB**、
+`MODE=shell` **516.9 → 514.3 MB**——峰值由宿主 `coldLogMemo` 的全量解码主导，**不在 `log` 这一侧**。
+把 −92.6% 当成「进程峰值也降了 92.6%」是错的。
+
+**`keptFull` 三个值的轮次**：**21,134,983 B → 11,113,957 B（−47%）** 是 **surface-based window 那一轮**的
+keep 规则（见 5.5）；**16,209,532 B（5,907 条真身）** 是 **packed / 壳路线这一轮**。数值都在，但**不可混比**。
+
+**窗口化门槛**：`MIN_EVENTS = 3000`（`windowed-log.js:251`）——小于 **3,000** 条的会话**不窗口化**，
+所以最小实测夹具是 **4,989** 条。
+
+**六条被证否的路线**（防重复踩坑，逐条都是实测）：
+
+| 路线 | 结论 |
+|---|---|
+| 壳事件落盘后靠形状判据识别 | × **不可行**：深拷贝后标记全丢，形状判据又被「保结构」破坏 |
+| 靠 `isSurfaceEvent()` 推边界 | × **错**：压缩日志必须保留 `surfaceOp`，有 `surfaceOp` ≠ 在最终 surface 里 |
+| 用长度 / 条数阈值做语义决定 | × **错**：**64 B / 96 / 128** 全部破坏宿主契约 |
+| 整份 `rangeRead(0, 0x7fffffff)` | × **禁止**：10 万条要 **3~5 s**，且在 **`.107`** 上导致 **17 s** 卡死 |
+| 出口断言检查全量 `[0,total)` | × **错**：`seq < boundary` 允许是壳，全量检查会**误伤并触发整段重读** |
+| 回退到宿主原实现 | × **不允许**：掩盖问题，且会**双份解码**（峰值翻倍） |
 
 ---
 

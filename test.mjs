@@ -12,11 +12,11 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { constants, zstdCompressSync } from 'node:zlib'
+import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 // ==========================================================================
 // 子进程 worker 分支（`--mem-worker <n>`）——必须留在**主测试流程之前**
@@ -31,7 +31,7 @@ import { constants, zstdCompressSync } from 'node:zlib'
 // 自己**：命中 `--mem-worker` 就先量、打印一行 JSON、`process.exit(0)`，
 // 不进主测试流程，也不 import `./index.js`（那些副作用在 worker 里纯属白做）。
 //
-// 用法：node --expose-gc test.mjs --mem-worker <n>
+// 用法：node --expose-gc test.mjs --mem-worker <n|真实会话日志副本路径>
 // 输出：最后一行 JSON `{ n, resident, skels, logLen, before, after }`
 // ==========================================================================
 
@@ -59,8 +59,8 @@ if (!existsSync(HOST_ROOT)) {
 
 /** 在纯净子进程里量一个 n 的窗口化骨架常驻堆，返回退出码。 */
 async function runMemWorker(n) {
-  if (!Number.isInteger(n) || n <= 0) {
-    console.error('用法：node --expose-gc test.mjs --mem-worker <n>')
+  if (!((typeof n === 'number' && Number.isInteger(n) && n > 0) || (typeof n === 'string' && n !== ''))) {
+    console.error('用法：node --expose-gc test.mjs --mem-worker <n|真实会话日志副本路径>')
     return 2
   }
 
@@ -115,7 +115,44 @@ async function runMemWorker(n) {
   const header = { version: 4, id: 'session-mem', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
 
   const before = gc3()
-  let events = makeLive(n, `s${n}`)
+  /**
+   * 夹具 = **真实会话副本**（用户定案 2026-12-08）。
+   *
+   * 合成会话没有真实 surface 节点 → 窗口化 `boundary` 语义退化 → 量到的形态
+   * 是假的（`skels=0/start=0`）。所以 `n` 给**字符串**时按「会话日志文件路径」
+   * 解释（主流程只读复制到 %TEMP% 的副本），解码成事件数组当 `seed`。
+   */
+  let events
+  let sessionLabel = String(n)
+  if (typeof n === 'string') {
+    const logPath = n
+    if (!existsSync(logPath)) {
+      console.error(`未找到真实会话副本：${logPath}`)
+      process.exit(3)
+    }
+    const { scanZstdFrames } = await import('./lib/range-reader.js')
+    const buffer = readFileSync(logPath)
+    events = []
+    for (const span of scanZstdFrames(buffer)) {
+      let text
+      try { text = zstdDecompressSync(buffer.subarray(span.start, span.end)).toString('utf8') } catch { continue }
+      for (const line of text.split('\n')) {
+        if (line === '') continue
+        let parsed
+        try { parsed = JSON.parse(line) } catch { continue }
+        // 第一行是 header（没有 `seq`）；其余一行一条事件。
+        if (parsed !== null && typeof parsed === 'object' && parsed.seq !== undefined) events.push(parsed)
+      }
+    }
+    // 存储日志的尾行是宿主自己的 `session/end-seed` 哨兵（`Session.create(seed)`
+    // 会重新补一条）。去掉它，`n` 才是**真实事件数**，`logLen === n + 1` 这个
+    // 既有断言口径才成立 —— 断言一个字没动，只是夹具喂进去的是真实事件。
+    while (events.length > 0 && events.at(-1).type === 'session/end-seed') events.pop()
+    n = events.length
+    sessionLabel = logPath.split(/[\\/]/u).pop().replace(/\.jsonl\.zstd$/u, '')
+  } else {
+    events = makeLive(n, `s${n}`)
+  }
   const store = new MemStore(events)
   const handle = installWindowedLog({
     sessions: store,
@@ -128,6 +165,11 @@ async function runMemWorker(n) {
   let skels = 0
   for (const e of live.log) if (isSkeletonEvent(e)) skels += 1
   const logLen = live.log.length
+  // 从**实现**取出窗口状态：骨架数必须等于
+  // `[0, start)` 减去 keep 集大小（keep 集里的 seq 并不骨架化）。
+  const windowState = live[Symbol.for('dsh.sessionFirstpaint.windowState')]
+  const startSeq = typeof windowState?.start === 'number' ? windowState.start : 0
+  const keepSize = typeof windowState?.keep?.size === 'number' ? windowState.keep.size : 0
 
   // 切断全部指向「原始完整事件数组」的引用，否则量到的是两份数据。
   events = null
@@ -136,13 +178,14 @@ async function runMemWorker(n) {
   handle.stop()
 
   const after = gc3()
-  console.log(JSON.stringify({ n, resident: after - before, skels, logLen, before, after }))
+  console.log(JSON.stringify({ n, resident: after - before, skels, logLen, before, after, startSeq, keepSize }))
   return 0
 }
 
 const MEM_WORKER_AT = process.argv.indexOf('--mem-worker')
 if (MEM_WORKER_AT !== -1) {
-  process.exit(await runMemWorker(Number(process.argv[MEM_WORKER_AT + 1])))
+  // 数字 = 合成会话；字符串 = 真实会话日志副本的路径。
+  process.exit(await runMemWorker(process.argv[MEM_WORKER_AT + 1]))
 }
 
 const { apply, lastColdOpen } = await import('./index.js')
@@ -1032,30 +1075,119 @@ if (host === undefined) {
       // 纯净进程里才是真值**。
       const selfPath = fileURLToPath(import.meta.url)
       const rows = []
-      for (const n of [10000, 50000, 100000]) {
-        const run = spawnSync(process.execPath, ['--expose-gc', selfPath, '--mem-worker', String(n)], {
-          encoding: 'utf8', timeout: 600000,
-        })
-        // worker 末尾打印一行 JSON：{ n, resident, skels, logLen, before, after }
-        const lastLine = (run.stdout ?? '').trim().split('\n').filter((l) => l !== '').at(-1)
-        let row
-        try {
-          row = JSON.parse(lastLine)
-        } catch {
-          row = undefined
+      // ---- 夹具：**真实会话只读副本**（用户定案 2026-12-08）----
+      //
+      // 合成会话是「10% surface 消息」的人造形态，没有真实 surface 节点，
+      // 窗口化 `boundary` 语义退化 → 量出来的形态是假的。所以夹具换成
+      // `~/.dsh/sessions` 里的真实会话：按体积挑三个量级（小 / 中 / 最大），
+      // **只读复制**到 %TEMP%，worker 读副本，量完删副本。
+      //
+      // 原目录 `~/.dsh/sessions` 全程只 readFileSync/statSync，一个字节都不写。
+      // 最小量级必须大于窗口化下限 `MIN_EVENTS = 3000`（低于它 `start = 0`，
+      // 根本不骨架化，量出来就是 `skels=0` 的假形态）。**文件体积只是事件数
+      // 的粗糙代理**——同样 2.5 MB 可能只有 1,600 条巨型事件（本机实测），
+      // 所以最小档按体积升序真数事件条数，取第一个 > MIN_EVENTS 的会话。
+      const sessionsRoot = join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh', 'sessions')
+      const logs = []
+      if (existsSync(sessionsRoot)) {
+        for (const workspace of readdirSync(sessionsRoot, { withFileTypes: true })) {
+          if (!workspace.isDirectory()) continue
+          const dir = join(sessionsRoot, workspace.name)
+          let entries
+          try { entries = readdirSync(dir, { withFileTypes: true }) } catch { continue }
+          for (const entry of entries) {
+            if (!entry.isDirectory()) continue
+            const path = join(dir, entry.name, 'session.v4.jsonl.zstd')
+            try {
+              const size = statSync(path).size
+              if (size > 0) logs.push({ path, size, id: entry.name })
+            } catch { /* 没有日志的会话跳过 */ }
+          }
         }
-        if (row === undefined) {
-          console.error(`     子进程 n=${n} 失败（status=${String(run.status)}）：`
-            + (run.stderr ?? '').trim().split('\n').slice(-4).join(' | '))
-          check(`n=${n} 子进程测量成功`, false, true)
-          continue
+      }
+      // ---- 选三个量级：小 / 中 / 最大 ----
+      //
+      // 最小档要**真数事件条数**（解压+数行，不 JSON.parse；单条 ~0.1~0.2 s），
+      // 因为体积不是条数的可靠代理，而 `n <= MIN_EVENTS` 的会话根本不窗口化。
+      const { scanZstdFrames } = await import('./lib/range-reader.js')
+      const countSessionEvents = (logPath) => {
+        const buffer = readFileSync(logPath)
+        let lines = 0
+        for (const span of scanZstdFrames(buffer)) {
+          let text
+          try { text = zstdDecompressSync(buffer.subarray(span.start, span.end)).toString('utf8') } catch { continue }
+          for (const line of text.split('\n')) if (line !== '') lines += 1
         }
-        rows.push(row)
-        // 测量口径自检：窗口化形态 = 2000 条全量 + (n-2000) 条骨架；
-        // logLen 比 n 多 1 是宿主的 `session/end-seed` 哨兵（`Session.create`
-        // 追加，已单独核实），不是漏算。
-        check(`n=${n} 量到的是窗口化骨架形态（skels=${row.skels}, logLen=${row.logLen}）`,
-          row.skels === n - 2000 && row.logLen === n + 1, true)
+        return Math.max(0, lines - 1) // 第一行是 header
+      }
+      logs.sort((left, right) => left.size - right.size)
+      const largest = logs.at(-1)
+      let smallest
+      for (const item of logs) {
+        if (item.size < 3 * 1048576) continue // 更小的档实测全是 <3000 条，不值得解压
+        if (countSessionEvents(item.path) > 3000) { smallest = item; break }
+      }
+      if (smallest === undefined) {
+        // 本机没有 > `MIN_EVENTS` 的真实会话：**明确报出来**，小量级空着，
+        // 用「中 / 最大」顶上（断言一个字不动，量到什么报什么）。
+        console.error('     本机没有 > 3000 条的真实会话：小量级缺失，改用最大的几个')
+      }
+      const halfSize = largest === undefined ? 0 : largest.size / 2
+      const middle = logs.reduce(
+        (best, item) => (Math.abs(item.size - halfSize) < Math.abs(best.size - halfSize) ? item : best),
+        logs[0] ?? { size: 0, id: '', path: '' },
+      )
+      const picked = []
+      for (const item of [smallest, middle, largest]) {
+        if (item !== undefined && item.path !== '' && !picked.some((hit) => hit.id === item.id)) picked.push(item)
+      }
+      if (picked.length === 0) {
+        console.error(`     未找到真实会话：${sessionsRoot}（本机没有可用会话，无法量真实形态）`)
+      } else {
+        console.log('     夹具（真实会话只读副本）：'
+          + picked.map((item) => `${item.id.replace(/^session-/u, '').slice(0, 8)} ${(item.size / 1048576).toFixed(1)}MB`).join(' / '))
+      }
+      const fixtureDir = mkdtempSync(join(tmpdir(), 'fp-real-session-'))
+      try {
+        for (const item of picked) {
+          // 只读复制：源只读，副本写 %TEMP%。
+          const label = item.id.replace(/^session-/u, '').slice(0, 8)
+          const copy = join(fixtureDir, `fixture-${label}.jsonl.zstd`)
+          writeFileSync(copy, readFileSync(item.path))
+          // worker 收到的是**副本路径**（字符串分支 = 真实会话），
+          // 每个量级仍在**全新子进程**里量（理由见上）。
+          const run = spawnSync(process.execPath, ['--expose-gc', selfPath, '--mem-worker', copy], {
+            encoding: 'utf8', timeout: 600000,
+          })
+          // worker 末尾打印一行 JSON：{ n, session, resident, skels, logLen, before, after }
+          const lastLine = (run.stdout ?? '').trim().split('\n').filter((l) => l !== '').at(-1)
+          let row
+          try {
+            row = JSON.parse(lastLine)
+          } catch {
+            row = undefined
+          }
+          if (row === undefined) {
+            console.error(`     子进程 ${label} 失败（status=${String(run.status)}）：`
+              + (run.stderr ?? '').trim().split('\n').slice(-4).join(' | '))
+            check(`${label} 子进程测量成功`, false, true)
+            continue
+          }
+          rows.push(row)
+          // 测量口径自检：骨架数必须与**实现**的窗口形态一致
+          // —— `skels === start - keep.size`（`[0, start)` 里除 keep 集外全是骨架），
+          // 且必须真的发生了骨架化（`skels > 0`）。
+          // 不再写死 2000：窗口现在由 surface 节点 + `keepFloorEvents` 决定。
+          // logLen 比 n 多 1 是宿主的 `session/end-seed` 哨兵，不是漏算
+          // （真实会话副本里那条哨兵在喂进去之前已剥掉，n = 真实事件数）。
+          check(`n=${row.n} 量到的是窗口化骨架形态（skels=${row.skels}, start=${row.startSeq}, keep=${row.keepSize}, logLen=${row.logLen}）`,
+            row.skels === row.startSeq - row.keepSize
+              && row.skels > 0
+              && row.logLen === row.n + 1, true)
+        }
+      } finally {
+        // 跑完删掉 %TEMP% 副本（源目录从未被写）。
+        rmSync(fixtureDir, { recursive: true, force: true })
       }
       const mb = (r) => r.resident / 1048576
       const slope = rows.length >= 2
