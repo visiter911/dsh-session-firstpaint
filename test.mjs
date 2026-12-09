@@ -1474,7 +1474,7 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   const { installSlimMemo } = await import('./lib/slim-memo.js')
   const { installSurfaceBody, seedLooksSlim } = await import('./lib/surface-body-patch.js')
   const { SurfaceBodyLoader, SURFACE_LOADED } = await import('./lib/surface-body.js')
-  const { installWriteGuard, isPlaceholderBody } = await import('./lib/write-guard.js')
+  const { installWriteGuard, isPlaceholderBody, writeGuardInstallStats } = await import('./lib/write-guard.js')
   const { installHistoryCap } = await import('./lib/history-cap.js')
 
   const root = mkdtempSync(join(tmpdir(), 'firstpaint-refill-'))
@@ -1655,7 +1655,12 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
       const stop1 = installWriteGuard({ persistence: writer, sessionsRoot: root, diag: () => {} })
       const afterFirst = FakeWriter.prototype.persistBatch
       const stop2 = installWriteGuard({ persistence: writer, sessionsRoot: root, diag: () => {} })
-      check('二次安装不叠包（PATCHED 真的赋值了）', FakeWriter.prototype.persistBatch === afterFirst, true)
+      check('二次安装先摘旧闭包、再装新包装（不再是空 disposer）',
+        FakeWriter.prototype.persistBatch !== afterFirst
+          && writeGuardInstallStats().detached > 0
+          && FakeWriter.prototype[Symbol.for('dsh.sessionFirstpaint.writeGuard')]?.wrapped
+            === FakeWriter.prototype.persistBatch,
+        true)
 
       let threw
       try {
