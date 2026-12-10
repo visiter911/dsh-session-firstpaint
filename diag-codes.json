@@ -5,7 +5,7 @@
   "files": {
     "index.js": {
       "bytes": 180596,
-      "sha256": "c55104041da16282bdf544115f5895c6e52ad2558fa2e5bb58cf9c9bd6c077c4"
+      "sha256": "54d328b52761860effe06a3232cc5b7fc89dbbd317155ea6a1b8efda42beb710"
     },
     "lib/base-seq.js": {
       "bytes": 6286,
@@ -84,16 +84,16 @@
       "sha256": "41f0428985ea97a272481349ccb4a7577d9b8937a1cb29e77e81235bac3b4a91"
     },
     "lib/packed-shell.js": {
-      "bytes": 113047,
-      "sha256": "1bd8cc1f783c86218a3acd58912fc90078da66a1382709171f9732acaa5ed0ff"
+      "bytes": 112201,
+      "sha256": "2f7d7444cf60eed7d6cf5e75124882e6f640b4694cb1060d706b8442ca26e1c7"
     },
     "lib/prefetch.js": {
       "bytes": 22604,
       "sha256": "54c08389fc84e3e8eb3b65906597983abb6c09c6cebf5ce323afeeff93943438"
     },
     "lib/profile.js": {
-      "bytes": 130740,
-      "sha256": "d1a40b89ab7def318f0da9efa8eca4d9f5147606e93d7630684095c3ec2a5968"
+      "bytes": 134864,
+      "sha256": "97d17affd112695a2dd08be94414c02055fde7cc1b793fbeee9e1ac56a25e5b7"
     },
     "lib/query-fast.js": {
       "bytes": 68992,
@@ -116,8 +116,8 @@
       "sha256": "ca3c3f2e24828ef2d4e2b2360af8581971095d11776a2afdade6cc1e74d6a9a4"
     },
     "lib/shell-contract.js": {
-      "bytes": 54505,
-      "sha256": "1debafbb2f7a55d3b7c5b5cf1d42ff3edc2947469670ad4945301312fde97d5e"
+      "bytes": 58845,
+      "sha256": "0913a56b6323b159158cffb256012273bd1ef98c8df472be672186ca2db6dcd9"
     },
     "lib/shell-shape.js": {
       "bytes": 35352,
@@ -157,7 +157,7 @@
     },
     "lib/windowed-log.js": {
       "bytes": 481945,
-      "sha256": "530fa4ed338ebd2e817f7f152357d492454498b31a53771c3b0166e6a0e44140"
+      "sha256": "9d2fcac4cd8a2c2c488b9ad3e5ba3351744971915dab3684901f7d11e2a57d4e"
     },
     "lib/write-guard.js": {
       "bytes": 88463,
@@ -471,804 +471,804 @@
       "reason": "SFP-SHELL-DATA-INVALID",
       "source": "throw shellFailure('SFP-SHELL-DATA-INVALID', 'non-message event carries array data', { type, seq: event.seq }) //#FSP:046CB"
     },
-    "F0153B": {
+    "F019BC": {
       "file": "lib/profile.js",
-      "byteOffset": 5435,
-      "line": 129,
-      "slotLine": 129,
+      "byteOffset": 6588,
+      "line": 149,
+      "slotLine": 149,
       "column": 3,
       "function": "emitSuppressedStats",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-CATCH-SUPPRESSED-STATS",
-      "source": "diag(`SFP-CATCH-SUPPRESSED-STATS total=${total} top=${top === '' ? 'none' : top} trigger=${trigger ?? 'manual'}`) //#FSP:0153B"
+      "source": "diag(`SFP-CATCH-SUPPRESSED-STATS total=${total} top=${top === '' ? 'none' : top} trigger=${trigger ?? 'manual'}`) //#FSP:019BC"
     },
-    "F01716": {
+    "F01C41": {
       "file": "lib/profile.js",
-      "byteOffset": 5910,
-      "line": 142,
-      "slotLine": 142,
+      "byteOffset": 7233,
+      "line": 164,
+      "slotLine": 164,
       "column": 3,
       "function": "noteSuppressed",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-CATCH-SUPPRESSED",
-      "source": "diag(`SFP-CATCH-SUPPRESSED code=${code} total=${table[code]} detail=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:01716"
+      "source": "diag(`SFP-CATCH-SUPPRESSED code=${code} total=${table[code]} detail=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:01C41"
     },
-    "F06576": {
+    "F06C7F": {
       "file": "lib/profile.js",
-      "byteOffset": 25974,
-      "line": 620,
-      "slotLine": 620,
+      "byteOffset": 27775,
+      "line": 642,
+      "slotLine": 642,
       "column": 3,
       "function": "noteShellCacheGap",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`[F06576]  ${code} ${detail} at=lib/profile.js:${where} count=${count}`) //#FSP:06576"
+      "source": "diag(`[F06576]  ${code} ${detail} at=lib/profile.js:${where} count=${count}`) //#FSP:06C7F"
     },
-    "F08CA0": {
+    "F09481": {
       "file": "lib/profile.js",
-      "byteOffset": 36000,
-      "line": 836,
-      "slotLine": 836,
+      "byteOffset": 38017,
+      "line": 858,
+      "slotLine": 858,
       "column": 5,
       "function": "isShellShape",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellWithRepair:shell-shape', { //#FSP:08CA0"
+      "source": "throw new ProfileShellError('decodeShellWithRepair:shell-shape', { //#FSP:09481"
     },
-    "F094DD": {
+    "F09CE6": {
       "file": "lib/profile.js",
-      "byteOffset": 38109,
-      "line": 876,
-      "slotLine": 876,
-      "column": 5,
-      "function": "pendingArtifactOf",
-      "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:094DD"
-    },
-    "F09614": {
-      "file": "lib/profile.js",
-      "byteOffset": 38420,
-      "line": 887,
-      "slotLine": 887,
-      "column": 5,
-      "function": "pendingArtifactOf",
-      "kind": "throw",
-      "source": "throw shellFail('decodeShellArtifactImpl:stat', { id, via, reason: 'stat-error' }, error) //#FSP:09614"
-    },
-    "F0972F": {
-      "file": "lib/profile.js",
-      "byteOffset": 38703,
-      "line": 891,
-      "slotLine": 891,
-      "column": 5,
-      "function": "pendingArtifactOf",
-      "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:0972F"
-    },
-    "F0980D": {
-      "file": "lib/profile.js",
-      "byteOffset": 38925,
+      "byteOffset": 40166,
       "line": 898,
       "slotLine": 898,
+      "column": 5,
+      "function": "pendingArtifactOf",
+      "kind": "throw",
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:09CE6"
+    },
+    "F09E28": {
+      "file": "lib/profile.js",
+      "byteOffset": 40488,
+      "line": 909,
+      "slotLine": 909,
+      "column": 5,
+      "function": "pendingArtifactOf",
+      "kind": "throw",
+      "source": "throw shellFail('decodeShellArtifactImpl:stat', { id, via, reason: 'stat-error' }, error) //#FSP:09E28"
+    },
+    "F09F47": {
+      "file": "lib/profile.js",
+      "byteOffset": 40775,
+      "line": 913,
+      "slotLine": 913,
+      "column": 5,
+      "function": "pendingArtifactOf",
+      "kind": "throw",
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:09F47"
+    },
+    "F0A02C": {
+      "file": "lib/profile.js",
+      "byteOffset": 41004,
+      "line": 920,
+      "slotLine": 920,
       "column": 3,
       "function": "pendingArtifactOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-PENDING id=${String(id)} via=${via} events=0`) //#FSP:0980D"
+      "source": "diag(`SHELLDECODE-PENDING id=${String(id)} via=${via} events=0`) //#FSP:0A02C"
     },
-    "F0A0C3": {
+    "F0A917": {
       "file": "lib/profile.js",
-      "byteOffset": 41155,
-      "line": 951,
-      "slotLine": 951,
+      "byteOffset": 43287,
+      "line": 973,
+      "slotLine": 973,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-REBUILD reason=${cache.rebuildReason} id=${String(id)} via=${via}` //#FSP:0A0C3"
+      "source": "diag(`SHELLCACHE-REBUILD reason=${cache.rebuildReason} id=${String(id)} via=${via}` //#FSP:0A917"
     },
-    "F0A1E6": {
+    "F0AA3F": {
       "file": "lib/profile.js",
-      "byteOffset": 41446,
-      "line": 956,
-      "slotLine": 956,
+      "byteOffset": 43583,
+      "line": 978,
+      "slotLine": 978,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0A1E6"
+      "source": "diag( //#FSP:0AA3F"
     },
-    "F0A7C3": {
+    "F0B037": {
       "file": "lib/profile.js",
-      "byteOffset": 42947,
-      "line": 983,
-      "slotLine": 983,
+      "byteOffset": 45111,
+      "line": 1005,
+      "slotLine": 1005,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-SKIP reason=${reason} size=${cache.fileSize ?? '?'} id=${String(id)} via=${via}`) //#FSP:0A7C3"
+      "source": "diag(`SHELLCACHE-SKIP reason=${reason} size=${cache.fileSize ?? '?'} id=${String(id)} via=${via}`) //#FSP:0B037"
     },
-    "F0A8B7": {
+    "F0B130": {
       "file": "lib/profile.js",
-      "byteOffset": 43191,
-      "line": 988,
-      "slotLine": 988,
-      "column": 5,
-      "function": "reportShellCacheOutcome",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLCACHE-SKIP reason=${cache.skipReason} id=${String(id)}${cache.skipError ? ` detail=${cache.skipError}` : ''} via=${via}`) //#FSP:0A8B7"
-    },
-    "F0AB29": {
-      "file": "lib/profile.js",
-      "byteOffset": 43817,
-      "line": 997,
-      "slotLine": 997,
-      "column": 5,
-      "function": "reportShellCacheOutcome",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLCACHE-DEFERRED id=${String(id)} size=${cache.fileSize ?? '?'} via=${via}`) //#FSP:0AB29"
-    },
-    "F0AE1A": {
-      "file": "lib/profile.js",
-      "byteOffset": 44570,
+      "byteOffset": 45360,
       "line": 1010,
       "slotLine": 1010,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0AE1A"
+      "source": "diag(`SHELLCACHE-SKIP reason=${cache.skipReason} id=${String(id)}${cache.skipError ? ` detail=${cache.skipError}` : ''} via=${via}`) //#FSP:0B130"
     },
-    "F0C3FF": {
+    "F0B3AB": {
       "file": "lib/profile.js",
-      "byteOffset": 50175,
-      "line": 1129,
-      "slotLine": 1129,
+      "byteOffset": 45995,
+      "line": 1019,
+      "slotLine": 1019,
+      "column": 5,
+      "function": "reportShellCacheOutcome",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`SHELLCACHE-DEFERRED id=${String(id)} size=${cache.fileSize ?? '?'} via=${via}`) //#FSP:0B3AB"
+    },
+    "F0B6A9": {
+      "file": "lib/profile.js",
+      "byteOffset": 46761,
+      "line": 1032,
+      "slotLine": 1032,
+      "column": 5,
+      "function": "reportShellCacheOutcome",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:0B6A9"
+    },
+    "F0CD05": {
+      "file": "lib/profile.js",
+      "byteOffset": 52485,
+      "line": 1151,
+      "slotLine": 1151,
       "column": 3,
       "function": "registerShellProvenanceFingerprint",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-REG key=${key.slice(0, 48)} source=${sourceId} by=fingerprint n=${provenanceRegistrations.length}`) //#FSP:0C3FF"
+      "source": "diag(`PROVENANCE-REG key=${key.slice(0, 48)} source=${sourceId} by=fingerprint n=${provenanceRegistrations.length}`) //#FSP:0CD05"
     },
-    "F0C92A": {
+    "F0D245": {
       "file": "lib/profile.js",
-      "byteOffset": 51498,
-      "line": 1150,
-      "slotLine": 1150,
+      "byteOffset": 53829,
+      "line": 1172,
+      "slotLine": 1172,
       "column": 5,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROFILE-SKIP open-not-found on ${typeName(persistence)}`) //#FSP:0C92A"
+      "source": "diag(`PROFILE-SKIP open-not-found on ${typeName(persistence)}`) //#FSP:0D245"
     },
-    "F0D05E": {
+    "F0D99A": {
       "file": "lib/profile.js",
-      "byteOffset": 53342,
-      "line": 1183,
-      "slotLine": 1183,
+      "byteOffset": 55706,
+      "line": 1205,
+      "slotLine": 1205,
       "column": 5,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-LOAD-DEDUPE-MISSING",
-      "source": "diag(`SFP-LOAD-DEDUPE-MISSING provided=${typeof loadDedupe} note=open(read) 将不去重（每次各解一遍）`) //#FSP:0D05E"
+      "source": "diag(`SFP-LOAD-DEDUPE-MISSING provided=${typeof loadDedupe} note=open(read) 将不去重（每次各解一遍）`) //#FSP:0D99A"
     },
-    "F0D5C9": {
+    "F0DF1D": {
       "file": "lib/profile.js",
-      "byteOffset": 54729,
-      "line": 1207,
-      "slotLine": 1207,
+      "byteOffset": 57117,
+      "line": 1229,
+      "slotLine": 1229,
       "column": 7,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SHELLDECODE-WARM ok=module') //#FSP:0D5C9"
+      "source": "diag('SHELLDECODE-WARM ok=module') //#FSP:0DF1D"
     },
-    "F0D615": {
+    "F0DF6B": {
       "file": "lib/profile.js",
-      "byteOffset": 54805,
-      "line": 1209,
-      "slotLine": 1209,
+      "byteOffset": 57195,
+      "line": 1231,
+      "slotLine": 1231,
       "column": 7,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-WARM-FAILED phase=module msg=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:0D615"
+      "source": "diag(`SHELLDECODE-WARM-FAILED phase=module msg=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:0DF6B"
     },
-    "F0E6EC": {
+    "F0F11F": {
       "file": "lib/profile.js",
-      "byteOffset": 59116,
-      "line": 1295,
-      "slotLine": 1295,
+      "byteOffset": 61727,
+      "line": 1319,
+      "slotLine": 1319,
       "column": 5,
       "function": "dropTrimmedMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=${shellGateReason} phase=install`) //#FSP:0E6EC"
+      "source": "diag(`SHELLDECODE-SKIP reason=${shellGateReason} phase=install`) //#FSP:0F11F"
     },
-    "F0E7C9": {
+    "F0F1FF": {
       "file": "lib/profile.js",
-      "byteOffset": 59337,
-      "line": 1298,
-      "slotLine": 1298,
+      "byteOffset": 61951,
+      "line": 1322,
+      "slotLine": 1322,
       "column": 5,
       "function": "dropTrimmedMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-LAZY-ARMED eventState=${EVENT_STATE_EXTENSIBLE} payload=extensible`) //#FSP:0E7C9"
+      "source": "diag(`SHELLDECODE-LAZY-ARMED eventState=${EVENT_STATE_EXTENSIBLE} payload=extensible`) //#FSP:0F1FF"
     },
-    "F10EE0": {
+    "F119D9": {
       "file": "lib/profile.js",
-      "byteOffset": 69344,
-      "line": 1493,
-      "slotLine": 1493,
-      "column": 7,
-      "function": "logRouteOnce",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLDECODE-DENY ${idPart} ${msPart} by=${row.by === '' ? 'unknown' : row.by}${extra ?? ''}`) //#FSP:10EE0"
-    },
-    "F110A0": {
-      "file": "lib/profile.js",
-      "byteOffset": 69792,
-      "line": 1502,
-      "slotLine": 1502,
-      "column": 9,
-      "function": "logRouteOnce",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-SHELL-ROUTE-OVERRIDE",
-      "source": "diag(`SFP-SHELL-ROUTE-OVERRIDE by=${by === '' ? 'unknown' : by}${extra ?? ''}`) //#FSP:110A0"
-    },
-    "F1116F": {
-      "file": "lib/profile.js",
-      "byteOffset": 69999,
-      "line": 1507,
-      "slotLine": 1507,
-      "column": 9,
-      "function": "logRouteOnce",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-CALLER by=${by === '' ? 'unknown' : by} n=1${extra ?? ''}`) //#FSP:1116F"
-    },
-    "F11236": {
-      "file": "lib/profile.js",
-      "byteOffset": 70198,
-      "line": 1510,
-      "slotLine": 1510,
-      "column": 9,
-      "function": "logRouteOnce",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLDECODE-ROUTE-LOG-CAP 明细上限 ${ROUTE_LOG_DETAIL_MAX} 条已到，其余签名只入 SUM`) //#FSP:11236"
-    },
-    "F1133D": {
-      "file": "lib/profile.js",
-      "byteOffset": 70461,
+      "byteOffset": 72153,
       "line": 1517,
       "slotLine": 1517,
       "column": 7,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:1133D"
+      "source": "diag(`SHELLDECODE-DENY ${idPart} ${msPart} by=${row.by === '' ? 'unknown' : row.by}${extra ?? ''}`) //#FSP:119D9"
     },
-    "F114EC": {
+    "F11BA2": {
       "file": "lib/profile.js",
-      "byteOffset": 70892,
+      "byteOffset": 72610,
       "line": 1526,
       "slotLine": 1526,
+      "column": 9,
+      "function": "logRouteOnce",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-SHELL-ROUTE-OVERRIDE",
+      "source": "diag(`SFP-SHELL-ROUTE-OVERRIDE by=${by === '' ? 'unknown' : by}${extra ?? ''}`) //#FSP:11BA2"
+    },
+    "F11C76": {
+      "file": "lib/profile.js",
+      "byteOffset": 72822,
+      "line": 1531,
+      "slotLine": 1531,
+      "column": 9,
+      "function": "logRouteOnce",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`SHELLDECODE-${kind}-CALLER by=${by === '' ? 'unknown' : by} n=1${extra ?? ''}`) //#FSP:11C76"
+    },
+    "F11D40": {
+      "file": "lib/profile.js",
+      "byteOffset": 73024,
+      "line": 1534,
+      "slotLine": 1534,
+      "column": 9,
+      "function": "logRouteOnce",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`SHELLDECODE-ROUTE-LOG-CAP 明细上限 ${ROUTE_LOG_DETAIL_MAX} 条已到，其余签名只入 SUM`) //#FSP:11D40"
+    },
+    "F11E4E": {
+      "file": "lib/profile.js",
+      "byteOffset": 73294,
+      "line": 1541,
+      "slotLine": 1541,
+      "column": 7,
+      "function": "logRouteOnce",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:11E4E"
+    },
+    "F12006": {
+      "file": "lib/profile.js",
+      "byteOffset": 73734,
+      "line": 1550,
+      "slotLine": 1550,
       "column": 7,
       "function": "flushRouteSummaries",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:114EC"
+      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:12006"
     },
-    "F11741": {
+    "F12265": {
       "file": "lib/profile.js",
-      "byteOffset": 71489,
-      "line": 1536,
-      "slotLine": 1536,
+      "byteOffset": 74341,
+      "line": 1560,
+      "slotLine": 1560,
       "column": 7,
       "function": "flushRouteSummaries",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`[F0F932]  ${code} total=${acct[code]} at=lib/profile.js:flushRouteSummaries`) //#FSP:11741"
+      "source": "diag(`[F11741]  ${code} total=${acct[code]} at=lib/profile.js:flushRouteSummaries`) //#FSP:12265"
     },
-    "F11CAE": {
+    "F127F0": {
       "file": "lib/profile.js",
-      "byteOffset": 72878,
-      "line": 1566,
-      "slotLine": 1566,
+      "byteOffset": 75760,
+      "line": 1590,
+      "slotLine": 1590,
       "column": 5,
       "function": "mb",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:11CAE"
+      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:127F0"
     },
-    "F127A6": {
+    "F13315": {
       "file": "lib/profile.js",
-      "byteOffset": 75686,
-      "line": 1611,
-      "slotLine": 1611,
+      "byteOffset": 78613,
+      "line": 1635,
+      "slotLine": 1635,
       "column": 53,
       "function": "flushVendorWarnings",
       "kind": "diag",
       "callee": "diag",
-      "source": "for (const line of list.splice(0, list.length)) diag(String(line)) //#FSP:127A6"
+      "source": "for (const line of list.splice(0, list.length)) diag(String(line)) //#FSP:13315"
     },
-    "F1382E": {
+    "F143E7": {
       "file": "lib/profile.js",
-      "byteOffset": 79918,
-      "line": 1685,
-      "slotLine": 1685,
+      "byteOffset": 82919,
+      "line": 1709,
+      "slotLine": 1709,
       "column": 9,
       "function": "decodeShellArtifact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SLOW phase=decode via=${via} id=${String(id)} ms=${softMs} action=wait`) //#FSP:1382E"
+      "source": "diag(`SHELLDECODE-SLOW phase=decode via=${via} id=${String(id)} ms=${softMs} action=wait`) //#FSP:143E7"
     },
-    "F13CB0": {
+    "F14885": {
       "file": "lib/profile.js",
-      "byteOffset": 81072,
-      "line": 1713,
-      "slotLine": 1713,
+      "byteOffset": 84101,
+      "line": 1737,
+      "slotLine": 1737,
       "column": 7,
       "function": "decodeShellArtifact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:13CB0"
+      "source": "diag( //#FSP:14885"
     },
-    "F13D95": {
+    "F1496F": {
       "file": "lib/profile.js",
-      "byteOffset": 81301,
-      "line": 1718,
-      "slotLine": 1718,
+      "byteOffset": 84335,
+      "line": 1742,
+      "slotLine": 1742,
       "column": 7,
       "function": "decodeShellArtifact",
       "kind": "throw",
-      "source": "throw shellFail('decodeShellArtifact:decode', { id, via }, error) //#FSP:13D95"
+      "source": "throw shellFail('decodeShellArtifact:decode', { id, via }, error) //#FSP:1496F"
     },
-    "F14ADB": {
+    "F156FB": {
       "file": "lib/profile.js",
-      "byteOffset": 84699,
-      "line": 1788,
-      "slotLine": 1788,
+      "byteOffset": 87803,
+      "line": 1812,
+      "slotLine": 1812,
       "column": 9,
       "function": "call",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REPAIR reason=no-shell useCache=false id=${String(id)} via=${via}`) //#FSP:14ADB"
+      "source": "diag(`SHELLDECODE-REPAIR reason=no-shell useCache=false id=${String(id)} via=${via}`) //#FSP:156FB"
     },
-    "F14BB4": {
+    "F157D7": {
       "file": "lib/profile.js",
-      "byteOffset": 84916,
-      "line": 1791,
-      "slotLine": 1791,
-      "column": 9,
-      "function": "call",
-      "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:14BB4"
-    },
-    "F14D05": {
-      "file": "lib/profile.js",
-      "byteOffset": 85253,
-      "line": 1799,
-      "slotLine": 1799,
-      "column": 49,
-      "function": "call",
-      "kind": "throw",
-      "source": "if (error instanceof ProfileShellError) throw error //#FSP:14D05"
-    },
-    "F14D5A": {
-      "file": "lib/profile.js",
-      "byteOffset": 85338,
-      "line": 1801,
-      "slotLine": 1801,
-      "column": 9,
-      "function": "call",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag( //#FSP:14D5A"
-    },
-    "F14F5A": {
-      "file": "lib/profile.js",
-      "byteOffset": 85850,
-      "line": 1810,
-      "slotLine": 1810,
-      "column": 13,
-      "function": "call",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`SHELLDECODE-RETRY reason=path-rotated id=${String(id)} via=${via} path=${String(next).slice(0, 160)}`) //#FSP:14F5A"
-    },
-    "F15021": {
-      "file": "lib/profile.js",
-      "byteOffset": 86049,
+      "byteOffset": 88023,
       "line": 1815,
       "slotLine": 1815,
       "column": 9,
       "function": "call",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:15021"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:157D7"
     },
-    "F15101": {
+    "F15930": {
       "file": "lib/profile.js",
-      "byteOffset": 86273,
-      "line": 1824,
-      "slotLine": 1824,
+      "byteOffset": 88368,
+      "line": 1823,
+      "slotLine": 1823,
+      "column": 49,
+      "function": "call",
+      "kind": "throw",
+      "source": "if (error instanceof ProfileShellError) throw error //#FSP:15930"
+    },
+    "F15987": {
+      "file": "lib/profile.js",
+      "byteOffset": 88455,
+      "line": 1825,
+      "slotLine": 1825,
+      "column": 9,
+      "function": "call",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:15987"
+    },
+    "F15B90": {
+      "file": "lib/profile.js",
+      "byteOffset": 88976,
+      "line": 1834,
+      "slotLine": 1834,
+      "column": 13,
+      "function": "call",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`SHELLDECODE-RETRY reason=path-rotated id=${String(id)} via=${via} path=${String(next).slice(0, 160)}`) //#FSP:15B90"
+    },
+    "F15C5C": {
+      "file": "lib/profile.js",
+      "byteOffset": 89180,
+      "line": 1839,
+      "slotLine": 1839,
+      "column": 9,
+      "function": "call",
+      "kind": "throw",
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:15C5C"
+    },
+    "F15D45": {
+      "file": "lib/profile.js",
+      "byteOffset": 89413,
+      "line": 1848,
+      "slotLine": 1848,
       "column": 5,
       "function": "call",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:15101"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:15D45"
     },
-    "F154A5": {
+    "F160FD": {
       "file": "lib/profile.js",
-      "byteOffset": 87205,
-      "line": 1844,
-      "slotLine": 1844,
+      "byteOffset": 90365,
+      "line": 1868,
+      "slotLine": 1868,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:154A5"
+      "source": "diag( //#FSP:160FD"
     },
-    "F16E28": {
+    "F17ADC": {
       "file": "lib/profile.js",
-      "byteOffset": 93736,
-      "line": 1936,
-      "slotLine": 1936,
+      "byteOffset": 96988,
+      "line": 1960,
+      "slotLine": 1960,
       "column": 9,
       "function": "phaseMark",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:lazy', { //#FSP:16E28"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:lazy', { //#FSP:17ADC"
     },
-    "F17761": {
+    "F1843A": {
       "file": "lib/profile.js",
-      "byteOffset": 96097,
-      "line": 1973,
-      "slotLine": 1973,
+      "byteOffset": 99386,
+      "line": 1997,
+      "slotLine": 1997,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-LAZY id=${String(id)} via=${via} events=${events.length} eventState=${eventState} payload=extensible`) //#FSP:17761"
+      "source": "diag(`SHELLDECODE-LAZY id=${String(id)} via=${via} events=${events.length} eventState=${eventState} payload=extensible`) //#FSP:1843A"
     },
-    "F17D99": {
+    "F18A8B": {
       "file": "lib/profile.js",
-      "byteOffset": 97689,
-      "line": 1998,
-      "slotLine": 1998,
+      "byteOffset": 101003,
+      "line": 2022,
+      "slotLine": 2022,
       "column": 30,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (cover !== undefined) diag(`SURFACE-COVER nodes=${cover.nodes} covered=${cover.covered} missing=${cover.missing}`) //#FSP:17D99"
+      "source": "if (cover !== undefined) diag(`SURFACE-COVER nodes=${cover.nodes} covered=${cover.covered} missing=${cover.missing}`) //#FSP:18A8B"
     },
-    "F17E07": {
+    "F18AFA": {
       "file": "lib/profile.js",
-      "byteOffset": 97799,
-      "line": 1999,
-      "slotLine": 1999,
+      "byteOffset": 101114,
+      "line": 2023,
+      "slotLine": 2023,
       "column": 5,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:17E07"
+      "source": "diag( //#FSP:18AFA"
     },
-    "F182CB": {
+    "F18FCC": {
       "file": "lib/profile.js",
-      "byteOffset": 99019,
-      "line": 2013,
-      "slotLine": 2013,
+      "byteOffset": 102348,
+      "line": 2037,
+      "slotLine": 2037,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:182CB"
+      "source": "diag( //#FSP:18FCC"
     },
-    "F184F1": {
+    "F191F9": {
       "file": "lib/profile.js",
-      "byteOffset": 99569,
-      "line": 2020,
-      "slotLine": 2020,
+      "byteOffset": 102905,
+      "line": 2044,
+      "slotLine": 2044,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:184F1"
+      "source": "diag( //#FSP:191F9"
     },
-    "F18656": {
+    "F19364": {
       "file": "lib/profile.js",
-      "byteOffset": 99926,
-      "line": 2026,
-      "slotLine": 2026,
+      "byteOffset": 103268,
+      "line": 2050,
+      "slotLine": 2050,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:18656"
+      "source": "diag( //#FSP:19364"
     },
-    "F19510": {
+    "F1A268": {
       "file": "lib/profile.js",
-      "byteOffset": 103696,
-      "line": 2100,
-      "slotLine": 2100,
+      "byteOffset": 107112,
+      "line": 2124,
+      "slotLine": 2124,
       "column": 11,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new TypeError(`read offset must be a non-negative safe integer, got ${String(offset)}`) //#FSP:19510"
+      "source": "throw new TypeError(`read offset must be a non-negative safe integer, got ${String(offset)}`) //#FSP:1A268"
     },
-    "F195CA": {
+    "F1A325": {
       "file": "lib/profile.js",
-      "byteOffset": 103882,
-      "line": 2103,
-      "slotLine": 2103,
+      "byteOffset": 107301,
+      "line": 2127,
+      "slotLine": 2127,
       "column": 11,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new TypeError(`read length must be a non-negative safe integer, got ${String(length)}`) //#FSP:195CA"
+      "source": "throw new TypeError(`read length must be a non-negative safe integer, got ${String(length)}`) //#FSP:1A325"
     },
-    "F19EA4": {
+    "F1AC24": {
       "file": "lib/profile.js",
-      "byteOffset": 106148,
-      "line": 2140,
-      "slotLine": 2140,
+      "byteOffset": 109604,
+      "line": 2164,
+      "slotLine": 2164,
       "column": 9,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: read-only shell handle does not support append（壳 seed 句柄只读）') //#FSP:19EA4"
+      "source": "throw new Error('session-firstpaint: read-only shell handle does not support append（壳 seed 句柄只读）') //#FSP:1AC24"
     },
-    "F19F49": {
+    "F1ACCC": {
       "file": "lib/profile.js",
-      "byteOffset": 106313,
-      "line": 2143,
-      "slotLine": 2143,
+      "byteOffset": 109772,
+      "line": 2167,
+      "slotLine": 2167,
       "column": 9,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: read-only shell handle does not support flush（壳 seed 句柄只读）') //#FSP:19F49"
+      "source": "throw new Error('session-firstpaint: read-only shell handle does not support flush（壳 seed 句柄只读）') //#FSP:1ACCC"
     },
-    "F1A214": {
+    "F1AFA1": {
       "file": "lib/profile.js",
-      "byteOffset": 107028,
-      "line": 2153,
-      "slotLine": 2153,
+      "byteOffset": 110497,
+      "line": 2177,
+      "slotLine": 2177,
       "column": 9,
       "function": "openShell",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-CLOSE id=${String(id)} shim=yes forwarded=no lease=none`) //#FSP:1A214"
+      "source": "diag(`WRITEPATH-CLOSE id=${String(id)} shim=yes forwarded=no lease=none`) //#FSP:1AFA1"
     },
-    "F1AE5A": {
+    "F1BC25": {
       "file": "lib/profile.js",
-      "byteOffset": 110170,
-      "line": 2215,
-      "slotLine": 2215,
+      "byteOffset": 113701,
+      "line": 2239,
+      "slotLine": 2239,
       "column": 5,
       "function": "phaseReq",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REQUIRE-PHASE id=${id} phase=${phase} ms=${(now() - startedAt).toFixed(0)}${extra}`) //#FSP:1AE5A"
+      "source": "diag(`SHELLDECODE-REQUIRE-PHASE id=${id} phase=${phase} ms=${(now() - startedAt).toFixed(0)}${extra}`) //#FSP:1BC25"
     },
-    "F1AFB1": {
+    "F1BD84": {
       "file": "lib/profile.js",
-      "byteOffset": 110513,
-      "line": 2223,
-      "slotLine": 2223,
+      "byteOffset": 114052,
+      "line": 2247,
+      "slotLine": 2247,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REQUIRE-START id=${dbgId} via=requireStoredLog route=${options?.route ?? 'allow'}`) //#FSP:1AFB1"
+      "source": "diag(`SHELLDECODE-REQUIRE-START id=${dbgId} via=requireStoredLog route=${options?.route ?? 'allow'}`) //#FSP:1BD84"
     },
-    "F1B3B8": {
+    "F1C19C": {
       "file": "lib/profile.js",
-      "byteOffset": 111544,
-      "line": 2240,
-      "slotLine": 2240,
+      "byteOffset": 115100,
+      "line": 2264,
+      "slotLine": 2264,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:pending', { //#FSP:1B3B8"
+      "source": "throw new ProfileShellError('requireShellStored:pending', { //#FSP:1C19C"
     },
-    "F1B811": {
+    "F1C608": {
       "file": "lib/profile.js",
-      "byteOffset": 112657,
-      "line": 2259,
-      "slotLine": 2259,
+      "byteOffset": 116232,
+      "line": 2283,
+      "slotLine": 2283,
       "column": 7,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=stat id=${String(id)} ${String(error?.message ?? error).slice(0, 120)}`) //#FSP:1B811"
+      "source": "diag(`SHELLDECODE-SKIP reason=stat id=${String(id)} ${String(error?.message ?? error).slice(0, 120)}`) //#FSP:1C608"
     },
-    "F1B88B": {
+    "F1C683": {
       "file": "lib/profile.js",
-      "byteOffset": 112779,
-      "line": 2260,
-      "slotLine": 2260,
+      "byteOffset": 116355,
+      "line": 2284,
+      "slotLine": 2284,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1B88B"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1C683"
     },
-    "F1BA70": {
+    "F1C874": {
       "file": "lib/profile.js",
-      "byteOffset": 113264,
-      "line": 2272,
-      "slotLine": 2272,
+      "byteOffset": 116852,
+      "line": 2296,
+      "slotLine": 2296,
       "column": 9,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1BA70"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1C874"
     },
-    "F1BBE7": {
+    "F1C9F3": {
       "file": "lib/profile.js",
-      "byteOffset": 113639,
-      "line": 2280,
-      "slotLine": 2280,
+      "byteOffset": 117235,
+      "line": 2304,
+      "slotLine": 2304,
       "column": 7,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=artifact-unreadable id=${String(id)} path=${String(file).slice(0, 160)}`) //#FSP:1BBE7"
+      "source": "diag(`SHELLDECODE-SKIP reason=artifact-unreadable id=${String(id)} path=${String(file).slice(0, 160)}`) //#FSP:1C9F3"
     },
-    "F1BC62": {
+    "F1CA6F": {
       "file": "lib/profile.js",
-      "byteOffset": 113762,
-      "line": 2281,
-      "slotLine": 2281,
+      "byteOffset": 117359,
+      "line": 2305,
+      "slotLine": 2305,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1BC62"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1CA6F"
     },
-    "F1BD45": {
+    "F1CB59": {
       "file": "lib/profile.js",
-      "byteOffset": 113989,
-      "line": 2288,
-      "slotLine": 2288,
+      "byteOffset": 117593,
+      "line": 2312,
+      "slotLine": 2312,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1BD45"
+      "source": "diag( //#FSP:1CB59"
     },
-    "F1BED4": {
+    "F1CCEF": {
       "file": "lib/profile.js",
-      "byteOffset": 114388,
-      "line": 2295,
-      "slotLine": 2295,
+      "byteOffset": 117999,
+      "line": 2319,
+      "slotLine": 2319,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1BED4"
+      "source": "diag( //#FSP:1CCEF"
     },
-    "F1D57E": {
+    "F1E407": {
       "file": "lib/profile.js",
-      "byteOffset": 120190,
-      "line": 2405,
-      "slotLine": 2405,
+      "byteOffset": 123911,
+      "line": 2429,
+      "slotLine": 2429,
       "column": 9,
       "function": "heapDeltaMb",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1D57E"
+      "source": "diag( //#FSP:1E407"
     },
-    "F1DB3F": {
+    "F1E9DD": {
       "file": "lib/profile.js",
-      "byteOffset": 121663,
-      "line": 2426,
-      "slotLine": 2426,
+      "byteOffset": 125405,
+      "line": 2450,
+      "slotLine": 2450,
       "column": 11,
       "function": "heapDeltaMb",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-OPEN-SLOW",
-      "source": "diag(`SFP-OPEN-SLOW id=${key} ms=${totalMs.toFixed(0)} phase=${cycle.route ?? 'unknown'} decode=${cycle.decodeMs.toFixed(0)} io=${ioMs.toFixed(0)} by=${by === '' ? 'unknown' : by}`) //#FSP:1DB3F"
+      "source": "diag(`SFP-OPEN-SLOW id=${key} ms=${totalMs.toFixed(0)} phase=${cycle.route ?? 'unknown'} decode=${cycle.decodeMs.toFixed(0)} io=${ioMs.toFixed(0)} by=${by === '' ? 'unknown' : by}`) //#FSP:1E9DD"
     },
-    "F1E0DF": {
+    "F1EF9E": {
       "file": "lib/profile.js",
-      "byteOffset": 123103,
-      "line": 2459,
-      "slotLine": 2459,
+      "byteOffset": 126878,
+      "line": 2483,
+      "slotLine": 2483,
       "column": 9,
       "function": "isFullRead",
       "kind": "throw",
-      "source": "throw error //#FSP:1E0DF"
+      "source": "throw error //#FSP:1EF9E"
     },
-    "F1E20C": {
+    "F1F0D2": {
       "file": "lib/profile.js",
-      "byteOffset": 123404,
-      "line": 2466,
-      "slotLine": 2466,
+      "byteOffset": 127186,
+      "line": 2490,
+      "slotLine": 2490,
       "column": 13,
       "function": "isFullRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1E20C"
+      "source": "diag( //#FSP:1F0D2"
     },
-    "F1EA4F": {
+    "F1F945": {
       "file": "lib/profile.js",
-      "byteOffset": 125519,
-      "line": 2514,
-      "slotLine": 2514,
+      "byteOffset": 129349,
+      "line": 2538,
+      "slotLine": 2538,
       "column": 15,
       "function": "isFullRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1EA4F"
+      "source": "diag( //#FSP:1F945"
     },
-    "F1EF4F": {
+    "F1FE69": {
       "file": "lib/profile.js",
-      "byteOffset": 126799,
-      "line": 2550,
-      "slotLine": 2550,
+      "byteOffset": 130665,
+      "line": 2574,
+      "slotLine": 2574,
       "column": 3,
       "function": "isFullRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1EF4F"
+      "source": "diag( //#FSP:1FE69"
     },
-    "F1F37B": {
+    "F202AD": {
       "file": "lib/profile.js",
-      "byteOffset": 127867,
-      "line": 2574,
-      "slotLine": 2574,
+      "byteOffset": 131757,
+      "line": 2598,
+      "slotLine": 2598,
       "column": 5,
       "function": "installQueryProbe",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-SKIP readSurface/readSession not found on ${typeName(sessionQuery)}`) //#FSP:1F37B"
+      "source": "diag(`QUERY-SKIP readSurface/readSession not found on ${typeName(sessionQuery)}`) //#FSP:202AD"
     },
-    "F1F820": {
+    "F207FA": {
       "file": "lib/profile.js",
-      "byteOffset": 129056,
-      "line": 2607,
-      "slotLine": 2607,
+      "byteOffset": 133114,
+      "line": 2633,
+      "slotLine": 2633,
       "column": 11,
       "function": "timed",
       "kind": "throw",
-      "source": "throw error //#FSP:1F820"
+      "source": "throw error //#FSP:207FA"
     },
-    "F1F8D7": {
+    "F208BB": {
       "file": "lib/profile.js",
-      "byteOffset": 129239,
-      "line": 2617,
-      "slotLine": 2617,
+      "byteOffset": 133307,
+      "line": 2643,
+      "slotLine": 2643,
       "column": 5,
       "function": "timed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-SKIP no methods installed on ${typeName(sessionQuery)}`) //#FSP:1F8D7"
+      "source": "diag(`QUERY-SKIP no methods installed on ${typeName(sessionQuery)}`) //#FSP:208BB"
     },
-    "F1F944": {
+    "F2092C": {
       "file": "lib/profile.js",
-      "byteOffset": 129348,
-      "line": 2621,
-      "slotLine": 2621,
+      "byteOffset": 133420,
+      "line": 2647,
+      "slotLine": 2647,
       "column": 3,
       "function": "timed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-ARMED ${installed.map(item => item.method).join('/')}`) //#FSP:1F944"
+      "source": "diag(`QUERY-ARMED ${installed.map(item => item.method).join('/')}`) //#FSP:2092C"
     },
-    "F1FD8F": {
+    "F20D96": {
       "file": "lib/profile.js",
-      "byteOffset": 130447,
-      "line": 2652,
-      "slotLine": 2652,
+      "byteOffset": 134550,
+      "line": 2678,
+      "slotLine": 2678,
       "column": 5,
       "function": "report",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1FD8F"
+      "source": "diag( //#FSP:20D96"
     },
     "FA0138D": {
       "file": "lib/fast-load.js",
@@ -3213,75 +3213,75 @@
       "callee": "diag",
       "source": "diag( //#FSP:065F4"
     },
-    "P1308D": {
+    "P12EF1": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 77965,
-      "line": 1572,
-      "slotLine": 1572,
+      "byteOffset": 77553,
+      "line": 1584,
+      "slotLine": 1584,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellNeedsFetchError( //#FSP:1308D"
+      "source": "throw new ShellNeedsFetchError( //#FSP:12EF1"
     },
-    "P13214": {
+    "P1306F": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 78356,
-      "line": 1581,
-      "slotLine": 1581,
+      "byteOffset": 77935,
+      "line": 1593,
+      "slotLine": 1593,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:13214"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:1306F"
     },
-    "P1348C": {
+    "P132DC": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 78988,
-      "line": 1592,
-      "slotLine": 1592,
+      "byteOffset": 78556,
+      "line": 1604,
+      "slotLine": 1604,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:1348C"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:132DC"
     },
-    "P13877": {
+    "P136B7": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 79991,
-      "line": 1608,
-      "slotLine": 1608,
+      "byteOffset": 79543,
+      "line": 1620,
+      "slotLine": 1620,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:13877"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:136B7"
     },
-    "P18E01": {
+    "P18BB3": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 101889,
-      "line": 2031,
-      "slotLine": 2031,
+      "byteOffset": 101299,
+      "line": 2046,
+      "slotLine": 2046,
       "column": 7,
       "function": "materializeFrom",
       "kind": "throw",
-      "source": "throw new ShellNeedsFetchError( //#FSP:18E01"
+      "source": "throw new ShellNeedsFetchError( //#FSP:18BB3"
     },
-    "P1905E": {
+    "P18E00": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 102494,
-      "line": 2047,
-      "slotLine": 2047,
+      "byteOffset": 101888,
+      "line": 2062,
+      "slotLine": 2062,
       "column": 9,
       "function": "accept",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:1905E"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:18E00"
     },
-    "P19224": {
+    "P18FBD": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 102948,
-      "line": 2056,
-      "slotLine": 2056,
+      "byteOffset": 102333,
+      "line": 2071,
+      "slotLine": 2071,
       "column": 9,
       "function": "accept",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:19224"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:18FBD"
     },
     "PR01F85": {
       "file": "lib/prefetch.js",
@@ -5191,7 +5191,7 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-SNAPSHOT-PREFIX-SHELL-SKIP",
-      "source": "diag(`[W38C39]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:398D0"
+      "source": "diag(`[W398D0]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:398D0"
     },
     "W39A4C": {
       "file": "lib/windowed-log.js",
@@ -6880,8 +6880,8 @@
         "lib/compact-view.js:363",
         "lib/compact-view.js:417",
         "lib/profile.js:73",
-        "lib/profile.js:133",
-        "lib/profile.js:142",
+        "lib/profile.js:153",
+        "lib/profile.js:164",
         "lib/write-guard.js:62",
         "lib/write-guard.js:76",
         "lib/write-guard.js:125"
@@ -6892,8 +6892,8 @@
       "count": 3,
       "sites": [
         "lib/profile.js:103",
-        "lib/profile.js:116",
-        "lib/profile.js:129"
+        "lib/profile.js:134",
+        "lib/profile.js:149"
       ]
     },
     "SFP-COLUMNS-REBUILD-SKIP": {
@@ -7025,7 +7025,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/profile.js:2009"
+        "lib/profile.js:2033"
       ]
     },
     "SFP-DECOMPACT-NO-RECORD": {
@@ -7128,7 +7128,7 @@
       "count": 2,
       "sites": [
         "index.js:2996",
-        "lib/profile.js:1183"
+        "lib/profile.js:1205"
       ]
     },
     "SFP-LOG-SHAPE-UNEXPECTED": {
@@ -7166,9 +7166,9 @@
       "declared": true,
       "count": 3,
       "sites": [
-        "lib/profile.js:2376",
-        "lib/profile.js:2426",
-        "lib/profile.js:2427"
+        "lib/profile.js:2400",
+        "lib/profile.js:2450",
+        "lib/profile.js:2451"
       ]
     },
     "SFP-PACKED": {
@@ -7221,7 +7221,7 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:242",
-        "lib/packed-shell.js:1401"
+        "lib/packed-shell.js:1413"
       ]
     },
     "SFP-PACKED-PAYLOAD-IN-SHELL": {
@@ -7229,7 +7229,7 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:244",
-        "lib/packed-shell.js:681"
+        "lib/packed-shell.js:688"
       ]
     },
     "SFP-PACKED-PREFIX-FETCH-SKIPPED": {
@@ -7282,7 +7282,7 @@
       "sites": [
         "lib/packed-shell.js:218",
         "lib/packed-shell.js:576",
-        "lib/packed-shell.js:1191",
+        "lib/packed-shell.js:1198",
         "lib/windowed-log.js:8247"
       ]
     },
@@ -7724,7 +7724,7 @@
       "declared": true,
       "count": 1,
       "sites": [
-        "lib/profile.js:1502"
+        "lib/profile.js:1526"
       ]
     },
     "SFP-SHELL-SHAPE-LEGIT-EMPTY": {
