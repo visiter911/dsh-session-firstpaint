@@ -934,14 +934,48 @@ const diagBuffer = []
 let diagFlushTimer = null
 let diagBytesSinceRotate = 0
 
-/** 把缓冲行一次性追加到日志文件；失败就丢掉这批，绝不影响主流程。 */
-function flushDiag() {
-  if (diagBuffer.length === 0) return
-  const lines = diagBuffer.splice(0, diagBuffer.length).join('')
+/**
+ * 环形缓冲上限 / **保留头部**条数（D-R4 #1）。
+ *
+ * 失败风暴（一批写盘逐条 diag、或一次打开连续失败）时，旧实现
+ * `splice(0, length - 512)` 会把**最早的行挤掉** —— 而失败根因恰恰通常就是第一条。
+ * 现在保留**头部 32 行**（根因 / 首次失败）+ 尾部最近 480 行，只裁中间，并把
+ * 被裁条数记到 `diagDropped`；下一次 flush 先写一行
+ * `SFP-DIAG-BUFFER-DROPPED dropped=… kept=… head=…` 再写本批（见 `flushDiag`）。
+ *
+ * 为什么头部是 32：一次会话打开的关键阶段行（WINDOW / INDEX / FASTLOAD / …）
+ * 一般 < 20 行，32 足够覆盖"第一段根因"，同时仍给尾部留 480 行窗口。
+ */
+const DIAG_BUFFER_MAX = 512
+const DIAG_BUFFER_HEAD = 32
+
+/** 溢出时被裁掉的条数（下一次 flush 出收据后归零）。 */
+let diagDropped = 0
+
+/** 关键码同步直写也失败（文件 + stderr 都不可用）的次数 —— 可见计数，不是静默。 */
+let diagCriticalWriteFailures = 0
+
+/**
+ * 关键码：**绕过缓冲同步直写**（D-R4 #1）。
+ *
+ * `*-REFUSED` / `*-DENY` / `*-FAIL(ED)` / `*-MISS` 是"为什么失败"的唯一记录。
+ * 它们不能依赖 250 ms 防抖 timer（进程崩了就没有下一次 flush），也不能被缓冲
+ * 溢出裁掉。命中即同步落盘（先把已缓冲的行 flush 掉，保证文件里时间顺序不乱）。
+ */
+const CRITICAL_DIAG_RE = /-(?:REFUSE|REFUSED|DENY|FAIL|FAILED|MISS)\b/
+
+/**
+ * 把一段已格式化文本同步追加到日志文件；失败返回 `false`（绝不影响主流程）。
+ *
+ * @param {string} payload - 已带时间戳/换行的文本。
+ * @returns {boolean} 是否写成功。
+ */
+function appendDiagSync(payload) {
+  if (payload === '') return true
   try {
     const path = diagPath()
-    appendFileSync(path, lines)
-    diagBytesSinceRotate += lines.length
+    appendFileSync(path, payload)
+    diagBytesSinceRotate += payload.length
     // 轮转只在确实超过阈值时做一次，而不是每次写都 statSync。
     if (diagBytesSinceRotate > 512 * 1024) {
       diagBytesSinceRotate = 0
@@ -951,9 +985,27 @@ function flushDiag() {
         // 文件不存在：无需轮转。
       }
     }
+    return true
   } catch {
-    // 诊断失败不影响主流程。
+    return false
   }
+}
+
+/** 把缓冲行一次性追加到日志文件；失败就丢掉这批，绝不影响主流程。 */
+function flushDiag() {
+  if (diagBuffer.length === 0 && diagDropped === 0) return
+  // ## 溢出收据先于本批落盘（D-R4 #1）
+  //
+  // 时间顺序：被裁的行都属于「上一次 flush 之后」，所以收据放在本批**前面**
+  // 正好说明"这批之前丢了 n 行"。带上 kept/head 让读日志的人知道缓冲窗口口径。
+  let receipt = ''
+  if (diagDropped > 0) {
+    receipt = `${new Date().toISOString()} SFP-DIAG-BUFFER-DROPPED dropped=${diagDropped}`
+      + ` kept=${DIAG_BUFFER_MAX} head=${DIAG_BUFFER_HEAD}\n`
+    diagDropped = 0
+  }
+  const lines = diagBuffer.splice(0, diagBuffer.length).join('')
+  appendDiagSync(receipt + lines)
 }
 
 /**
@@ -988,21 +1040,100 @@ function readTrail() {
   }))
 }
 
-/** 追加一行诊断（纯内存操作，调用方可以放心放在关键路径上）。 */
+/**
+ * 追加一行诊断。
+ *
+ * ## 关键码**同步直写**，其余进环形缓冲（D-R4 #1）
+ *
+ * 普通行走 250 ms 防抖批量落盘（避免关键路径同步 I/O）。但 `*-REFUSE(ED)` /
+ * `*-DENY` / `*-FAIL(ED)` / `*-MISS` 是"为什么失败"的唯一记录：它们不能等 timer
+ * （进程崩溃就没机会了），也不能被缓冲溢出裁掉 —— 命中即 `flushDiag()` 把此前
+ * 的行落盘、再同步追加本行，保证文件里时间顺序不乱。
+ *
+ * ## 溢出不丢最早的行（D-R4 #1）
+ *
+ * 见 {@link DIAG_BUFFER_HEAD}：保留头部 + 尾部，只裁中间，裁掉的条数进
+ * `diagDropped`，下一次 flush 出 `SFP-DIAG-BUFFER-DROPPED` 收据。
+ *
+ * @param {string} line - 诊断正文（不带时间戳）。
+ * @returns {void}
+ */
 function diag(line) { //#FSP:0AF9C
   // 观测自身的输出不进轨迹，否则会把自己淹没。
   if (!line.startsWith('STALL ') && !line.startsWith('GC ')) {
     const space = line.indexOf(' ')
     noteTrail(space < 0 ? line : line.slice(0, space))
   }
-  diagBuffer.push(`${new Date().toISOString()} ${line}\n`)
-  if (diagBuffer.length > 512) diagBuffer.splice(0, diagBuffer.length - 512)
+  const formatted = `${new Date().toISOString()} ${line}\n`
+  if (CRITICAL_DIAG_RE.test(line)) {
+    // 先把已缓冲的行落盘（否则本行会插在更早的行前面，时间顺序错乱）。
+    flushDiag()
+    if (appendDiagSync(formatted)) return
+    // 文件都写不了（磁盘满 / 权限）：退到 stderr —— 关键码**绝不允许无声消失**。
+    diagCriticalWriteFailures += 1
+    try {
+      process.stderr.write(formatted)
+    } catch {
+      // stderr 也不可用：已无任何记录通道，失败次数进 `diagCriticalWriteFailures`
+      // （`diagBufferStatsOf()` 可读），不让这次丢失变成完全静默。
+      diagCriticalWriteFailures += 1
+    }
+    return
+  }
+  diagBuffer.push(formatted)
+  if (diagBuffer.length > DIAG_BUFFER_MAX) {
+    // 保留头部 DIAG_BUFFER_HEAD 行 + 尾部，只裁中间；被裁条数记账。
+    const excess = diagBuffer.length - DIAG_BUFFER_MAX
+    diagBuffer.splice(DIAG_BUFFER_HEAD, excess)
+    diagDropped += excess
+  }
   if (diagFlushTimer !== null) return
   diagFlushTimer = setTimeout(() => {
     diagFlushTimer = null
     flushDiag()
   }, 250)
   if (typeof diagFlushTimer.unref === 'function') diagFlushTimer.unref()
+}
+
+/**
+ * 离线探针缝：把一行送进**同一条** `diag` 通道（不经过插件上下文）。
+ *
+ * 存在的唯一理由：`diagBuffer` 的溢出/关键码语义必须能被离线探针**确定性地**
+ * 压测（D-R4 验收 ①②）。运行时零调用点（`grep 'diagProbe('` 只命中 tools/）。
+ *
+ * @param {string} line - 诊断正文。
+ * @returns {void}
+ */
+export function diagProbe(line) {
+  diag(String(line))
+}
+
+/**
+ * 离线探针缝：立即落盘当前缓冲（等价于 250 ms 定时器那一次 flush）。
+ *
+ * @returns {void}
+ */
+export function flushDiagProbe() {
+  if (diagFlushTimer !== null) {
+    clearTimeout(diagFlushTimer)
+    diagFlushTimer = null
+  }
+  flushDiag()
+}
+
+/**
+ * 诊断缓冲计数快照（探针 / 线上排查用）。
+ *
+ * @returns {{ buffered: number, dropped: number, max: number, head: number, criticalWriteFailures: number }} 快照。
+ */
+export function diagBufferStatsOf() {
+  return {
+    buffered: diagBuffer.length,
+    dropped: diagDropped,
+    max: DIAG_BUFFER_MAX,
+    head: DIAG_BUFFER_HEAD,
+    criticalWriteFailures: diagCriticalWriteFailures,
+  }
 }
 
 /** 卡顿采样间隔：比一帧略长，足以区分「正常调度」与「主线程被占」。 */
