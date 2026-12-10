@@ -16,7 +16,11 @@ lib/release-holders.js
 lib/scan-index.js
 
 # 本地审计与一次性物料，不进仓库
-tools/
+# 例外：验收探针（probe-*.mjs / gate-real.mjs）是**契约**，必须入库——
+# 否则每次验收都要临时拷 tools/，结果不可复现（2026-12-10 教训）。
+tools/*
+!tools/probe-*.mjs
+!tools/gate-real.mjs
 *-AUDIT.md
 *AUDIT*.md
 REDACT-AUDIT.md
