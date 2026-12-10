@@ -1040,6 +1040,48 @@ function readTrail() {
   }))
 }
 
+/** 同一时刻只允许一次 STALL 采样（避免长卡时连环采样自激）。 */
+const stallSampleState = { busy: false }
+
+/**
+ * STALL 触发的一次性 CPU 采样，结果作为 `stack=…` 附到 STALL 行。
+ *
+ * 用 `lib/sample.js` 的**有界窗口**设计：默认 10ms 采样窗口 + 采完立即 stop。
+ *
+ * ## 代价（已实测，如实记录）
+ *
+ * 一次 `sampleOnce` 的主线程阻塞约 **45ms**（inspector 启停 + `Profiler.stop` 汇总，
+ * 持久会话版本同样 ≈44ms），高于最初设想的 30ms。这不影响结论：
+ * 它**只在 STALL 真的发生时触发**（不是热路径），一次 5,227ms 的卡顿付 45ms
+ * 换到"谁占的主线程"的栈归因是划算的——**仅诊断用，不做任何业务决策**。
+ *
+ * @param {number} stallMs - 本次观测到的阻塞时长（只用做日志标签）。
+ * @returns {Promise<string>} ` stack=<热点函数排行 | 原生调用者>`；采样不可用时为 ` stack=(none)`。
+ */
+async function sampleForStall(stallMs) {
+  if (stallSampleState.busy) return ' stack=(busy)'
+  stallSampleState.busy = true
+  try {
+    const lines = []
+    await sampleOnce({
+      diag: (line) => lines.push(line),
+      label: `stall+${stallMs}ms`,
+      // 有界窗口：10ms 足以抓住这段阻塞的热点；加上 inspector 启停，每次 STALL
+      // 约 45ms 主线程开销（仅在 STALL 发生时付，仅诊断用，见上面的「代价」）。
+      windowMs: 10,
+    })
+    const sampleLine = lines.find(line => line.startsWith('SAMPLE '))
+    const callers = lines.filter(line => line.startsWith('CALLERS '))
+    const top = sampleLine === undefined ? '' : (sampleLine.match(/\btop=(.*)$/u)?.[1] ?? '')
+    const parts = []
+    if (top !== '' && top !== 'none') parts.push(top)
+    if (callers.length > 0) parts.push(callers.join(' '))
+    return ` stack=${parts.length === 0 ? '(none)' : parts.join(' | ')}`
+  } finally {
+    stallSampleState.busy = false
+  }
+}
+
 /**
  * 追加一行诊断。
  *
@@ -3057,6 +3099,9 @@ export function apply(ctx, config) {
       stallMs: config?.stallThresholdMs,
       gcMs: config?.gcThresholdMs,
       trail: readTrail,
+      // 接上 onStall：STALL 只有 heap+trail 无法归因到具体调用；这里触发一次性
+      // CPU 采样（有界 10ms 窗口），热点排行作为 `stack=` 附到 STALL 行。
+      onStall: sampleForStall,
     }),
     'session-firstpaint: stall attribution',
   )
