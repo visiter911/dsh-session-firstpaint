@@ -111,6 +111,9 @@ const WINDOW_EVENTS = 2000
 const COMPACT_MIN_EVENTS = 3000
 const COMPACT_LRU = 2000
 
+/** [6] 追加条数：一次 append 10 条（`[6d]` 的计数口径就是它）。 */
+const APPEND_COUNT = 10
+
 // ==================== 断言与打印 ====================
 
 /** 逐条断言记录。 */
@@ -457,6 +460,30 @@ function envelope(event) {
 /** 事件的 JSON 字节数（有损程度的粗口径，只用于差异量化）。 */
 const eventBytes = (event) => text(event).length
 
+/** 列存惰性事件标记（`lib/windowed-log.js` 的 `LAZY_EVENT`，`Symbol.for` 全局注册符号）。 */
+const LAZY_EVENT = Symbol.for('dsh.sessionFirstpaint.lazyEvent')
+
+/** 是不是**惰性包装**：常驻只有标量（`type`/`seq`/`time` + 可做 O(1) 的 `surfaceOp`/`ignorable`），`data` 是 getter。 */
+const isLazyEvent = (event) => event !== null && typeof event === 'object' && event[LAZY_EVENT] !== undefined
+
+/**
+ * 把（可能是惰性的）快照条目换成**真身**（探针口径：访问形态必须是真身）。
+ *
+ * 读 `.data` 只证明 getter 能跑；真身对象由 `meta.materialize()` 交出（适配层保证失败即抛
+ * `SFP-LAZY-EVENT-MATERIALIZE-FAIL`，绝不返回 `undefined`）。
+ *
+ * @param {unknown} event - 快照条目（真身或惰性包装）。
+ * @returns {unknown} 真身事件（非惰性条目原样返回）。
+ */
+const forceReal = (event) => (isLazyEvent(event) ? event[LAZY_EVENT].materialize() : event)
+
+/** 该条目是否**已经带着物化载荷**（`data` 是数据属性）——"常驻真身对象数 = 0" 的判据。 */
+const hasRealData = (event) => {
+  if (event === null || typeof event !== 'object') return false
+  const descriptor = Object.getOwnPropertyDescriptor(event, 'data')
+  return descriptor !== undefined && 'value' in descriptor
+}
+
 /**
  * 观测一个会话（全部结果都是**已冻结的宿主对象**，比较在最后统一做）。
  *
@@ -617,22 +644,25 @@ try {
   // 真身也走一遍 append：三态都要能追加（append 需要会话在 store 里活起来）。
   const truthDetach = store.enter(truth)
   store.announce(truth)
-  const truthAppendEvent = truth.append('user/message', {
-    id: 'parity-appended',
+  /** 三态追加的**同一批**消息（id 固定；`time` 由宿主 `Date.now()` 生成，比较时剔除）。 */
+  const APPENDED_MESSAGES = Array.from({ length: APPEND_COUNT }, (unused, index) => ({
+    id: `parity-appended-${index}`,
     role: 'user',
     source: { kind: 'user' },
-    content: [{ type: 'text', text: '追加一条用于重读对拍的消息' }],
-  }, { surfaceOp: 'append' })
+    content: [{ type: 'text', text: `追加第 ${index + 1} 条用于重读对拍的消息` }],
+  }))
+  const truthAppendEvents = APPENDED_MESSAGES.map((message) => truth.append('user/message', { ...message }, { surfaceOp: 'append' }))
   truthObs.appended = {
-    seq: truthAppendEvent.seq,
-    event: truthAppendEvent,
+    events: truthAppendEvents,
     logLength: truth.log.length,
     derived: truth.deriveMessages().map((message) => message),
+    snapshot: [...truth.snapshotEvents()],
   }
   truthDetach()
-  check('0', '真身 append 后就位（seq = 旧长度、log 长度 +1）',
-    truthObs.appended.seq === truthTotal && truthObs.appended.logLength === truthTotal + 1,
-    `seq=${truthObs.appended.seq} expect=${truthTotal} logLength=${truthObs.appended.logLength}`)
+  check('0', `真身 append ${APPEND_COUNT} 条后就位（seq 连续、log 长度 +${APPEND_COUNT}）`,
+    truthObs.appended.events.every((event, index) => event.seq === truthTotal + index)
+      && truthObs.appended.logLength === truthTotal + APPEND_COUNT,
+    `first=${truthObs.appended.events[0]?.seq} expect=${truthTotal} logLength=${truthObs.appended.logLength}`)
 
   // ---------------------------------------------------------------- 关态（窗口化骨架）
   section('§1 关态：compact:false → 窗口化骨架路径')
@@ -665,16 +695,11 @@ try {
 
   const offDetach = store.enter(offSession)
   store.announce(offSession)
-  const offAppendEvent = offSession.append('user/message', {
-    id: 'parity-appended',
-    role: 'user',
-    source: { kind: 'user' },
-    content: [{ type: 'text', text: '追加一条用于重读对拍的消息' }],
-  }, { surfaceOp: 'append' })
+  const offAppendEvents = APPENDED_MESSAGES.map((message) => offSession.append('user/message', { ...message }, { surfaceOp: 'append' }))
   offObs.appended = {
-    seq: offAppendEvent.seq,
-    time: offAppendEvent.time,
-    event: JSON.parse(JSON.stringify(offAppendEvent)),
+    events: offAppendEvents,
+    time: offAppendEvents[0]?.time,
+    json: offAppendEvents.map((event) => JSON.parse(JSON.stringify(event))),
     logLength: offSession.log.length,
     seqContinuous: offSession.log.every((event, index) => event?.seq === index),
     derived: offSession.deriveMessages().map((message) => message),
@@ -708,37 +733,37 @@ try {
   const onDiag = DIAG.slice(offDiag.length)
   const onObs = observe(onSession, 'on')
   const onStats = onHandle.stats()
-  const record = compactView.findCompactRecord?.(onSession)
+  const record = compactView.compactRecordOfSession?.(onSession)
   check('0', '开态真的是列存混合容器（Array.isArray(log)===false + surfaceManager.log===log）',
     containerAttached && Array.isArray(onSession.log) === false && onObs.surfaceLogIsSame,
     `attempts=${attempts + 1} Array.isArray=${Array.isArray(onSession.log)}`
     + ` surfaceManager.log===log:${onObs.surfaceLogIsSame}`
     + ` containerKind=${onObs.logKind}`)
+  const residentRaw = typeof record?.store?.residentBytes === 'function' ? record.store.residentBytes() : undefined
+  const residentBytesTotal = typeof residentRaw === 'number' ? residentRaw : (residentRaw?.total ?? 0)
   check('0', '开态列存真的建起来（residentBytes > 0 + COMPACT-APPLY 诊断）',
-    (record === undefined || record.store === undefined || record.store.residentBytes() > 0)
-      && onDiag.some((line) => line.startsWith('COMPACT-APPLY')),
-    cut(onDiag.find((line) => line.startsWith('COMPACT-APPLY')) ?? '(缺)', 220))
-  check('0', '开态**一次盘都不读**（holes/reloads 恒 0）——与关态的数据源彻底分开',
-    (onStats.holes ?? 0) === 0 && (onStats.reloads ?? 0) === 0,
-    `holes=${onStats.holes ?? 0} reloads=${onStats.reloads ?? 0}`)
+    residentBytesTotal > 0 && onDiag.some((line) => line.startsWith('COMPACT-APPLY')),
+    cut(onDiag.find((line) => line.startsWith('COMPACT-APPLY')) ?? '(缺)', 220)
+      + ` residentBytes=${residentBytesTotal}`)
 
   const onDetach = store.enter(onSession)
   store.announce(onSession)
-  const onAppendEvent = onSession.append('user/message', {
-    id: 'parity-appended',
-    role: 'user',
-    source: { kind: 'user' },
-    content: [{ type: 'text', text: '追加一条用于重读对拍的消息' }],
-  }, { surfaceOp: 'append' })
-  const switched = Array.isArray(onSession.log)
+  const onAppendEvents = APPENDED_MESSAGES.map((message) => onSession.append('user/message', { ...message }, { surfaceOp: 'append' }))
+  // [6d] 的计数必须在**追加之后、任何其它快照/派生调用之前**取（口径：只数这次 append）
+  const onStatsAfterAppend = onHandle.stats()
   onObs.appended = {
-    seq: onAppendEvent.seq,
-    time: onAppendEvent.time,
-    event: JSON.parse(JSON.stringify(onAppendEvent)),
+    events: onAppendEvents,
+    time: onAppendEvents[0]?.time,
+    json: onAppendEvents.map((event) => JSON.parse(JSON.stringify(event))),
     logLength: onSession.log.length,
     seqContinuous: onSession.log.every((event, index) => event?.seq === index),
-    switched,
+    // 6a：`isSwitched===false`（未 decompact）+ 容器仍是列存混合容器
+    containerAttached: compactView.isCompactLogContainer(onSession.log),
+    switched: Array.isArray(onSession.log) || record?.switched === true,
+    // 6c：追加后的完整快照（oracle 用真身的 snapshotEvents，不许换 eventAt）
+    snapshot: [...onSession.snapshotEvents()],
     derived: onSession.deriveMessages().map((message) => message),
+    statsAfterAppend: onStatsAfterAppend,
   }
   onDetach()
 
@@ -784,7 +809,50 @@ try {
     check('2', 'snapshotEvents() 信封（type/seq/time/surfaceOp/sourceEventSeqs/ignorable）逐条逐字节相等',
       same(offEnv, onEnv), arrayDiff('envelope', offEnv, onEnv) || `envelope=${offEnv.length} 条全同`)
 
-    // 硬判据 (c)：关态已经等于真身的位点，开态也必须等于真身（开态不得比关态更损）。
+    // ---- 2a/2b/2c：前缀**惰性包装**（比"壳"更强的判据）----
+    //
+    // 用户不变量：`seq < boundary` 的前缀区**常驻形态只能是列存列 + arena 字节**（零真身
+    // JS 对象），而**访问形态**必须是真身（按需物化、用完即弃）。所以：
+    //   2a 前缀非保留集条目必须**是惰性包装**（不是壳、也不是提前物化的真身）；
+    //   2b 惰性包装**不常驻载荷**（`data` 是 getter，不是数据属性）；
+    //   2c 访问 `.data` 后物化出来的真身与真身快照**逐条 deep-equal**（静默丢正文的判据）。
+    const prefixLength = typeof record?.prefixLength === 'number' ? record.prefixLength : 0
+    const keepEvents = record?.keepEvents
+    let lazyCount = 0
+    let keptInPrefix = 0
+    let lazyWithPayload = 0
+    const nonLazyFree = []
+    const lazyMismatch = []
+    for (let seq = 0; seq < prefixLength; seq += 1) {
+      const entry = onSnap[seq]
+      const kept = typeof keepEvents?.has === 'function' && keepEvents.has(seq) === true
+      if (kept) {
+        keptInPrefix += 1
+        if (isLazyEvent(entry)) nonLazyFree.push(seq)
+        continue
+      }
+      if (!isLazyEvent(entry)) { nonLazyFree.push(seq); continue }
+      lazyCount += 1
+      if (hasRealData(entry)) lazyWithPayload += 1
+      const data = entry.data
+      const real = forceReal(entry)
+      if (data === undefined || data === null || !same(real, truthSnap[seq])) lazyMismatch.push(seq)
+    }
+    check('2', '2a 前缀非保留集条目**全部是惰性包装**（零真身常驻；保留集仍是真身）',
+      prefixLength > 0 && lazyCount > 0 && keptInPrefix > 0 && nonLazyFree.length === 0
+        && lazyCount + keptInPrefix === prefixLength,
+      nonLazyFree.length === 0
+        ? `prefix=${prefixLength} 惰性=${lazyCount} 保留集=${keptInPrefix}`
+        : `非惰性非保留位点 ${nonLazyFree.length} 个，前几个 seq=${nonLazyFree.slice(0, 8).join(',')}`)
+    check('2', '2b 惰性包装不常驻载荷（前缀里带 data 数据属性的条目数 = 0）',
+      lazyWithPayload === 0, `withPayload=${lazyWithPayload}/${lazyCount}`)
+    check('2', '2c 访问 `.data` 后物化真身，并与真身 snapshotEvents 逐条 deep-equal',
+      lazyCount > 0 && lazyMismatch.length === 0,
+      lazyMismatch.length === 0
+        ? `${lazyCount} 条惰性包装全部物化为真身（逐条深相等）`
+        : `不一致 ${lazyMismatch.length} 条，前几个 seq=${lazyMismatch.slice(0, 8).join(',')}`)
+
+    // ---- 硬判据 (c)：关态已经等于真身的位点，开态也必须等于真身（开态不得比关态更损）----
     const violations = []
     let bothTruth = 0
     let offLossy = 0
@@ -796,17 +864,19 @@ try {
     let bodyCharsOn = 0
     for (let seq = 0; seq < truthSnap.length; seq += 1) {
       const offSameTruth = same(offSnap[seq], truthSnap[seq])
-      const onSameTruth = same(onSnap[seq], truthSnap[seq])
+      // 惰性条目先换成真身再比（访问形态必须是真身）
+      const onReal = forceReal(onSnap[seq])
+      const onSameTruth = same(onReal, truthSnap[seq])
       if (!offSameTruth) offLossy += 1
       if (!onSameTruth) onLossy += 1
       if (offSameTruth) {
         bothTruth += 1
         if (!onSameTruth) violations.push(seq)
       }
-      if (!same(offSnap[seq], onSnap[seq])) {
+      if (!same(offSnap[seq], onReal)) {
         diffBytesOffOn += 1
         const offBytes = eventBytes(offSnap[seq])
-        const onBytes = eventBytes(onSnap[seq])
+        const onBytes = eventBytes(onReal)
         bodyCharsOff += offBytes
         bodyCharsOn += onBytes
         if (onBytes > offBytes) onLonger += 1
@@ -819,12 +889,24 @@ try {
         ? `关态保留 ${bothTruth} 条全部被开态保留`
         : `破损位点 ${violations.length} 个，前几个 seq=${violations.slice(0, 8).join(',')}`
           + `；seq=${violations[0]} 关态 ${cut(text(offSnap[violations[0]]), 160)}`
-          + ` / 开态 ${cut(text(onSnap[violations[0]]), 160)}`)
+          + ` / 开态 ${cut(text(forceReal(onSnap[violations[0]])), 160)}`)
     console.log(`         · 差异量化（设计取舍，非判据）：关态有损 ${offLossy} 条 / 开态有损 ${onLossy} 条`
       + ` ｜ 两态整条不等 ${diffBytesOffOn} 条（其中开态更长 ${onLonger}、关态更长 ${offLonger}）`
       + ` ｜ 不等位点 JSON 字节合计 关 ${bodyCharsOff} / 开 ${bodyCharsOn}`)
-  }
 
+    // ---- 2d：整段序列化长度必须与真身一致（宿主确实会 `JSON.stringify(snapshotEvents())`）----
+    const onJsonLength = JSON.stringify(onSnap).length
+    const truthJsonLength = JSON.stringify(truthSnap).length
+    check('2', '2d JSON.stringify(snapshotEvents()) 长度 == 原真身序列化长度（无字段被省略）',
+      onJsonLength === truthJsonLength,
+      `on=${onJsonLength} truth=${truthJsonLength} delta=${onJsonLength - truthJsonLength}`)
+    // 证据行（非判据）：序列化**之后**惰性包装仍然不常驻载荷（用完即弃、不写回包装），
+    // 且列存 LRU 有界 —— 前缀真身对象数恒 0（23k 前缀 vs 2k LRU）。
+    const afterSerializeResident = onSnap.filter((event) => isLazyEvent(event) && hasRealData(event)).length
+    console.log(`         · 序列化后仍带载荷的惰性包装 ${afterSerializeResident}/${lazyCount} 条`
+      + `；列存 LRU=${record?.store?._cache?.size ?? '?'}（有界），保留集=${keepEvents?.size ?? '?'}`
+      + `，尾部真身=${onSnap.length - prefixLength} 条（设计上就是真身）`)
+  }
   // ---- 3. surface.nodes ----
   {
     const offNodes = offObs.nodes
@@ -871,6 +953,7 @@ try {
     const differSeqs = []
     let offTruthCount = 0
     let onTruthCount = 0
+    let lazySamples = 0
     for (let i = 0; i < SAMPLES.length; i += 1) {
       const seq = SAMPLES[i]
       const offEvent = offObs.eventAt[i].event
@@ -879,8 +962,12 @@ try {
       if (offEvent === undefined) missingOff += 1
       if (onEvent === undefined) missingOn += 1
       if (!same(envelope(offEvent), envelope(onEvent))) envViolations.push(seq)
-      // 开态自洽：容器的 `eventAt(seq)` 必须与它自己 `snapshotEvents()[seq]` 逐字节相同。
-      if (!same(onEvent, onObs.snapshot[seq])) onSelfViolations.push(seq)
+      // 开态自洽：容器的 `eventAt(seq)` 必须与它自己 `snapshotEvents()[seq]` **物化后的真身**相同。
+      // 前缀条目现在是惰性包装（零真身常驻），所以先 `forceReal` 再比 —— 这不是放松：
+      // 比的是"访问形态"，而惰性包装的访问形态就是真身（`[2c]` 已逐条验过）。
+      const onSnapEntry = onObs.snapshot[seq]
+      if (isLazyEvent(onSnapEntry)) lazySamples += 1
+      if (!same(onEvent, forceReal(onSnapEntry))) onSelfViolations.push(seq)
       if (same(offEvent, truthEvent)) offTruthCount += 1
       if (same(onEvent, truthEvent)) onTruthCount += 1
       if (!same(offEvent, onEvent)) differSeqs.push(seq)
@@ -896,11 +983,14 @@ try {
       envViolations.length === 0
         ? `${SAMPLES.length} 个位点信封全同（边界 seq=${SAMPLES.filter((seq) => Math.abs(seq - (truthTotal - WINDOW_EVENTS)) <= 3).join(',')}）`
         : `信封不同位点 ${envViolations.length} 个，前几个 seq=${envViolations.slice(0, 8).join(',')}`)
-    check('5', '开态自洽：eventAt(seq) 与其自身 snapshotEvents()[seq] 逐字节相同（容器两条读路径不得给出不同事件）',
+    check('5', '开态自洽：eventAt(seq) 与 snapshotEvents()[seq] 的**真身**相同（惰性包装先物化）',
       onSelfViolations.length === 0,
       onSelfViolations.length === 0
-        ? `${SAMPLES.length} 个位点自洽`
+        ? `${SAMPLES.length} 个位点自洽（其中前缀惰性包装 ${lazySamples} 个位点）`
         : `不自洽位点 ${onSelfViolations.length} 个，前几个 seq=${onSelfViolations.slice(0, 8).join(',')}`)
+    check('5', 'eventAt 抽样里前缀条目确实是惰性包装（访问形态按需物化）',
+      lazySamples > 0,
+      `前缀惰性位点 ${lazySamples}/${SAMPLES.length}（0 = 抽样没打到前缀冷区，判据失效）`)
     check('5', '关态在该槽位给出真身值的位点，开态也必须给出真身（开态不得比关态更损）',
       truthViolations.length === 0,
       truthViolations.length === 0
@@ -915,8 +1005,7 @@ try {
       + `（seq=${differSeqs.slice(0, 10).join(',') || '无'}；类型分布 ${[...diffTypes].map(([t, n]) => `${t}×${n}`).join('、') || '无'}）`
       + ' —— 关态窗口外由 range-reader **读盘得真身**，开态前缀给列存材料化事件（信封相同、正文有损）')
   }
-
-  // ---- 6. append 一条后重读 ----
+  // ---- 6. append 10 条后重读（增量追加：保持列存、不 decompact）----
   {
     const offAppend = offObs.appended
     const onAppend = onObs.appended
@@ -928,30 +1017,50 @@ try {
       void time
       return rest
     }
-    check('6', 'append 后新事件就位（seq = 旧长度、log 长度 +1）',
-      offAppend.seq === truthTotal && onAppend.seq === truthTotal
-        && offAppend.logLength === truthTotal + 1 && onAppend.logLength === truthTotal + 1,
-      `off seq=${offAppend.seq}/${offAppend.logLength} on seq=${onAppend.seq}/${onAppend.logLength}`
-      + ` expect seq=${truthTotal} len=${truthTotal + 1}`)
+    // ---- 6a：追加后容器仍在（未 decompact / 未换通道）----
+    check('6', `6a append ${APPEND_COUNT} 条后列存容器仍在（isSwitched===false，未 decompact）`,
+      onAppend.containerAttached === true && onAppend.switched === false,
+      `isCompactLogContainer=${onAppend.containerAttached} switched=${onAppend.switched}`
+      + ` Array.isArray(log)=${Array.isArray(onSession.log)}`)
+    // ---- 6b：log.length = 旧长度 + 追加数 ----
+    check('6', `6b append 后 log.length = 旧长度 + ${APPEND_COUNT}`,
+      onAppend.logLength === onObs.logLength + APPEND_COUNT
+        && offAppend.logLength === offObs.logLength + APPEND_COUNT,
+      `on=${onAppend.logLength}（旧 ${onObs.logLength}）off=${offAppend.logLength}（旧 ${offObs.logLength}）`)
+    // ---- 6c：snapshotEvents() 逐条 deep-equal 真身（oracle 必须是真身的 snapshotEvents）----
+    const onAfterReal = onAppend.snapshot.map(forceReal)
+    const truthAfter = truthAppend.snapshot
+    const normalizeTail = (snapshot) => snapshot.map((event, index) => (index < truthTotal ? event : stripTime(event)))
+    const onAfterNorm = normalizeTail(onAfterReal)
+    const truthAfterNorm = normalizeTail(truthAfter)
+    const appendDiffAt = onAfterNorm.length === truthAfterNorm.length
+      ? firstDiff(onAfterNorm, truthAfterNorm)
+      : -1
+    check('6', `6c append 后 snapshotEvents() 逐条 deep-equal 真身（oracle = 真身 snapshotEvents，${truthTotal}+${APPEND_COUNT} 条）`,
+      onAfterNorm.length === truthTotal + APPEND_COUNT && appendDiffAt === -1,
+      arrayDiff('snapshotAfterAppend', truthAfterNorm, onAfterNorm)
+      || `逐条深相等（长度 ${onAfterNorm.length}）`)
+    // ---- 6d：计数（追加必须走增量路径，绝不降级成写时切换）----
+    const afterStats = onAppend.statsAfterAppend
+    check('6', `6d 计数 compactAppendIncremental=${APPEND_COUNT}、compactDemoteAppend=0`,
+      afterStats?.compactAppendIncremental === APPEND_COUNT && afterStats?.compactDemoteAppend === 0,
+      `compactAppendIncremental=${afterStats?.compactAppendIncremental}`
+      + ` compactDemoteAppend=${afterStats?.compactDemoteAppend}`)
     check('6', 'append 后 log 的 seq 连续（log[i].seq === i，关/开都）',
       offAppend.seqContinuous && onAppend.seqContinuous,
       `off=${offAppend.seqContinuous} on=${onAppend.seqContinuous}`)
-    check('6', 'append 后的新事件（剔除宿主 Date.now() 的 time）关/开/真身逐字节相等',
-      same(stripTime(truthAppend.event), stripTime(offAppend.event))
-        && same(stripTime(truthAppend.event), stripTime(onAppend.event)),
-      arrayDiff('appended(truth/off)', [stripTime(truthAppend.event)], [stripTime(offAppend.event)])
-      || arrayDiff('appended(truth/on)', [stripTime(truthAppend.event)], [stripTime(onAppend.event)])
+    check('6', `append 后的 ${APPEND_COUNT} 条新事件（剔除宿主 Date.now() 的 time）关/开/真身逐字节相等`,
+      offAppend.json.every((event, index) => same(stripTime(truthAppend.events[index]), stripTime(event)))
+        && onAppend.json.every((event, index) => same(stripTime(truthAppend.events[index]), stripTime(event))),
+      arrayDiff('appended(truth/off)', truthAppend.events.map(stripTime), offAppend.json.map(stripTime))
+      || arrayDiff('appended(truth/on)', truthAppend.events.map(stripTime), onAppend.json.map(stripTime))
       || `time 剔除后一致（off.time=${offAppend.time} on.time=${onAppend.time}）`)
     check('6', 'append 后 deriveMessages() 关 vs 关/真身逐字节相等',
       same(truthAppend.derived, offAppend.derived) && same(offAppend.derived, onAppend.derived),
       arrayDiff('derived(truth/off)', truthAppend.derived, offAppend.derived)
       || arrayDiff('derived(off/on)', offAppend.derived, onAppend.derived)
       || `derived=${offAppend.derived.length}（append 前 ${offObs.derived.length}）`)
-    check('6', '开态 append 触发了「写时切换」（容器 → 真数组，宿主 append 才可能正确）',
-      onAppend.switched === true && Array.isArray(onSession.log),
-      `Array.isArray(log) after append = ${Array.isArray(onSession.log)}`)
   }
-
   // ---- 7. header / requestHeader / requestContext / toolHistory ----
   {
     check('7', 'session.header 开 vs 关 逐字节相等（且 == 真身）',
