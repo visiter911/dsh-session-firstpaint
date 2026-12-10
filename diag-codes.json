@@ -24,8 +24,8 @@
       "sha256": "27842c78ec5eb8dd5b8701ecbc3b8a2d72a553713e22b8c907ea83a6bd571f79"
     },
     "lib/compact-container.js": {
-      "bytes": 90872,
-      "sha256": "327b39042dde76a9d1becd25f8b487801d7b0b38cc189d18fc7ea43330b0cc81"
+      "bytes": 92227,
+      "sha256": "1a672fe97a3bfbb79da9ff26827d42c0028ca7ea59573e6e7f51c150bb33dce1"
     },
     "lib/compact-log.js": {
       "bytes": 151876,
@@ -156,12 +156,12 @@
       "sha256": "c3cf4f0e97de2e9a5e856685c4db8e30c5f0dff2b1d6ef84f44f162feece1977"
     },
     "lib/windowed-log.js": {
-      "bytes": 554717,
-      "sha256": "dfbec31ed153e42b5392487bb14d5cccac3b5d609623715b95485ac4d28d5189"
+      "bytes": 563131,
+      "sha256": "582ca6a0544c083f007f95fbe58c562a409992fcde6db8cffbf7e6a090e642e0"
     },
     "lib/write-guard.js": {
       "bytes": 105778,
-      "sha256": "9118a79cf3b5092d18e40b9a2243e815ff30ff8e217f615fe4fe89bccd77ff8c"
+      "sha256": "5d680c66136b87bb8df8afd136c5476a8bc5658c307803b3e058271035d007d2"
     }
   },
   "codes": {
@@ -4815,2567 +4815,2610 @@
       "callee": "diag",
       "source": "diag('WINDOW-SKIP prepare-not-found') //#FSP:0F123"
     },
-    "W1589C": {
+    "W15A31": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 88220,
-      "line": 1825,
-      "slotLine": 1825,
+      "byteOffset": 88625,
+      "line": 1831,
+      "slotLine": 1831,
       "column": 7,
       "function": "loadCompactModules",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('COMPACT modules loaded (compact-log.js + compact-container.js)') //#FSP:1589C"
+      "source": "diag('COMPACT modules loaded (compact-log.js + compact-container.js)') //#FSP:15A31"
     },
-    "W1594D": {
+    "W15AE2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 88397,
-      "line": 1829,
-      "slotLine": 1829,
+      "byteOffset": 88802,
+      "line": 1835,
+      "slotLine": 1835,
       "column": 7,
       "function": "loadCompactModules",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-SKIP lazy-import ${String(error)}`) //#FSP:1594D"
+      "source": "diag(`COMPACT-SKIP lazy-import ${String(error)}`) //#FSP:15AE2"
     },
-    "W16CBB": {
+    "W1746B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 93371,
-      "line": 1938,
-      "slotLine": 1938,
+      "byteOffset": 95339,
+      "line": 1988,
+      "slotLine": 1988,
       "column": 9,
       "function": "safeAssertModelSelectionAt",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16CBB"
+      "source": "diag( //#FSP:1746B"
     },
-    "W19859": {
+    "W1A009": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 104537,
-      "line": 2201,
-      "slotLine": 2201,
+      "byteOffset": 106505,
+      "line": 2251,
+      "slotLine": 2251,
       "column": 7,
       "function": "downgradeResidentRecord",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:19859"
+      "source": "diag( //#FSP:1A009"
     },
-    "W1D2CC": {
+    "W1DA7C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 119500,
-      "line": 2548,
-      "slotLine": 2548,
+      "byteOffset": 121468,
+      "line": 2598,
+      "slotLine": 2598,
       "column": 7,
       "function": "installHoleFallback",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1D2CC"
+      "source": "diag( //#FSP:1DA7C"
     },
-    "W1D40F": {
+    "W1DBBF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 119823,
-      "line": 2553,
-      "slotLine": 2553,
-      "column": 7,
-      "function": "installHoleFallback",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('WINDOW-SKIP eventAt/snapshotEvents-not-found') //#FSP:1D40F"
-    },
-    "W1DE5E": {
-      "file": "lib/windowed-log.js",
-      "byteOffset": 122462,
+      "byteOffset": 121791,
       "line": 2603,
       "slotLine": 2603,
+      "column": 7,
+      "function": "installHoleFallback",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag('WINDOW-SKIP eventAt/snapshotEvents-not-found') //#FSP:1DBBF"
+    },
+    "W1E60E": {
+      "file": "lib/windowed-log.js",
+      "byteOffset": 124430,
+      "line": 2653,
+      "slotLine": 2653,
       "column": 7,
       "function": "noteRequestGetterFallback",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1DE5E"
+      "source": "diag( //#FSP:1E60E"
     },
-    "W1F51E": {
+    "W1FCCE": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 128286,
-      "line": 2728,
-      "slotLine": 2728,
+      "byteOffset": 130254,
+      "line": 2778,
+      "slotLine": 2778,
       "column": 9,
       "function": "holeRead",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:1F51E"
+      "source": "throw new Error( //#FSP:1FCCE"
     },
-    "W1F71C": {
+    "W1FECC": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 128796,
-      "line": 2740,
-      "slotLine": 2740,
+      "byteOffset": 130764,
+      "line": 2790,
+      "slotLine": 2790,
       "column": 9,
       "function": "holeRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1F71C"
+      "source": "diag( //#FSP:1FECC"
     },
-    "W1F7C6": {
+    "W1FF76": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 128966,
-      "line": 2744,
-      "slotLine": 2744,
+      "byteOffset": 130934,
+      "line": 2794,
+      "slotLine": 2794,
       "column": 9,
       "function": "holeRead",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:1F7C6"
+      "source": "throw new Error( //#FSP:1FF76"
     },
-    "W1FCB8": {
+    "W20468": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 130232,
-      "line": 2769,
-      "slotLine": 2769,
+      "byteOffset": 132200,
+      "line": 2819,
+      "slotLine": 2819,
       "column": 9,
       "function": "holeRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1FCB8"
+      "source": "diag( //#FSP:20468"
     },
-    "W1FE79": {
+    "W20629": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 130681,
-      "line": 2777,
-      "slotLine": 2777,
+      "byteOffset": 132649,
+      "line": 2827,
+      "slotLine": 2827,
       "column": 13,
       "function": "holeRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1FE79"
+      "source": "diag( //#FSP:20629"
     },
-    "W2039A": {
+    "W20B4A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 131994,
-      "line": 2803,
-      "slotLine": 2803,
+      "byteOffset": 133962,
+      "line": 2853,
+      "slotLine": 2853,
       "column": 11,
       "function": "holeRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2039A"
+      "source": "diag( //#FSP:20B4A"
     },
-    "W204E6": {
+    "W20C96": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 132326,
-      "line": 2812,
-      "slotLine": 2812,
+      "byteOffset": 134294,
+      "line": 2862,
+      "slotLine": 2862,
       "column": 7,
       "function": "holeRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:204E6"
+      "source": "diag( //#FSP:20C96"
     },
-    "W205A5": {
+    "W20D55": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 132517,
-      "line": 2816,
-      "slotLine": 2816,
+      "byteOffset": 134485,
+      "line": 2866,
+      "slotLine": 2866,
       "column": 7,
       "function": "holeRead",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:205A5"
+      "source": "throw new Error( //#FSP:20D55"
     },
-    "W20961": {
+    "W21111": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 133473,
-      "line": 2837,
-      "slotLine": 2837,
+      "byteOffset": 135441,
+      "line": 2887,
+      "slotLine": 2887,
       "column": 9,
       "function": "materializeAt",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:20961"
+      "source": "throw new Error( //#FSP:21111"
     },
-    "W20BA2": {
+    "W21352": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 134050,
-      "line": 2851,
-      "slotLine": 2851,
+      "byteOffset": 136018,
+      "line": 2901,
+      "slotLine": 2901,
       "column": 11,
       "function": "materializeAt",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:20BA2"
+      "source": "diag( //#FSP:21352"
     },
-    "W20CF3": {
+    "W214A3": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 134387,
-      "line": 2860,
-      "slotLine": 2860,
+      "byteOffset": 136355,
+      "line": 2910,
+      "slotLine": 2910,
       "column": 7,
       "function": "materializeAt",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:20CF3"
+      "source": "diag( //#FSP:214A3"
     },
-    "W20DAE": {
+    "W2155E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 134574,
-      "line": 2864,
-      "slotLine": 2864,
+      "byteOffset": 136542,
+      "line": 2914,
+      "slotLine": 2914,
       "column": 7,
       "function": "materializeAt",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:20DAE"
+      "source": "throw new Error( //#FSP:2155E"
     },
-    "W222B1": {
+    "W22A61": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 139953,
-      "line": 2986,
-      "slotLine": 2986,
+      "byteOffset": 141921,
+      "line": 3036,
+      "slotLine": 3036,
       "column": 7,
       "function": "noteCompactionHoleMiss",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:222B1"
+      "source": "diag( //#FSP:22A61"
     },
-    "W24C74": {
+    "W25424": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 150644,
-      "line": 3176,
-      "slotLine": 3176,
+      "byteOffset": 152612,
+      "line": 3226,
+      "slotLine": 3226,
       "column": 15,
       "function": "compactionEventBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:24C74"
+      "source": "diag( //#FSP:25424"
     },
-    "W24F18": {
+    "W256C8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 151320,
-      "line": 3188,
-      "slotLine": 3188,
+      "byteOffset": 153288,
+      "line": 3238,
+      "slotLine": 3238,
       "column": 13,
       "function": "compactionEventBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:24F18"
+      "source": "diag( //#FSP:256C8"
     },
-    "W262E7": {
+    "W26A97": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 156391,
-      "line": 3275,
-      "slotLine": 3275,
+      "byteOffset": 158359,
+      "line": 3325,
+      "slotLine": 3325,
       "column": 17,
       "function": "compactionEventBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:262E7"
+      "source": "diag( //#FSP:26A97"
     },
-    "W27364": {
+    "W27B14": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 160612,
-      "line": 3352,
-      "slotLine": 3352,
+      "byteOffset": 162580,
+      "line": 3402,
+      "slotLine": 3402,
       "column": 15,
       "function": "compactionEventBatch",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:27364"
+      "source": "throw new Error( //#FSP:27B14"
     },
-    "W275CA": {
+    "W27D7A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 161226,
-      "line": 3365,
-      "slotLine": 3365,
+      "byteOffset": 163194,
+      "line": 3415,
+      "slotLine": 3415,
       "column": 13,
       "function": "compactionEventBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELL-EXIT-REPAIRED id=${shortId(this.id)} count=${repairedOut} span=[${from},${to})`) //#FSP:275CA"
+      "source": "diag(`SHELL-EXIT-REPAIRED id=${shortId(this.id)} count=${repairedOut} span=[${from},${to})`) //#FSP:27D7A"
     },
-    "W281A4": {
+    "W28954": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 164260,
-      "line": 3438,
-      "slotLine": 3438,
+      "byteOffset": 166228,
+      "line": 3488,
+      "slotLine": 3488,
       "column": 7,
       "function": "materialize",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:281A4"
+      "source": "diag( //#FSP:28954"
     },
-    "W2C6DD": {
+    "W2CE8D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 181981,
-      "line": 3793,
-      "slotLine": 3793,
+      "byteOffset": 183949,
+      "line": 3843,
+      "slotLine": 3843,
       "column": 9,
       "function": "boundaryOf",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:2C6DD"
+      "source": "throw new Error( //#FSP:2CE8D"
     },
-    "W2C812": {
+    "W2CFC2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 182290,
-      "line": 3800,
-      "slotLine": 3800,
+      "byteOffset": 184258,
+      "line": 3850,
+      "slotLine": 3850,
       "column": 7,
       "function": "boundaryOf",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:2C812"
+      "source": "throw new Error( //#FSP:2CFC2"
     },
-    "W2CA38": {
+    "W2D1E8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 182840,
-      "line": 3810,
-      "slotLine": 3810,
+      "byteOffset": 184808,
+      "line": 3860,
+      "slotLine": 3860,
       "column": 9,
       "function": "boundaryOf",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:2CA38"
+      "source": "throw new Error( //#FSP:2D1E8"
     },
-    "W2CB68": {
+    "W2D318": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 183144,
-      "line": 3818,
-      "slotLine": 3818,
+      "byteOffset": 185112,
+      "line": 3868,
+      "slotLine": 3868,
       "column": 7,
       "function": "boundaryOf",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:2CB68"
+      "source": "throw new Error( //#FSP:2D318"
     },
-    "W2DDDA": {
+    "W2E58A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 187866,
-      "line": 3902,
-      "slotLine": 3902,
+      "byteOffset": 189834,
+      "line": 3952,
+      "slotLine": 3952,
       "column": 9,
       "function": "computeWindow",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2DDDA"
+      "source": "diag( //#FSP:2E58A"
     },
-    "W3048D": {
+    "W30C3D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 197773,
-      "line": 4101,
-      "slotLine": 4101,
+      "byteOffset": 199741,
+      "line": 4151,
+      "slotLine": 4151,
       "column": 5,
       "function": "mb",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:3048D"
+      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:30C3D"
     },
-    "W30A2C": {
+    "W311DC": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 199212,
-      "line": 4133,
-      "slotLine": 4133,
+      "byteOffset": 201180,
+      "line": 4183,
+      "slotLine": 4183,
       "column": 7,
       "function": "tryWindow",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAIL 预热缓存失败: ${String(error)}`) //#FSP:30A2C"
+      "source": "diag(`WINDOW-FAIL 预热缓存失败: ${String(error)}`) //#FSP:311DC"
     },
-    "W30A78": {
+    "W31228": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 199288,
-      "line": 4134,
-      "slotLine": 4134,
+      "byteOffset": 201256,
+      "line": 4184,
+      "slotLine": 4184,
       "column": 7,
       "function": "tryWindow",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:30A78"
+      "source": "throw new Error( //#FSP:31228"
     },
-    "W30D90": {
+    "W31540": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 200080,
-      "line": 4148,
-      "slotLine": 4148,
+      "byteOffset": 202048,
+      "line": 4198,
+      "slotLine": 4198,
       "column": 7,
       "function": "tryWindow",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:30D90"
+      "source": "diag( //#FSP:31540"
     },
-    "W31605": {
+    "W31DB5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 202245,
-      "line": 4186,
-      "slotLine": 4186,
+      "byteOffset": 204213,
+      "line": 4236,
+      "slotLine": 4236,
       "column": 9,
       "function": "tryWindow",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:31605"
+      "source": "diag( //#FSP:31DB5"
     },
-    "W317FC": {
+    "W31FAC": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 202748,
-      "line": 4199,
-      "slotLine": 4199,
+      "byteOffset": 204716,
+      "line": 4249,
+      "slotLine": 4249,
       "column": 7,
       "function": "tryWindow",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-FAIL 兜底补丁安装失败') //#FSP:317FC"
+      "source": "diag('WINDOW-FAIL 兜底补丁安装失败') //#FSP:31FAC"
     },
-    "W3183C": {
+    "W31FEC": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 202812,
-      "line": 4200,
-      "slotLine": 4200,
+      "byteOffset": 204780,
+      "line": 4250,
+      "slotLine": 4250,
       "column": 7,
       "function": "tryWindow",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:3183C"
+      "source": "throw new Error( //#FSP:31FEC"
     },
-    "W31A42": {
+    "W321F2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 203330,
-      "line": 4211,
-      "slotLine": 4211,
+      "byteOffset": 205298,
+      "line": 4261,
+      "slotLine": 4261,
       "column": 7,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:31A42"
+      "source": "diag( //#FSP:321F2"
     },
-    "W31ADE": {
+    "W3228E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 203486,
-      "line": 4215,
-      "slotLine": 4215,
+      "byteOffset": 205454,
+      "line": 4265,
+      "slotLine": 4265,
       "column": 7,
       "function": "expectedTail",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:31ADE"
+      "source": "throw new Error( //#FSP:3228E"
     },
-    "W3206B": {
+    "W3281B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 204907,
-      "line": 4236,
-      "slotLine": 4236,
+      "byteOffset": 206875,
+      "line": 4286,
+      "slotLine": 4286,
       "column": 7,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3206B"
+      "source": "diag( //#FSP:3281B"
     },
-    "W321A6": {
+    "W32956": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 205222,
-      "line": 4242,
-      "slotLine": 4242,
+      "byteOffset": 207190,
+      "line": 4292,
+      "slotLine": 4292,
       "column": 7,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-SKIP reason=tail-shell-leak id=${shortId(session.id)}`) //#FSP:321A6"
+      "source": "diag(`WINDOW-SKIP reason=tail-shell-leak id=${shortId(session.id)}`) //#FSP:32956"
     },
-    "W33294": {
+    "W33A44": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 209556,
-      "line": 4325,
-      "slotLine": 4325,
+      "byteOffset": 211524,
+      "line": 4375,
+      "slotLine": 4375,
       "column": 7,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAIL seq 异常 after=${session.seq} expect=${total}`) //#FSP:33294"
+      "source": "diag(`WINDOW-FAIL seq 异常 after=${session.seq} expect=${total}`) //#FSP:33A44"
     },
-    "W332EB": {
+    "W33A9B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 209643,
-      "line": 4326,
-      "slotLine": 4326,
+      "byteOffset": 211611,
+      "line": 4376,
+      "slotLine": 4376,
       "column": 7,
       "function": "expectedTail",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:332EB"
+      "source": "throw new Error( //#FSP:33A9B"
     },
-    "W33C3F": {
+    "W343EF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 212031,
-      "line": 4384,
-      "slotLine": 4384,
+      "byteOffset": 213999,
+      "line": 4434,
+      "slotLine": 4434,
       "column": 23,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (drift > 0.02) diag(`WINDOW-MEASURE-DRIFT id=${shortId(session.id)} drift=${(drift * 100).toFixed(1)}%`) //#FSP:33C3F"
+      "source": "if (drift > 0.02) diag(`WINDOW-MEASURE-DRIFT id=${shortId(session.id)} drift=${(drift * 100).toFixed(1)}%`) //#FSP:343EF"
     },
-    "W33D3A": {
+    "W344EA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 212282,
-      "line": 4387,
-      "slotLine": 4387,
+      "byteOffset": 214250,
+      "line": 4437,
+      "slotLine": 4437,
       "column": 5,
       "function": "expectedTail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:33D3A"
+      "source": "diag( //#FSP:344EA"
     },
-    "W352A1": {
+    "W35A51": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 217761,
-      "line": 4497,
-      "slotLine": 4497,
+      "byteOffset": 219729,
+      "line": 4547,
+      "slotLine": 4547,
       "column": 7,
       "function": "acceptShellOrReject",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:352A1"
+      "source": "diag( //#FSP:35A51"
     },
-    "W369E9": {
+    "W37199": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 223721,
-      "line": 4606,
-      "slotLine": 4606,
+      "byteOffset": 225689,
+      "line": 4656,
+      "slotLine": 4656,
       "column": 5,
       "function": "notifyLazyFallback",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`${code} id=${shortId(sessionId)} seq=${seq} reason=${reason} at=lib/windowed-log.js:materializeLazyEvent`) //#FSP:369E9"
+      "source": "diag(`${code} id=${shortId(sessionId)} seq=${seq} reason=${reason} at=lib/windowed-log.js:materializeLazyEvent`) //#FSP:37199"
     },
-    "W381E3": {
+    "W38993": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 229859,
-      "line": 4761,
-      "slotLine": 4761,
+      "byteOffset": 231827,
+      "line": 4811,
+      "slotLine": 4811,
       "column": 9,
       "function": "retireLazyBatches",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:381E3"
+      "source": "diag( //#FSP:38993"
     },
-    "W38C3C": {
+    "W393EC": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 232508,
-      "line": 4823,
-      "slotLine": 4823,
+      "byteOffset": 234476,
+      "line": 4873,
+      "slotLine": 4873,
       "column": 11,
       "function": "ensureLazyBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:38C3C"
+      "source": "diag( //#FSP:393EC"
     },
-    "W38E7B": {
+    "W3962B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 233083,
-      "line": 4839,
-      "slotLine": 4839,
+      "byteOffset": 235051,
+      "line": 4889,
+      "slotLine": 4889,
       "column": 5,
       "function": "ensureLazyBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:38E7B"
+      "source": "diag( //#FSP:3962B"
     },
-    "W394AB": {
+    "W39C5B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 234667,
-      "line": 4873,
-      "slotLine": 4873,
+      "byteOffset": 236635,
+      "line": 4923,
+      "slotLine": 4923,
       "column": 9,
       "function": "lazyRealEvent",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:394AB"
+      "source": "diag( //#FSP:39C5B"
     },
-    "W3A145": {
+    "W3A8F5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 237893,
-      "line": 4947,
-      "slotLine": 4947,
+      "byteOffset": 239861,
+      "line": 4997,
+      "slotLine": 4997,
       "column": 11,
       "function": "get",
       "kind": "throw",
-      "source": "throw error //#FSP:3A145"
+      "source": "throw error //#FSP:3A8F5"
     },
-    "W3B55B": {
+    "W3BD0B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 243035,
-      "line": 5058,
-      "slotLine": 5058,
+      "byteOffset": 245003,
+      "line": 5108,
+      "slotLine": 5108,
       "column": 9,
       "function": "persistPrefixRewriteMarker",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3B55B"
+      "source": "diag( //#FSP:3BD0B"
     },
-    "W3C212": {
+    "W3C9C2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 246290,
-      "line": 5111,
-      "slotLine": 5111,
+      "byteOffset": 248258,
+      "line": 5161,
+      "slotLine": 5161,
       "column": 5,
       "function": "invalidatePackedSnapshot",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-COLUMNS-STALE",
-      "source": "diag(`SFP-COLUMNS-STALE id=${shortId(record?.sessionId)} reason=${reason} at=lib/windowed-log.js:invalidatePackedSnapshot`) //#FSP:3C212"
+      "source": "diag(`SFP-COLUMNS-STALE id=${shortId(record?.sessionId)} reason=${reason} at=lib/windowed-log.js:invalidatePackedSnapshot`) //#FSP:3C9C2"
     },
-    "W3CD35": {
+    "W3D4E5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 249141,
-      "line": 5164,
-      "slotLine": 5164,
+      "byteOffset": 251109,
+      "line": 5214,
+      "slotLine": 5214,
       "column": 9,
       "function": "refreshBoundary",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3CD35"
+      "source": "diag( //#FSP:3D4E5"
     },
-    "W3D877": {
+    "W3E027": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 252023,
-      "line": 5213,
-      "slotLine": 5213,
+      "byteOffset": 253991,
+      "line": 5263,
+      "slotLine": 5263,
       "column": 9,
       "function": "rollbackBoundary",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3D877"
+      "source": "diag( //#FSP:3E027"
     },
-    "W3DAF0": {
+    "W3E2A0": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 252656,
-      "line": 5223,
-      "slotLine": 5223,
+      "byteOffset": 254624,
+      "line": 5273,
+      "slotLine": 5273,
       "column": 11,
       "function": "rollbackBoundary",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3DAF0"
+      "source": "diag( //#FSP:3E2A0"
     },
-    "W3DF42": {
+    "W3E6F2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 253762,
-      "line": 5249,
-      "slotLine": 5249,
+      "byteOffset": 255730,
+      "line": 5299,
+      "slotLine": 5299,
       "column": 11,
       "function": "rollbackBoundary",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3DF42"
+      "source": "diag( //#FSP:3E6F2"
     },
-    "W3E244": {
+    "W3E9F4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 254532,
-      "line": 5261,
-      "slotLine": 5261,
+      "byteOffset": 256500,
+      "line": 5311,
+      "slotLine": 5311,
       "column": 13,
       "function": "rollbackBoundary",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3E244"
+      "source": "diag( //#FSP:3E9F4"
     },
-    "W3EB13": {
+    "W3F2C3": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 256787,
-      "line": 5306,
-      "slotLine": 5306,
+      "byteOffset": 258755,
+      "line": 5356,
+      "slotLine": 5356,
       "column": 7,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3EB13"
+      "source": "diag( //#FSP:3F2C3"
     },
-    "W40A89": {
+    "W40C0A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 264841,
-      "line": 5477,
-      "slotLine": 5477,
+      "byteOffset": 265226,
+      "line": 5509,
+      "slotLine": 5509,
+      "column": 9,
+      "function": "attachTailSource",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:40C0A"
+    },
+    "W40F3D": {
+      "file": "lib/windowed-log.js",
+      "byteOffset": 266045,
+      "line": 5526,
+      "slotLine": 5526,
+      "column": 9,
+      "function": "attachTailSource",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:40F3D"
+    },
+    "W41E01": {
+      "file": "lib/windowed-log.js",
+      "byteOffset": 269825,
+      "line": 5591,
+      "slotLine": 5591,
       "column": 9,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:40A89"
+      "source": "diag( //#FSP:41E01"
     },
-    "W42A7F": {
+    "W44820": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 273023,
-      "line": 5614,
-      "slotLine": 5614,
+      "byteOffset": 280608,
+      "line": 5775,
+      "slotLine": 5775,
+      "column": 13,
+      "function": "compactSnapshot",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(missingCode) //#FSP:44820"
+    },
+    "W4484B": {
+      "file": "lib/windowed-log.js",
+      "byteOffset": 280651,
+      "line": 5776,
+      "slotLine": 5776,
+      "column": 13,
+      "function": "compactSnapshot",
+      "kind": "throw",
+      "source": "throw new Error(missingCode) //#FSP:4484B"
+    },
+    "W44C5E": {
+      "file": "lib/windowed-log.js",
+      "byteOffset": 281694,
+      "line": 5791,
+      "slotLine": 5791,
       "column": 15,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:42A7F"
+      "source": "diag( //#FSP:44C5E"
     },
-    "W42CD2": {
+    "W44EB1": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 273618,
-      "line": 5626,
-      "slotLine": 5626,
+      "byteOffset": 282289,
+      "line": 5803,
+      "slotLine": 5803,
       "column": 11,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(code) //#FSP:42CD2"
+      "source": "diag(code) //#FSP:44EB1"
     },
-    "W42CF4": {
+    "W44ED3": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 273652,
-      "line": 5627,
-      "slotLine": 5627,
+      "byteOffset": 282323,
+      "line": 5804,
+      "slotLine": 5804,
       "column": 11,
       "function": "compactSnapshot",
       "kind": "throw",
-      "source": "throw new Error(code) //#FSP:42CF4"
+      "source": "throw new Error(code) //#FSP:44ED3"
     },
-    "W435AA": {
+    "W45789": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 275882,
-      "line": 5672,
-      "slotLine": 5672,
+      "byteOffset": 284553,
+      "line": 5849,
+      "slotLine": 5849,
       "column": 11,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:435AA"
+      "source": "diag( //#FSP:45789"
     },
-    "W43C36": {
+    "W45E15": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 277558,
-      "line": 5711,
-      "slotLine": 5711,
+      "byteOffset": 286229,
+      "line": 5888,
+      "slotLine": 5888,
       "column": 11,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:43C36"
+      "source": "diag( //#FSP:45E15"
     },
-    "W43DC5": {
+    "W45FA4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 277957,
-      "line": 5719,
-      "slotLine": 5719,
+      "byteOffset": 286628,
+      "line": 5896,
+      "slotLine": 5896,
       "column": 7,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:43DC5"
+      "source": "diag( //#FSP:45FA4"
     },
-    "W440B9": {
+    "W46298": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 278713,
-      "line": 5733,
-      "slotLine": 5733,
+      "byteOffset": 287384,
+      "line": 5910,
+      "slotLine": 5910,
       "column": 7,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-SNAPSHOT-PREFIX-SHELL-SKIP",
-      "source": "diag(`[W43FF7]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:440B9"
+      "source": "diag(`[W440B9]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:46298"
     },
-    "W44235": {
+    "W46414": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 279093,
-      "line": 5741,
-      "slotLine": 5741,
+      "byteOffset": 287764,
+      "line": 5918,
+      "slotLine": 5918,
       "column": 9,
       "function": "compactSnapshot",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:44235"
+      "source": "diag( //#FSP:46414"
     },
-    "W44C9D": {
+    "W46E7C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 281757,
-      "line": 5793,
-      "slotLine": 5793,
+      "byteOffset": 290428,
+      "line": 5970,
+      "slotLine": 5970,
       "column": 7,
       "function": "tryCompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('COMPACT-SKIP reason=modules-not-ready') //#FSP:44C9D"
+      "source": "diag('COMPACT-SKIP reason=modules-not-ready') //#FSP:46E7C"
     },
-    "W453EF": {
+    "W475CE": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 283631,
-      "line": 5832,
-      "slotLine": 5832,
+      "byteOffset": 292302,
+      "line": 6009,
+      "slotLine": 6009,
       "column": 7,
       "function": "tryCompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=fold ${String(error)}`) //#FSP:453EF"
+      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=fold ${String(error)}`) //#FSP:475CE"
     },
-    "W4548D": {
+    "W4766C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 283789,
-      "line": 5836,
-      "slotLine": 5836,
+      "byteOffset": 292460,
+      "line": 6013,
+      "slotLine": 6013,
       "column": 7,
       "function": "tryCompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4548D"
+      "source": "diag( //#FSP:4766C"
     },
-    "W45782": {
+    "W47961": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 284546,
-      "line": 5850,
-      "slotLine": 5850,
+      "byteOffset": 293217,
+      "line": 6027,
+      "slotLine": 6027,
       "column": 7,
       "function": "tryCompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=low-gain prefix=${start} keep=${countBelow(keep, start)}`) //#FSP:45782"
+      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=low-gain prefix=${start} keep=${countBelow(keep, start)}`) //#FSP:47961"
     },
-    "W45A15": {
+    "W47BF4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 285205,
-      "line": 5867,
-      "slotLine": 5867,
+      "byteOffset": 293876,
+      "line": 6044,
+      "slotLine": 6044,
       "column": 7,
       "function": "tryCompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=build ${String(error)}`) //#FSP:45A15"
+      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=build ${String(error)}`) //#FSP:47BF4"
     },
-    "W462D6": {
+    "W484B5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 287446,
-      "line": 5907,
-      "slotLine": 5907,
+      "byteOffset": 296117,
+      "line": 6084,
+      "slotLine": 6084,
       "column": 11,
       "function": "onMutate",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-APPEND id=${shortId(id)}（原地追加，保持列存：不 decompact）`) //#FSP:462D6"
+      "source": "diag(`COMPACT-APPEND id=${shortId(id)}（原地追加，保持列存：不 decompact）`) //#FSP:484B5"
     },
-    "W4676B": {
+    "W4894A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 288619,
-      "line": 5922,
-      "slotLine": 5922,
+      "byteOffset": 297290,
+      "line": 6099,
+      "slotLine": 6099,
       "column": 9,
       "function": "onMutate",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(mutateCode) //#FSP:4676B"
+      "source": "diag(mutateCode) //#FSP:4894A"
     },
-    "W46791": {
+    "W48970": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 288657,
-      "line": 5923,
-      "slotLine": 5923,
+      "byteOffset": 297328,
+      "line": 6100,
+      "slotLine": 6100,
       "column": 9,
       "function": "onMutate",
       "kind": "throw",
-      "source": "throw new Error(mutateCode) //#FSP:46791"
+      "source": "throw new Error(mutateCode) //#FSP:48970"
     },
-    "W46F33": {
+    "W49112": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 290611,
-      "line": 5969,
-      "slotLine": 5969,
+      "byteOffset": 299282,
+      "line": 6146,
+      "slotLine": 6146,
       "column": 7,
       "function": "release",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=fallback-patch-failed`) //#FSP:46F33"
+      "source": "diag(`COMPACT-SKIP id=${shortId(id)} reason=fallback-patch-failed`) //#FSP:49112"
     },
-    "W47436": {
+    "W49629": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 291894,
-      "line": 5991,
-      "slotLine": 5991,
+      "byteOffset": 300585,
+      "line": 6169,
+      "slotLine": 6169,
       "column": 5,
       "function": "release",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:47436"
+      "source": "diag( //#FSP:49629"
     },
-    "W4828D": {
+    "W4A480": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 295565,
-      "line": 6072,
-      "slotLine": 6072,
+      "byteOffset": 304256,
+      "line": 6250,
+      "slotLine": 6250,
       "column": 7,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-PROJ-HYDRATE-SKIP",
-      "source": "diag(`SFP-PROJ-HYDRATE-SKIP id=${id} reason=${reason}`) //#FSP:4828D"
+      "source": "diag(`SFP-PROJ-HYDRATE-SKIP id=${id} reason=${reason}`) //#FSP:4A480"
     },
-    "W48E23": {
+    "W4B016": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 298531,
-      "line": 6127,
-      "slotLine": 6127,
+      "byteOffset": 307222,
+      "line": 6305,
+      "slotLine": 6305,
       "column": 11,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:48E23"
+      "source": "diag( //#FSP:4B016"
     },
-    "W49D4F": {
+    "W4BF42": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 302415,
-      "line": 6191,
-      "slotLine": 6191,
+      "byteOffset": 311106,
+      "line": 6369,
+      "slotLine": 6369,
       "column": 9,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:49D4F"
+      "source": "diag( //#FSP:4BF42"
     },
-    "W4A204": {
+    "W4C3F7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 303620,
-      "line": 6217,
-      "slotLine": 6217,
+      "byteOffset": 312311,
+      "line": 6395,
+      "slotLine": 6395,
       "column": 7,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4A204"
+      "source": "diag( //#FSP:4C3F7"
     },
-    "W4A74E": {
+    "W4C941": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 304974,
-      "line": 6242,
-      "slotLine": 6242,
+      "byteOffset": 313665,
+      "line": 6420,
+      "slotLine": 6420,
       "column": 9,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4A74E"
+      "source": "diag( //#FSP:4C941"
     },
-    "W4AA33": {
+    "W4CC26": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 305715,
-      "line": 6253,
-      "slotLine": 6253,
+      "byteOffset": 314406,
+      "line": 6431,
+      "slotLine": 6431,
       "column": 11,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4AA33"
+      "source": "diag( //#FSP:4CC26"
     },
-    "W4ADED": {
+    "W4CFE0": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 306669,
-      "line": 6275,
-      "slotLine": 6275,
+      "byteOffset": 315360,
+      "line": 6453,
+      "slotLine": 6453,
       "column": 7,
       "function": "skip",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4ADED"
+      "source": "diag( //#FSP:4CFE0"
     },
-    "W4B46B": {
+    "W4D65E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 308331,
-      "line": 6315,
-      "slotLine": 6315,
+      "byteOffset": 317022,
+      "line": 6493,
+      "slotLine": 6493,
       "column": 7,
       "function": "tryPackedShell",
       "kind": "throw",
-      "source": "throw new Error(`PACKED-FAIL id=${shortId(id)} at=nodes reason=${String(error?.message ?? error).slice(0, 200)}`) //#FSP:4B46B"
+      "source": "throw new Error(`PACKED-FAIL id=${shortId(id)} at=nodes reason=${String(error?.message ?? error).slice(0, 200)}`) //#FSP:4D65E"
     },
-    "W4B766": {
+    "W4D959": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 309094,
-      "line": 6325,
-      "slotLine": 6325,
+      "byteOffset": 317785,
+      "line": 6503,
+      "slotLine": 6503,
       "column": 7,
       "function": "tryPackedShell",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:4B766"
+      "source": "throw new Error( //#FSP:4D959"
     },
-    "W4B897": {
+    "W4DA8A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 309399,
-      "line": 6331,
-      "slotLine": 6331,
+      "byteOffset": 318090,
+      "line": 6509,
+      "slotLine": 6509,
       "column": 7,
       "function": "tryPackedShell",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:4B897"
+      "source": "throw new Error( //#FSP:4DA8A"
     },
-    "W4CBE6": {
+    "W4EDD9": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 314342,
-      "line": 6415,
-      "slotLine": 6415,
+      "byteOffset": 323033,
+      "line": 6593,
+      "slotLine": 6593,
       "column": 7,
       "function": "addReal",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4CBE6"
+      "source": "diag( //#FSP:4EDD9"
     },
-    "W4D942": {
+    "W4FB35": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 317762,
-      "line": 6469,
-      "slotLine": 6469,
+      "byteOffset": 326453,
+      "line": 6647,
+      "slotLine": 6647,
       "column": 9,
       "function": "fetchOne",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4D942"
+      "source": "diag( //#FSP:4FB35"
     },
-    "W4E2CA": {
+    "W504BD": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 320202,
-      "line": 6515,
-      "slotLine": 6515,
+      "byteOffset": 328893,
+      "line": 6693,
+      "slotLine": 6693,
       "column": 9,
       "function": "onMutate",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PACKED-WRITE id=${shortId(id)}（原地追加，保持列存）`) //#FSP:4E2CA"
+      "source": "diag(`PACKED-WRITE id=${shortId(id)}（原地追加，保持列存）`) //#FSP:504BD"
     },
-    "W4F06B": {
+    "W5125E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 323691,
-      "line": 6585,
-      "slotLine": 6585,
+      "byteOffset": 332382,
+      "line": 6763,
+      "slotLine": 6763,
       "column": 9,
       "function": "release",
       "kind": "throw",
-      "source": "throw error //#FSP:4F06B"
+      "source": "throw error //#FSP:5125E"
     },
-    "W4F150": {
+    "W51343": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 323920,
-      "line": 6591,
-      "slotLine": 6591,
+      "byteOffset": 332611,
+      "line": 6769,
+      "slotLine": 6769,
       "column": 7,
       "function": "release",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:4F150"
+      "source": "diag( //#FSP:51343"
     },
-    "W4F293": {
+    "W51486": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 324243,
-      "line": 6598,
-      "slotLine": 6598,
+      "byteOffset": 332934,
+      "line": 6776,
+      "slotLine": 6776,
       "column": 7,
       "function": "release",
       "kind": "throw",
-      "source": "throw new Error(`PACKED-SURFACE-SHELL id=${shortId(id)} nodes=${nodes.length} shelled=${shellNodes}`) //#FSP:4F293"
+      "source": "throw new Error(`PACKED-SURFACE-SHELL id=${shortId(id)} nodes=${nodes.length} shelled=${shellNodes}`) //#FSP:51486"
     },
-    "W4F5BA": {
+    "W517AD": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 325050,
-      "line": 6609,
-      "slotLine": 6609,
+      "byteOffset": 333741,
+      "line": 6787,
+      "slotLine": 6787,
       "column": 7,
       "function": "release",
       "kind": "throw",
-      "source": "throw new Error(`PACKED-FALLBACK-PATCH-FAILED id=${shortId(id)}（不能在没有出口补丁时换 log）`) //#FSP:4F5BA"
+      "source": "throw new Error(`PACKED-FALLBACK-PATCH-FAILED id=${shortId(id)}（不能在没有出口补丁时换 log）`) //#FSP:517AD"
     },
-    "W502D6": {
+    "W523B4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 328406,
-      "line": 6670,
-      "slotLine": 6670,
+      "byteOffset": 336820,
+      "line": 6846,
+      "slotLine": 6846,
       "column": 5,
       "function": "defineProperty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:502D6"
+      "source": "diag( //#FSP:523B4"
     },
-    "W50B99": {
+    "W52C77": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 330649,
-      "line": 6715,
-      "slotLine": 6715,
+      "byteOffset": 339063,
+      "line": 6891,
+      "slotLine": 6891,
       "column": 9,
       "function": "decompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:50B99"
+      "source": "diag( //#FSP:52C77"
     },
-    "W50D54": {
+    "W52E32": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 331092,
-      "line": 6728,
-      "slotLine": 6728,
+      "byteOffset": 339506,
+      "line": 6904,
+      "slotLine": 6904,
       "column": 5,
       "function": "decompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:50D54"
+      "source": "diag( //#FSP:52E32"
     },
-    "W5140D": {
+    "W534EB": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 332813,
-      "line": 6753,
-      "slotLine": 6753,
+      "byteOffset": 341227,
+      "line": 6929,
+      "slotLine": 6929,
       "column": 7,
       "function": "decompact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5140D"
+      "source": "diag( //#FSP:534EB"
     },
-    "W525AE": {
+    "W5468C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 337326,
-      "line": 6853,
-      "slotLine": 6853,
+      "byteOffset": 345740,
+      "line": 7029,
+      "slotLine": 7029,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:525AE"
+      "source": "diag( //#FSP:5468C"
     },
-    "W526ED": {
+    "W547CB": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 337645,
-      "line": 6862,
-      "slotLine": 6862,
+      "byteOffset": 346059,
+      "line": 7038,
+      "slotLine": 7038,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:526ED"
+      "source": "diag( //#FSP:547CB"
     },
-    "W52867": {
+    "W54945": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 338023,
-      "line": 6872,
-      "slotLine": 6872,
+      "byteOffset": 346437,
+      "line": 7048,
+      "slotLine": 7048,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-SEED-SKELETON 种子含骨架但未注入区间读取（拒绝把骨架当种子，返回 undefined）') //#FSP:52867"
+      "source": "diag('WINDOW-SEED-SKELETON 种子含骨架但未注入区间读取（拒绝把骨架当种子，返回 undefined）') //#FSP:54945"
     },
-    "W53363": {
+    "W55441": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 340835,
-      "line": 6926,
-      "slotLine": 6926,
+      "byteOffset": 349249,
+      "line": 7102,
+      "slotLine": 7102,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=1`) //#FSP:53363"
+      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=1`) //#FSP:55441"
     },
-    "W5345F": {
+    "W5553D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 341087,
-      "line": 6930,
-      "slotLine": 6930,
+      "byteOffset": 349501,
+      "line": 7106,
+      "slotLine": 7106,
       "column": 9,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 区间读异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:5345F"
+      "source": "diag(`WINDOW-WRITE-SKELETON 区间读异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:5553D"
     },
-    "W5353D": {
+    "W5561B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 341309,
-      "line": 6936,
-      "slotLine": 6936,
+      "byteOffset": 349723,
+      "line": 7112,
+      "slotLine": 7112,
       "column": 9,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 区间读为空 id=${shortId(id)}`) //#FSP:5353D"
+      "source": "diag(`WINDOW-WRITE-SKELETON 区间读为空 id=${shortId(id)}`) //#FSP:5561B"
     },
-    "W5371F": {
+    "W557FD": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 341791,
-      "line": 6947,
-      "slotLine": 6947,
+      "byteOffset": 350205,
+      "line": 7123,
+      "slotLine": 7123,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5371F"
+      "source": "diag( //#FSP:557FD"
     },
-    "W53A7A": {
+    "W55B58": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 342650,
-      "line": 6968,
-      "slotLine": 6968,
+      "byteOffset": 351064,
+      "line": 7144,
+      "slotLine": 7144,
       "column": 7,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:53A7A"
+      "source": "diag( //#FSP:55B58"
     },
-    "W53BB6": {
+    "W55C94": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 342966,
-      "line": 6976,
-      "slotLine": 6976,
+      "byteOffset": 351380,
+      "line": 7152,
+      "slotLine": 7152,
       "column": 5,
       "function": "rehydrateSeed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:53BB6"
+      "source": "diag( //#FSP:55C94"
     },
-    "W54E51": {
+    "W56F2F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 347729,
-      "line": 7067,
-      "slotLine": 7067,
+      "byteOffset": 356143,
+      "line": 7243,
+      "slotLine": 7243,
       "column": 7,
       "function": "expandWindowForWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-SRC target=${shortId(live.id ?? '')} source=${srcs.map((x) => shortId(x)).join(',')} by=expand`) //#FSP:54E51"
+      "source": "diag(`WRITEPATH-SRC target=${shortId(live.id ?? '')} source=${srcs.map((x) => shortId(x)).join(',')} by=expand`) //#FSP:56F2F"
     },
-    "W55058": {
+    "W57136": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 348248,
-      "line": 7079,
-      "slotLine": 7079,
+      "byteOffset": 356662,
+      "line": 7255,
+      "slotLine": 7255,
       "column": 11,
       "function": "expandWindowForWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 区间读异常 id=${shortId(id)} [${lo},${hi}] ${String(error)}`) //#FSP:55058"
+      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 区间读异常 id=${shortId(id)} [${lo},${hi}] ${String(error)}`) //#FSP:57136"
     },
-    "W5513F": {
+    "W5721D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 348479,
-      "line": 7085,
-      "slotLine": 7085,
+      "byteOffset": 356893,
+      "line": 7261,
+      "slotLine": 7261,
       "column": 7,
       "function": "expandWindowForWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)}`) //#FSP:5513F"
+      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)}`) //#FSP:5721D"
     },
-    "W55201": {
+    "W572DF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 348673,
-      "line": 7087,
-      "slotLine": 7087,
+      "byteOffset": 357087,
+      "line": 7263,
+      "slotLine": 7263,
       "column": 9,
       "function": "expandWindowForWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 区间读为空 id=${shortId(id)}`) //#FSP:55201"
+      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 区间读为空 id=${shortId(id)}`) //#FSP:572DF"
     },
-    "W579EC": {
+    "W59ACA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 358892,
-      "line": 7297,
-      "slotLine": 7297,
+      "byteOffset": 367306,
+      "line": 7473,
+      "slotLine": 7473,
       "column": 5,
       "function": "reportProjectionPrefixStatsOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:579EC"
+      "source": "diag( //#FSP:59ACA"
     },
-    "W58F60": {
+    "W5B03E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 364384,
-      "line": 7406,
-      "slotLine": 7406,
+      "byteOffset": 372798,
+      "line": 7582,
+      "slotLine": 7582,
       "column": 11,
       "function": "readProjectionPrefixSparse",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:58F60"
+      "source": "diag( //#FSP:5B03E"
     },
-    "W59109": {
+    "W5B1E7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 364809,
-      "line": 7415,
-      "slotLine": 7415,
+      "byteOffset": 373223,
+      "line": 7591,
+      "slotLine": 7591,
       "column": 11,
       "function": "readProjectionPrefixSparse",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:59109"
+      "source": "diag( //#FSP:5B1E7"
     },
-    "W5A4A2": {
+    "W5C580": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 369826,
-      "line": 7532,
-      "slotLine": 7532,
+      "byteOffset": 378240,
+      "line": 7708,
+      "slotLine": 7708,
       "column": 5,
       "function": "scheduleProjectionPrefixWarm",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5A4A2"
+      "source": "diag( //#FSP:5C580"
     },
-    "W5A7B1": {
+    "W5C88F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 370609,
-      "line": 7548,
-      "slotLine": 7548,
+      "byteOffset": 379023,
+      "line": 7724,
+      "slotLine": 7724,
       "column": 9,
       "function": "run",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5A7B1"
+      "source": "diag( //#FSP:5C88F"
     },
-    "W5A8CB": {
+    "W5C9A9": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 370891,
-      "line": 7554,
-      "slotLine": 7554,
+      "byteOffset": 379305,
+      "line": 7730,
+      "slotLine": 7730,
       "column": 9,
       "function": "run",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5A8CB"
+      "source": "diag( //#FSP:5C9A9"
     },
-    "W5AD17": {
+    "W5CDF5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 371991,
-      "line": 7582,
-      "slotLine": 7582,
+      "byteOffset": 380405,
+      "line": 7758,
+      "slotLine": 7758,
       "column": 5,
       "function": "reclaimExpanded",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:5AD17"
+      "source": "diag( //#FSP:5CDF5"
     },
-    "W5AFFB": {
+    "W5D0D9": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 372731,
-      "line": 7608,
-      "slotLine": 7608,
+      "byteOffset": 381145,
+      "line": 7784,
+      "slotLine": 7784,
       "column": 7,
       "function": "restoreWindowAfterWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 收回异常 id=${shortId(live.id)} ${String(error)}`) //#FSP:5AFFB"
+      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 收回异常 id=${shortId(live.id)} ${String(error)}`) //#FSP:5D0D9"
     },
-    "W5B090": {
+    "W5D16E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 372880,
-      "line": 7612,
-      "slotLine": 7612,
+      "byteOffset": 381294,
+      "line": 7788,
+      "slotLine": 7788,
       "column": 7,
       "function": "restoreWindowAfterWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 收回失败 id=${shortId(live.id)}（log 仍是全真身，功能正确但内存未收回）`) //#FSP:5B090"
+      "source": "diag(`WINDOW-WRITE-EXPAND-FAIL 收回失败 id=${shortId(live.id)}（log 仍是全真身，功能正确但内存未收回）`) //#FSP:5D16E"
     },
-    "W5BA32": {
+    "W5DB10": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 375346,
-      "line": 7673,
-      "slotLine": 7673,
+      "byteOffset": 383760,
+      "line": 7849,
+      "slotLine": 7849,
       "column": 7,
       "function": "trimColdMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-MEMO-TRIM id=${shortId(id)} events=${events.length} trimmed=${trimmed}`) //#FSP:5BA32"
+      "source": "diag(`WINDOW-MEMO-TRIM id=${shortId(id)} events=${events.length} trimmed=${trimmed}`) //#FSP:5DB10"
     },
-    "W5BAB1": {
+    "W5DB8F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 375473,
-      "line": 7675,
-      "slotLine": 7675,
+      "byteOffset": 383887,
+      "line": 7851,
+      "slotLine": 7851,
       "column": 7,
       "function": "trimColdMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-MEMO-TRIM-FAIL ${String(error)}`) //#FSP:5BAB1"
+      "source": "diag(`WINDOW-MEMO-TRIM-FAIL ${String(error)}`) //#FSP:5DB8F"
     },
-    "W5D5A4": {
+    "W5F682": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 382372,
-      "line": 7785,
-      "slotLine": 7785,
+      "byteOffset": 390786,
+      "line": 7961,
+      "slotLine": 7961,
       "column": 11,
       "function": "looksMinimalEvent",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(SHELL_EVIDENCE_SUSPECT, id, typeof event.seq === 'number' ? event.seq : '(no-seq)', 'looksMinimalEvent')) //#FSP:5D5A4"
+      "source": "diag(modelSelectionLine(SHELL_EVIDENCE_SUSPECT, id, typeof event.seq === 'number' ? event.seq : '(no-seq)', 'looksMinimalEvent')) //#FSP:5F682"
     },
-    "W5E2F3": {
+    "W603D1": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 385779,
-      "line": 7843,
-      "slotLine": 7843,
+      "byteOffset": 394193,
+      "line": 8019,
+      "slotLine": 8019,
       "column": 9,
       "function": "hasUnwritableShape",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITE-SHELL-MARKER-REJECTED",
-      "source": "diag('SFP-WRITE-SHELL-MARKER-REJECTED count=1 at=lib/windowed-log.js:hasUnwritableShape' //#FSP:5E2F3"
+      "source": "diag('SFP-WRITE-SHELL-MARKER-REJECTED count=1 at=lib/windowed-log.js:hasUnwritableShape' //#FSP:603D1"
     },
-    "W605BE": {
+    "W6269C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 394686,
-      "line": 8012,
-      "slotLine": 8012,
+      "byteOffset": 403100,
+      "line": 8188,
+      "slotLine": 8188,
       "column": 9,
       "function": "probeBeyond",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:605BE"
+      "source": "diag( //#FSP:6269C"
     },
-    "W613DA": {
+    "W634B8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 398298,
-      "line": 8087,
-      "slotLine": 8087,
+      "byteOffset": 406712,
+      "line": 8263,
+      "slotLine": 8263,
       "column": 7,
       "function": "failWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-REHYDRATE-FAIL reason=${reason} id=${shortId(id)} seqs=${seqs.length}`) //#FSP:613DA"
+      "source": "diag(`WRITEPATH-REHYDRATE-FAIL reason=${reason} id=${shortId(id)} seqs=${seqs.length}`) //#FSP:634B8"
     },
-    "W61AEF": {
+    "W63BCD": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 400111,
-      "line": 8114,
-      "slotLine": 8114,
+      "byteOffset": 408525,
+      "line": 8290,
+      "slotLine": 8290,
       "column": 11,
       "function": "failWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:61AEF"
+      "source": "diag( //#FSP:63BCD"
     },
-    "W61CD7": {
+    "W63DB5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 400599,
-      "line": 8125,
-      "slotLine": 8125,
+      "byteOffset": 409013,
+      "line": 8301,
+      "slotLine": 8301,
       "column": 11,
       "function": "failWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:61CD7"
+      "source": "diag( //#FSP:63DB5"
     },
-    "W61EF1": {
+    "W63FCF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 401137,
-      "line": 8134,
-      "slotLine": 8134,
+      "byteOffset": 409551,
+      "line": 8310,
+      "slotLine": 8310,
       "column": 11,
       "function": "failWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:61EF1"
+      "source": "diag( //#FSP:63FCF"
     },
-    "W6211C": {
+    "W641FA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 401692,
-      "line": 8143,
-      "slotLine": 8143,
+      "byteOffset": 410106,
+      "line": 8319,
+      "slotLine": 8319,
       "column": 9,
       "function": "failWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6211C"
+      "source": "diag( //#FSP:641FA"
     },
-    "W63CCA": {
+    "W65DA8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 408778,
-      "line": 8289,
-      "slotLine": 8289,
+      "byteOffset": 417192,
+      "line": 8465,
+      "slotLine": 8465,
       "column": 7,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 待写批次含骨架但未注入区间读取 id=${shortId(sessionId)}`) //#FSP:63CCA"
+      "source": "diag(`WINDOW-WRITE-SKELETON 待写批次含骨架但未注入区间读取 id=${shortId(sessionId)}`) //#FSP:65DA8"
     },
-    "W6433E": {
+    "W6641C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 410430,
-      "line": 8315,
-      "slotLine": 8315,
+      "byteOffset": 418844,
+      "line": 8491,
+      "slotLine": 8491,
       "column": 7,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} mapped=self action=reject`) //#FSP:6433E"
+      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} mapped=self action=reject`) //#FSP:6641C"
     },
-    "W6471B": {
+    "W667F9": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 411419,
-      "line": 8334,
-      "slotLine": 8334,
+      "byteOffset": 419833,
+      "line": 8510,
+      "slotLine": 8510,
       "column": 7,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-NO-SOURCE id=${shortId(sessionId)} batch=${events.length}（有壳但无来源，拒绝写盘）`) //#FSP:6471B"
+      "source": "diag(`WINDOW-WRITE-NO-SOURCE id=${shortId(sessionId)} batch=${events.length}（有壳但无来源，拒绝写盘）`) //#FSP:667F9"
     },
-    "W64971": {
+    "W66A4F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 412017,
-      "line": 8345,
-      "slotLine": 8345,
+      "byteOffset": 420431,
+      "line": 8521,
+      "slotLine": 8521,
       "column": 9,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} mapped=${shortId(ledgerSource)} seqs=${wrongSeqs.length} action=redirect`) //#FSP:64971"
+      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} mapped=${shortId(ledgerSource)} seqs=${wrongSeqs.length} action=redirect`) //#FSP:66A4F"
     },
-    "W64A17": {
+    "W66AF5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 412183,
-      "line": 8347,
-      "slotLine": 8347,
+      "byteOffset": 420597,
+      "line": 8523,
+      "slotLine": 8523,
       "column": 9,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} seqs=${wrongSeqs.length} action=degrade`) //#FSP:64A17"
+      "source": "diag(`WRITEPATH-SRC-WRONG target=${shortId(sessionId)} seqs=${wrongSeqs.length} action=degrade`) //#FSP:66AF5"
     },
-    "W64AB0": {
+    "W66B8E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 412336,
-      "line": 8351,
-      "slotLine": 8351,
+      "byteOffset": 420750,
+      "line": 8527,
+      "slotLine": 8527,
       "column": 5,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:64AB0"
+      "source": "diag( //#FSP:66B8E"
     },
-    "W64E45": {
+    "W66F23": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 413253,
-      "line": 8371,
-      "slotLine": 8371,
+      "byteOffset": 421667,
+      "line": 8547,
+      "slotLine": 8547,
       "column": 7,
       "function": "weakEmptyRealByRange",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:64E45"
+      "source": "diag( //#FSP:66F23"
     },
-    "W65417": {
+    "W674F5": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 414743,
-      "line": 8403,
-      "slotLine": 8403,
+      "byteOffset": 423157,
+      "line": 8579,
+      "slotLine": 8579,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:65417"
+      "source": "diag( //#FSP:674F5"
     },
-    "W659B1": {
+    "W67A8F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 416177,
-      "line": 8435,
-      "slotLine": 8435,
+      "byteOffset": 424591,
+      "line": 8611,
+      "slotLine": 8611,
       "column": 7,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=1`) //#FSP:659B1"
+      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=1`) //#FSP:67A8F"
     },
-    "W65AAD": {
+    "W67B8B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 416429,
-      "line": 8439,
-      "slotLine": 8439,
+      "byteOffset": 424843,
+      "line": 8615,
+      "slotLine": 8615,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 回盘异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:65AAD"
+      "source": "diag(`WINDOW-WRITE-SKELETON 回盘异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:67B8B"
     },
-    "W65B88": {
+    "W67C66": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 416648,
-      "line": 8445,
-      "slotLine": 8445,
+      "byteOffset": 425062,
+      "line": 8621,
+      "slotLine": 8621,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 回盘失败 id=${shortId(id)}`) //#FSP:65B88"
+      "source": "diag(`WINDOW-WRITE-SKELETON 回盘失败 id=${shortId(id)}`) //#FSP:67C66"
     },
-    "W6627D": {
+    "W6835B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 418429,
-      "line": 8480,
-      "slotLine": 8480,
+      "byteOffset": 426843,
+      "line": 8656,
+      "slotLine": 8656,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=2`) //#FSP:6627D"
+      "source": "diag(`WRITEPATH-RANGE lo=${runs[0]?.[0] ?? -1} hi=${runs[runs.length - 1]?.[1] ?? -1} reads=${runs.length} src=${shortId(id)} fallback=2`) //#FSP:6835B"
     },
-    "W6633F": {
+    "W6841D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 418623,
-      "line": 8482,
-      "slotLine": 8482,
+      "byteOffset": 427037,
+      "line": 8658,
+      "slotLine": 8658,
       "column": 11,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 区间读异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:6633F"
+      "source": "diag(`WINDOW-WRITE-SKELETON 区间读异常 id=${shortId(id)} ${String(readErr)}`) //#FSP:6841D"
     },
-    "W663E9": {
+    "W684C7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 418793,
-      "line": 8486,
-      "slotLine": 8486,
+      "byteOffset": 427207,
+      "line": 8662,
+      "slotLine": 8662,
       "column": 11,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 区间读为空 id=${shortId(id)}`) //#FSP:663E9"
+      "source": "diag(`WINDOW-WRITE-SKELETON 区间读为空 id=${shortId(id)}`) //#FSP:684C7"
     },
-    "W6651C": {
+    "W685FA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 419100,
-      "line": 8493,
-      "slotLine": 8493,
+      "byteOffset": 427514,
+      "line": 8669,
+      "slotLine": 8669,
       "column": 27,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (lackedT2 > 0) diag(`WINDOW-WRITE-SKELETON 整份读仍缺 id=${shortId(id)} 缺=${lackedT2}/${seqs.length}`) //#FSP:6651C"
+      "source": "if (lackedT2 > 0) diag(`WINDOW-WRITE-SKELETON 整份读仍缺 id=${shortId(id)} 缺=${lackedT2}/${seqs.length}`) //#FSP:685FA"
     },
-    "W66590": {
+    "W6866E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 419216,
-      "line": 8494,
-      "slotLine": 8494,
+      "byteOffset": 427630,
+      "line": 8670,
+      "slotLine": 8670,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-SKELETON 整份读兜住 id=${shortId(id)} events=${realT2.length}`) //#FSP:66590"
+      "source": "diag(`WINDOW-WRITE-SKELETON 整份读兜住 id=${shortId(id)} events=${realT2.length}`) //#FSP:6866E"
     },
-    "W6674E": {
+    "W6882C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 419662,
-      "line": 8502,
-      "slotLine": 8502,
+      "byteOffset": 428076,
+      "line": 8678,
+      "slotLine": 8678,
       "column": 7,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6674E"
+      "source": "diag( //#FSP:6882C"
     },
-    "W66C1A": {
+    "W68CF8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 420890,
-      "line": 8526,
-      "slotLine": 8526,
+      "byteOffset": 429304,
+      "line": 8702,
+      "slotLine": 8702,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-FULLREAD src=${shortId(ledgerSource)} added=${added} bySeq=${bySeq.size}`) //#FSP:66C1A"
+      "source": "diag(`WRITEPATH-FULLREAD src=${shortId(ledgerSource)} added=${added} bySeq=${bySeq.size}`) //#FSP:68CF8"
     },
-    "W66EA4": {
+    "W68F82": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 421540,
-      "line": 8535,
-      "slotLine": 8535,
+      "byteOffset": 429954,
+      "line": 8711,
+      "slotLine": 8711,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:66EA4"
+      "source": "diag( //#FSP:68F82"
     },
-    "W67ACD": {
+    "W69BAB": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 424653,
-      "line": 8593,
-      "slotLine": 8593,
+      "byteOffset": 433067,
+      "line": 8769,
+      "slotLine": 8769,
       "column": 11,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:67ACD"
+      "source": "diag( //#FSP:69BAB"
     },
-    "W680BC": {
+    "W6A19A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 426172,
-      "line": 8613,
-      "slotLine": 8613,
+      "byteOffset": 434586,
+      "line": 8789,
+      "slotLine": 8789,
       "column": 13,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WRITE_TAIL_STRONG_EVIDENCE, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:680BC"
+      "source": "diag(modelSelectionLine(WRITE_TAIL_STRONG_EVIDENCE, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:6A19A"
     },
-    "W681DF": {
+    "W6A2BD": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 426463,
-      "line": 8617,
-      "slotLine": 8617,
+      "byteOffset": 434877,
+      "line": 8793,
+      "slotLine": 8793,
       "column": 13,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WRITE_TAIL_PAYLOAD_LOST, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:681DF"
+      "source": "diag(modelSelectionLine(WRITE_TAIL_PAYLOAD_LOST, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:6A2BD"
     },
-    "W68520": {
+    "W6A5FE": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 427296,
-      "line": 8629,
-      "slotLine": 8629,
+      "byteOffset": 435710,
+      "line": 8805,
+      "slotLine": 8805,
       "column": 13,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:68520"
+      "source": "diag( //#FSP:6A5FE"
     },
-    "W6869F": {
+    "W6A77D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 427679,
-      "line": 8637,
-      "slotLine": 8637,
+      "byteOffset": 436093,
+      "line": 8813,
+      "slotLine": 8813,
       "column": 11,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WRITE_TAIL_ALLOWED, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:6869F"
+      "source": "diag(modelSelectionLine(WRITE_TAIL_ALLOWED, sessionId, event.seq, 'rehydrateForWrite')) //#FSP:6A77D"
     },
-    "W68ECD": {
+    "W6AFAB": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 429773,
-      "line": 8676,
-      "slotLine": 8676,
+      "byteOffset": 438187,
+      "line": 8852,
+      "slotLine": 8852,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:68ECD"
+      "source": "diag( //#FSP:6AFAB"
     },
-    "W697B2": {
+    "W6B890": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 432050,
-      "line": 8712,
-      "slotLine": 8712,
+      "byteOffset": 440464,
+      "line": 8888,
+      "slotLine": 8888,
       "column": 11,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:697B2"
+      "source": "diag( //#FSP:6B890"
     },
-    "W69964": {
+    "W6BA42": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 432484,
-      "line": 8720,
-      "slotLine": 8720,
+      "byteOffset": 440898,
+      "line": 8896,
+      "slotLine": 8896,
       "column": 9,
       "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:69964"
+      "source": "diag( //#FSP:6BA42"
     },
-    "W6A37A": {
+    "W6C458": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 435066,
-      "line": 8762,
-      "slotLine": 8762,
+      "byteOffset": 443480,
+      "line": 8938,
+      "slotLine": 8938,
       "column": 9,
       "function": "noteLegitEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6A37A"
+      "source": "diag( //#FSP:6C458"
     },
-    "W6A46E": {
+    "W6C54C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 435310,
-      "line": 8767,
-      "slotLine": 8767,
+      "byteOffset": 443724,
+      "line": 8943,
+      "slotLine": 8943,
       "column": 7,
       "function": "noteLegitEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WRITE_VERIFY_LEGIT_EMPTY, sessionId, seq, 'rehydrateForWrite')) //#FSP:6A46E"
+      "source": "diag(modelSelectionLine(WRITE_VERIFY_LEGIT_EMPTY, sessionId, seq, 'rehydrateForWrite')) //#FSP:6C54C"
     },
-    "W6A939": {
+    "W6CA17": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 436537,
-      "line": 8792,
-      "slotLine": 8792,
+      "byteOffset": 444951,
+      "line": 8968,
+      "slotLine": 8968,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WRITE_VERIFY_SELF_PROOF, sessionId, event?.seq, 'rehydrateForWrite')) //#FSP:6A939"
+      "source": "diag(modelSelectionLine(WRITE_VERIFY_SELF_PROOF, sessionId, event?.seq, 'rehydrateForWrite')) //#FSP:6CA17"
     },
-    "W6B2A1": {
+    "W6D37F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 438945,
-      "line": 8835,
-      "slotLine": 8835,
+      "byteOffset": 447359,
+      "line": 9011,
+      "slotLine": 9011,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6B2A1"
+      "source": "diag( //#FSP:6D37F"
     },
-    "W6B376": {
+    "W6D454": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 439158,
-      "line": 8839,
-      "slotLine": 8839,
+      "byteOffset": 447572,
+      "line": 9015,
+      "slotLine": 9015,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6B376"
+      "source": "diag( //#FSP:6D454"
     },
-    "W6B4B8": {
+    "W6D596": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 439480,
-      "line": 8845,
-      "slotLine": 8845,
+      "byteOffset": 447894,
+      "line": 9021,
+      "slotLine": 9021,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-WRITE-LEGIT-EMPTY id=${shortId(sessionId)} legitEmptyText=${stats.legitEmptyText}（无强证据且内存无正文可丢，按合法空正文放行）`) //#FSP:6B4B8"
+      "source": "diag(`WINDOW-WRITE-LEGIT-EMPTY id=${shortId(sessionId)} legitEmptyText=${stats.legitEmptyText}（无强证据且内存无正文可丢，按合法空正文放行）`) //#FSP:6D596"
     },
-    "W6B575": {
+    "W6D653": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 439669,
-      "line": 8847,
-      "slotLine": 8847,
+      "byteOffset": 448083,
+      "line": 9023,
+      "slotLine": 9023,
       "column": 5,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6B575"
+      "source": "diag( //#FSP:6D653"
     },
-    "W6B6DC": {
+    "W6D7BA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 440028,
-      "line": 8855,
-      "slotLine": 8855,
+      "byteOffset": 448442,
+      "line": 9031,
+      "slotLine": 9031,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6B6DC"
+      "source": "diag( //#FSP:6D7BA"
     },
-    "W6B8A8": {
+    "W6D986": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 440488,
-      "line": 8864,
-      "slotLine": 8864,
+      "byteOffset": 448902,
+      "line": 9040,
+      "slotLine": 9040,
       "column": 7,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-DROP target=${shortId(sessionId)}（create/fork 写盘完成）`) //#FSP:6B8A8"
+      "source": "diag(`PROVENANCE-DROP target=${shortId(sessionId)}（create/fork 写盘完成）`) //#FSP:6D986"
     },
-    "W6B912": {
+    "W6D9F0": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 440594,
-      "line": 8866,
-      "slotLine": 8866,
+      "byteOffset": 449008,
+      "line": 9042,
+      "slotLine": 9042,
       "column": 5,
       "function": "noteSelfProof",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6B912"
+      "source": "diag( //#FSP:6D9F0"
     },
-    "W6CA61": {
+    "W6EB3F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 445025,
-      "line": 8947,
-      "slotLine": 8947,
+      "byteOffset": 453439,
+      "line": 9123,
+      "slotLine": 9123,
       "column": 7,
       "function": "markShellSeedSkeletons",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6CA61"
+      "source": "diag( //#FSP:6EB3F"
     },
-    "W6CCA8": {
+    "W6ED86": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 445608,
-      "line": 8960,
-      "slotLine": 8960,
+      "byteOffset": 454022,
+      "line": 9136,
+      "slotLine": 9136,
       "column": 5,
       "function": "markShellSeedSkeletons",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6CCA8"
+      "source": "diag( //#FSP:6ED86"
     },
-    "W6EF46": {
+    "W71024": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 454470,
-      "line": 9148,
-      "slotLine": 9148,
+      "byteOffset": 462884,
+      "line": 9324,
+      "slotLine": 9324,
       "column": 9,
       "function": "create",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=header-not-canonical id=${shortId(id)}`) //#FSP:6EF46"
+      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=header-not-canonical id=${shortId(id)}`) //#FSP:71024"
     },
-    "W6F11A": {
+    "W711F8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 454938,
-      "line": 9162,
-      "slotLine": 9162,
+      "byteOffset": 463352,
+      "line": 9338,
+      "slotLine": 9338,
       "column": 7,
       "function": "create",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=patch-failed ${String(error)}`) //#FSP:6F11A"
+      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=patch-failed ${String(error)}`) //#FSP:711F8"
     },
-    "W6F1C2": {
+    "W712A0": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 455106,
-      "line": 9166,
-      "slotLine": 9166,
+      "byteOffset": 463520,
+      "line": 9342,
+      "slotLine": 9342,
       "column": 5,
       "function": "create",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-FAST-RESTORE-ARMED（fork/create(seed) 走 fromRestore 快路径）') //#FSP:6F1C2"
+      "source": "diag('WINDOW-FAST-RESTORE-ARMED（fork/create(seed) 走 fromRestore 快路径）') //#FSP:712A0"
     },
-    "W6F537": {
+    "W71615": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 455991,
-      "line": 9186,
-      "slotLine": 9186,
+      "byteOffset": 464405,
+      "line": 9362,
+      "slotLine": 9362,
       "column": 12,
       "function": "diagReject",
       "kind": "diag",
       "callee": "diagReject",
-      "source": "function diagReject(phase, id, error) { //#FSP:6F537"
+      "source": "function diagReject(phase, id, error) { //#FSP:71615"
     },
-    "W6F5F0": {
+    "W716CE": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 456176,
-      "line": 9189,
-      "slotLine": 9189,
+      "byteOffset": 464590,
+      "line": 9365,
+      "slotLine": 9365,
       "column": 5,
       "function": "diagReject",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:6F5F0"
+      "source": "diag( //#FSP:716CE"
     },
-    "W6F6BB": {
+    "W71799": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 456379,
-      "line": 9194,
-      "slotLine": 9194,
+      "byteOffset": 464793,
+      "line": 9370,
+      "slotLine": 9370,
       "column": 5,
       "function": "diagReject",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REJECT phase=${phase} id=${sid} error=${String(error?.message ?? error).slice(0, 1200)}`) //#FSP:6F6BB"
+      "source": "diag(`SHELLDECODE-REJECT phase=${phase} id=${sid} error=${String(error?.message ?? error).slice(0, 1200)}`) //#FSP:71799"
     },
-    "W72D49": {
+    "W74E27": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 470345,
-      "line": 9436,
-      "slotLine": 9436,
+      "byteOffset": 478759,
+      "line": 9612,
+      "slotLine": 9612,
       "column": 5,
       "function": "recoverModelSelection",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine( //#FSP:72D49"
+      "source": "diag(modelSelectionLine( //#FSP:74E27"
     },
-    "W73773": {
+    "W75851": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 472947,
-      "line": 9485,
-      "slotLine": 9485,
+      "byteOffset": 481361,
+      "line": 9661,
+      "slotLine": 9661,
       "column": 7,
       "function": "assertModelSelectionIntact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:73773"
+      "source": "diag( //#FSP:75851"
     },
-    "W73E4C": {
+    "W75F2A": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 474700,
-      "line": 9522,
-      "slotLine": 9522,
+      "byteOffset": 483114,
+      "line": 9698,
+      "slotLine": 9698,
       "column": 9,
       "function": "assertModelSelectionIntact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(MODEL_SELECTION_UNRECOVERABLE, id, seq, site)) //#FSP:73E4C"
+      "source": "diag(modelSelectionLine(MODEL_SELECTION_UNRECOVERABLE, id, seq, site)) //#FSP:75F2A"
     },
-    "W74721": {
+    "W767FF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 476961,
-      "line": 9565,
-      "slotLine": 9565,
+      "byteOffset": 485375,
+      "line": 9741,
+      "slotLine": 9741,
       "column": 11,
       "function": "assertModelSelectionAt",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:74721"
+      "source": "diag( //#FSP:767FF"
     },
-    "W74A96": {
+    "W76B74": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 477846,
-      "line": 9585,
-      "slotLine": 9585,
+      "byteOffset": 486260,
+      "line": 9761,
+      "slotLine": 9761,
       "column": 9,
       "function": "assertModelSelectionAt",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(MODEL_SELECTION_UNRECOVERABLE, id, seq, site)) //#FSP:74A96"
+      "source": "diag(modelSelectionLine(MODEL_SELECTION_UNRECOVERABLE, id, seq, site)) //#FSP:76B74"
     },
-    "W75297": {
+    "W77375": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 479895,
-      "line": 9628,
-      "slotLine": 9628,
+      "byteOffset": 488309,
+      "line": 9804,
+      "slotLine": 9804,
       "column": 5,
       "function": "finishPrepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:75297"
+      "source": "diag( //#FSP:77375"
     },
-    "W76D76": {
+    "W78E54": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 486774,
-      "line": 9775,
-      "slotLine": 9775,
+      "byteOffset": 495188,
+      "line": 9951,
+      "slotLine": 9951,
       "column": 5,
       "function": "noteImportSuspect",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:76D76"
+      "source": "diag( //#FSP:78E54"
     },
-    "W77220": {
+    "W792FE": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 487968,
-      "line": 9799,
-      "slotLine": 9799,
+      "byteOffset": 496382,
+      "line": 9975,
+      "slotLine": 9975,
       "column": 7,
       "function": "registerImportSelfProvenance",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:77220"
+      "source": "diag( //#FSP:792FE"
     },
-    "W77419": {
+    "W794F7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 488473,
-      "line": 9812,
-      "slotLine": 9812,
+      "byteOffset": 496887,
+      "line": 9988,
+      "slotLine": 9988,
       "column": 7,
       "function": "registerImportSelfProvenance",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:77419"
+      "source": "diag( //#FSP:794F7"
     },
-    "W775E1": {
+    "W796BF": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 488929,
-      "line": 9822,
-      "slotLine": 9822,
+      "byteOffset": 497343,
+      "line": 9998,
+      "slotLine": 9998,
       "column": 7,
       "function": "registerImportSelfProvenance",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:775E1"
+      "source": "diag( //#FSP:796BF"
     },
-    "W77730": {
+    "W7980E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 489264,
-      "line": 9830,
-      "slotLine": 9830,
+      "byteOffset": 497678,
+      "line": 10006,
+      "slotLine": 10006,
       "column": 5,
       "function": "registerImportSelfProvenance",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-SELF id=${shortId(id)} seqs=${total}（可疑导入会话：seq→自身，避免写盘按错会话回盘）`) //#FSP:77730"
+      "source": "diag(`PROVENANCE-SELF id=${shortId(id)} seqs=${total}（可疑导入会话：seq→自身，避免写盘按错会话回盘）`) //#FSP:7980E"
     },
-    "W77BAF": {
+    "W79C8D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 490415,
-      "line": 9853,
-      "slotLine": 9853,
+      "byteOffset": 498829,
+      "line": 10029,
+      "slotLine": 10029,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-OFF reason=disabled-by-config（窗口化未启用）') //#FSP:77BAF"
+      "source": "diag('WINDOW-OFF reason=disabled-by-config（窗口化未启用）') //#FSP:79C8D"
     },
-    "W781F2": {
+    "W7A2D0": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 492018,
-      "line": 9882,
-      "slotLine": 9882,
+      "byteOffset": 500432,
+      "line": 10058,
+      "slotLine": 10058,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-REG target=${shortId(id)} source=${shortId(seedSource.source)} by=${seedSource.by}`) //#FSP:781F2"
+      "source": "diag(`PROVENANCE-REG target=${shortId(id)} source=${shortId(seedSource.source)} by=${seedSource.by}`) //#FSP:7A2D0"
     },
-    "W78536": {
+    "W7A614": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 492854,
-      "line": 9897,
-      "slotLine": 9897,
+      "byteOffset": 501268,
+      "line": 10073,
+      "slotLine": 10073,
       "column": 9,
       "function": "prepareInner",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: refusing to build a Session from window skeletons (rehydrate failed)') //#FSP:78536"
+      "source": "throw new Error('session-firstpaint: refusing to build a Session from window skeletons (rehydrate failed)') //#FSP:7A614"
     },
-    "W79079": {
+    "W7B157": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 495737,
-      "line": 9950,
-      "slotLine": 9950,
+      "byteOffset": 504151,
+      "line": 10126,
+      "slotLine": 10126,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=${plan.reason} events=${options.seed.length}`) //#FSP:79079"
+      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=${plan.reason} events=${options.seed.length}`) //#FSP:7B157"
     },
-    "W79165": {
+    "W7B243": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 495973,
-      "line": 9954,
-      "slotLine": 9954,
+      "byteOffset": 504387,
+      "line": 10130,
+      "slotLine": 10130,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=no-session-class events=${options.seed.length}`) //#FSP:79165"
+      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=no-session-class events=${options.seed.length}`) //#FSP:7B243"
     },
-    "W79313": {
+    "W7B3F1": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 496403,
-      "line": 9963,
-      "slotLine": 9963,
+      "byteOffset": 504817,
+      "line": 10139,
+      "slotLine": 10139,
       "column": 13,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=tail-not-json events=${options.seed.length}`) //#FSP:79313"
+      "source": "diag(`WINDOW-FAST-RESTORE-SKIP reason=tail-not-json events=${options.seed.length}`) //#FSP:7B3F1"
     },
-    "W7951A": {
+    "W7B5F8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 496922,
-      "line": 9975,
-      "slotLine": 9975,
+      "byteOffset": 505336,
+      "line": 10151,
+      "slotLine": 10151,
       "column": 11,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7951A"
+      "source": "diag( //#FSP:7B5F8"
     },
-    "W79698": {
+    "W7B776": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 497304,
-      "line": 9987,
-      "slotLine": 9987,
+      "byteOffset": 505718,
+      "line": 10163,
+      "slotLine": 10163,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diagReject",
-      "source": "diagReject(errorPhaseOf(error), id, error) //#FSP:79698"
+      "source": "diagReject(errorPhaseOf(error), id, error) //#FSP:7B776"
     },
-    "W796D6": {
+    "W7B7B4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 497366,
-      "line": 9988,
-      "slotLine": 9988,
+      "byteOffset": 505780,
+      "line": 10164,
+      "slotLine": 10164,
       "column": 7,
       "function": "prepareInner",
       "kind": "throw",
-      "source": "throw error //#FSP:796D6"
+      "source": "throw error //#FSP:7B7B4"
     },
-    "W7A09D": {
+    "W7C17B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 499869,
-      "line": 10027,
-      "slotLine": 10027,
+      "byteOffset": 508283,
+      "line": 10203,
+      "slotLine": 10203,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7A09D"
+      "source": "diag( //#FSP:7C17B"
     },
-    "W7ABE6": {
+    "W7CCC4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 502758,
-      "line": 10074,
-      "slotLine": 10074,
+      "byteOffset": 511172,
+      "line": 10250,
+      "slotLine": 10250,
       "column": 37,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (packedStats !== '') diag(`PACKED-STATS ${packedStats} at=lib/windowed-log.js:prepare`) //#FSP:7ABE6"
+      "source": "if (packedStats !== '') diag(`PACKED-STATS ${packedStats} at=lib/windowed-log.js:prepare`) //#FSP:7CCC4"
     },
-    "W7ACF6": {
+    "W7CDD4": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 503030,
-      "line": 10077,
-      "slotLine": 10077,
+      "byteOffset": 511444,
+      "line": 10253,
+      "slotLine": 10253,
       "column": 36,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (shellStats !== '') diag(`SHELL-STATS ${shellStats} at=lib/windowed-log.js:prepare`) //#FSP:7ACF6"
+      "source": "if (shellStats !== '') diag(`SHELL-STATS ${shellStats} at=lib/windowed-log.js:prepare`) //#FSP:7CDD4"
     },
-    "W7AF1B": {
+    "W7CFF9": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 503579,
-      "line": 10088,
-      "slotLine": 10088,
+      "byteOffset": 511993,
+      "line": 10264,
+      "slotLine": 10264,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(PACKED_FAILED_SKIPPED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7AF1B"
+      "source": "diag(modelSelectionLine(PACKED_FAILED_SKIPPED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7CFF9"
     },
-    "W7AF9F": {
+    "W7D07D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 503711,
-      "line": 10089,
-      "slotLine": 10089,
+      "byteOffset": 512125,
+      "line": 10265,
+      "slotLine": 10265,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PACKED-FAIL-SKIPPED reason=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 180)}`) //#FSP:7AF9F"
+      "source": "diag(`PACKED-FAIL-SKIPPED reason=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 180)}`) //#FSP:7D07D"
     },
-    "W7B481": {
+    "W7D55F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 504961,
-      "line": 10109,
-      "slotLine": 10109,
+      "byteOffset": 513375,
+      "line": 10285,
+      "slotLine": 10285,
       "column": 13,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(PACKED_ROLLBACK_FAILED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7B481"
+      "source": "diag(modelSelectionLine(PACKED_ROLLBACK_FAILED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7D55F"
     },
-    "W7B50A": {
+    "W7D5E8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 505098,
-      "line": 10110,
-      "slotLine": 10110,
+      "byteOffset": 513512,
+      "line": 10286,
+      "slotLine": 10286,
       "column": 13,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PACKED-ROLLBACK-FAIL reason=${String(rollbackError?.message ?? rollbackError).replace(/\\s+/gu, ' ').slice(0, 180)}`) //#FSP:7B50A"
+      "source": "diag(`PACKED-ROLLBACK-FAIL reason=${String(rollbackError?.message ?? rollbackError).replace(/\\s+/gu, ' ').slice(0, 180)}`) //#FSP:7D5E8"
     },
-    "W7B622": {
+    "W7D700": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 505378,
-      "line": 10114,
-      "slotLine": 10114,
+      "byteOffset": 513792,
+      "line": 10290,
+      "slotLine": 10290,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7B622"
+      "source": "diag( //#FSP:7D700"
     },
-    "W7B98D": {
+    "W7DA6B": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 506253,
-      "line": 10126,
-      "slotLine": 10126,
+      "byteOffset": 514667,
+      "line": 10302,
+      "slotLine": 10302,
       "column": 11,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7B98D"
+      "source": "diag( //#FSP:7DA6B"
     },
-    "W7BF3B": {
+    "W7E019": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 507707,
-      "line": 10156,
-      "slotLine": 10156,
+      "byteOffset": 516121,
+      "line": 10332,
+      "slotLine": 10332,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SURFACE-COVER nodes=${invariant.nodes} covered=${invariant.covered} missing=${invariant.missing} src=window`) //#FSP:7BF3B"
+      "source": "diag(`SURFACE-COVER nodes=${invariant.nodes} covered=${invariant.covered} missing=${invariant.missing} src=window`) //#FSP:7E019"
     },
-    "W7BFE9": {
+    "W7E0C7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 507881,
-      "line": 10159,
-      "slotLine": 10159,
+      "byteOffset": 516295,
+      "line": 10335,
+      "slotLine": 10335,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELL-NVARIANT-VIOLATION count=${invariant.missing} firstSeq=${invariant.firstViolation} id=${shortId(session.id)}`) //#FSP:7BFE9"
+      "source": "diag(`SHELL-NVARIANT-VIOLATION count=${invariant.missing} firstSeq=${invariant.firstViolation} id=${shortId(session.id)}`) //#FSP:7E0C7"
     },
-    "W7C47B": {
+    "W7E559": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 509051,
-      "line": 10181,
-      "slotLine": 10181,
+      "byteOffset": 517465,
+      "line": 10357,
+      "slotLine": 10357,
       "column": 32,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (after.missing === 0) diag(`SHELL-NVARIANT-REPAIRED fixed=${repaired} id=${shortId(session.id)}`) //#FSP:7C47B"
+      "source": "if (after.missing === 0) diag(`SHELL-NVARIANT-REPAIRED fixed=${repaired} id=${shortId(session.id)}`) //#FSP:7E559"
     },
-    "W7C4E9": {
+    "W7E5C7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 509161,
-      "line": 10183,
-      "slotLine": 10183,
+      "byteOffset": 517575,
+      "line": 10359,
+      "slotLine": 10359,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELL-NVARIANT-FALLBACK stillMissing=${after.missing} firstSeq=${after.firstViolation} id=${shortId(session.id)}（按记录回滚后拒绝继续）`) //#FSP:7C4E9"
+      "source": "diag(`SHELL-NVARIANT-FALLBACK stillMissing=${after.missing} firstSeq=${after.firstViolation} id=${shortId(session.id)}（按记录回滚后拒绝继续）`) //#FSP:7E5C7"
     },
-    "W7C879": {
+    "W7E957": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 510073,
-      "line": 10195,
-      "slotLine": 10195,
+      "byteOffset": 518487,
+      "line": 10371,
+      "slotLine": 10371,
       "column": 11,
       "function": "prepareInner",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:7C879"
+      "source": "throw new Error( //#FSP:7E957"
     },
-    "W7C937": {
+    "W7EA15": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 510263,
-      "line": 10200,
-      "slotLine": 10200,
+      "byteOffset": 518677,
+      "line": 10376,
+      "slotLine": 10376,
       "column": 9,
       "function": "prepareInner",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:7C937"
+      "source": "throw new Error( //#FSP:7EA15"
     },
-    "W7CC37": {
+    "W7ED15": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 511031,
-      "line": 10216,
-      "slotLine": 10216,
+      "byteOffset": 519445,
+      "line": 10392,
+      "slotLine": 10392,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-ERROR ${String(error)}`) //#FSP:7CC37"
+      "source": "diag(`COMPACT-ERROR ${String(error)}`) //#FSP:7ED15"
     },
-    "W7CCE5": {
+    "W7EDC3": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 511205,
-      "line": 10218,
-      "slotLine": 10218,
+      "byteOffset": 519619,
+      "line": 10394,
+      "slotLine": 10394,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7CCE5"
+      "source": "diag( //#FSP:7EDC3"
     },
-    "W7CF71": {
+    "W7F04F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 511857,
-      "line": 10228,
-      "slotLine": 10228,
+      "byteOffset": 520271,
+      "line": 10404,
+      "slotLine": 10404,
       "column": 11,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7CF71"
+      "source": "diag( //#FSP:7F04F"
     },
-    "W7D831": {
+    "W7F90F": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 514097,
-      "line": 10268,
-      "slotLine": 10268,
+      "byteOffset": 522511,
+      "line": 10444,
+      "slotLine": 10444,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-SKIP 无来源信息，不立即窗口化 id=${shortId(session?.id)}`) //#FSP:7D831"
+      "source": "diag(`WINDOW-SKIP 无来源信息，不立即窗口化 id=${shortId(session?.id)}`) //#FSP:7F90F"
     },
-    "W7D92E": {
+    "W7FA0C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 514350,
-      "line": 10274,
-      "slotLine": 10274,
+      "byteOffset": 522764,
+      "line": 10450,
+      "slotLine": 10450,
       "column": 9,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-SKIP disabled id=${shortId(session?.id)}`) //#FSP:7D92E"
+      "source": "diag(`WINDOW-SKIP disabled id=${shortId(session?.id)}`) //#FSP:7FA0C"
     },
-    "W7DC60": {
+    "W7FD3E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 515168,
-      "line": 10289,
-      "slotLine": 10289,
+      "byteOffset": 523582,
+      "line": 10465,
+      "slotLine": 10465,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(modelSelectionLine(WINDOW_FAILED_DISABLED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7DC60"
+      "source": "diag(modelSelectionLine(WINDOW_FAILED_DISABLED, typeof id === 'string' ? id : '(mint)', '(no-seq)', 'prepare')) //#FSP:7FD3E"
     },
-    "W7DCE3": {
+    "W7FDC1": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 515299,
-      "line": 10290,
-      "slotLine": 10290,
+      "byteOffset": 523713,
+      "line": 10466,
+      "slotLine": 10466,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-ERROR ${String(error)}`) //#FSP:7DCE3"
+      "source": "diag(`WINDOW-ERROR ${String(error)}`) //#FSP:7FDC1"
     },
-    "W7DD70": {
+    "W7FE4E": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 515440,
-      "line": 10292,
-      "slotLine": 10292,
+      "byteOffset": 523854,
+      "line": 10468,
+      "slotLine": 10468,
       "column": 7,
       "function": "prepareInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7DD70"
+      "source": "diag( //#FSP:7FE4E"
     },
-    "W7EE19": {
+    "W80EF7": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 519705,
-      "line": 10368,
-      "slotLine": 10368,
+      "byteOffset": 528119,
+      "line": 10544,
+      "slotLine": 10544,
       "column": 5,
       "function": "flushWindowCounters",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-COUNTERS ${parts.join(' ')} zeros=${names.length - parts.length}`) //#FSP:7EE19"
+      "source": "diag(`WINDOW-COUNTERS ${parts.join(' ')} zeros=${names.length - parts.length}`) //#FSP:80EF7"
     },
-    "W7F2A8": {
+    "W81386": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 520872,
-      "line": 10393,
-      "slotLine": 10393,
+      "byteOffset": 529286,
+      "line": 10569,
+      "slotLine": 10569,
       "column": 5,
       "function": "flushImportHealth",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7F2A8"
+      "source": "diag( //#FSP:81386"
     },
-    "W7F7EC": {
+    "W818CA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 522220,
-      "line": 10417,
-      "slotLine": 10417,
+      "byteOffset": 530634,
+      "line": 10593,
+      "slotLine": 10593,
       "column": 7,
       "function": "flushWindowStats",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:7F7EC"
+      "source": "diag( //#FSP:818CA"
     },
-    "W7FBFD": {
+    "W81CDB": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 523261,
-      "line": 10436,
-      "slotLine": 10436,
+      "byteOffset": 531675,
+      "line": 10612,
+      "slotLine": 10612,
       "column": 52,
       "function": "flushWindowStats",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (typeof line === 'string' && line !== '') diag(line) //#FSP:7FBFD"
+      "source": "if (typeof line === 'string' && line !== '') diag(line) //#FSP:81CDB"
     },
-    "W801C3": {
+    "W822A1": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 524739,
-      "line": 10471,
-      "slotLine": 10471,
+      "byteOffset": 533153,
+      "line": 10647,
+      "slotLine": 10647,
       "column": 5,
       "function": "flushWindowStats",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:801C3"
+      "source": "diag( //#FSP:822A1"
     },
-    "W83C1A": {
+    "W85CF8": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 539674,
-      "line": 10745,
-      "slotLine": 10745,
+      "byteOffset": 548088,
+      "line": 10921,
+      "slotLine": 10921,
       "column": 7,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW stopped again (noop，本次启动已卸载过)') //#FSP:83C1A"
+      "source": "diag('WINDOW stopped again (noop，本次启动已卸载过)') //#FSP:85CF8"
     },
-    "W83E9F": {
+    "W85F7D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 540319,
-      "line": 10758,
-      "slotLine": 10758,
+      "byteOffset": 548733,
+      "line": 10934,
+      "slotLine": 10934,
       "column": 7,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WINDOW-FLUSH-FAIL at=lib/windowed-log.js:stop reason=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:83E9F"
+      "source": "diag(`WINDOW-FLUSH-FAIL at=lib/windowed-log.js:stop reason=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:85F7D"
     },
-    "W84522": {
+    "W86600": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 541986,
-      "line": 10795,
-      "slotLine": 10795,
+      "byteOffset": 550400,
+      "line": 10971,
+      "slotLine": 10971,
       "column": 9,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`COMPACT-STOP-FAIL id=${shortId(record.sessionId)} ${String(error)}`) //#FSP:84522"
+      "source": "diag(`COMPACT-STOP-FAIL id=${shortId(record.sessionId)} ${String(error)}`) //#FSP:86600"
     },
-    "W85C83": {
+    "W87D61": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 547971,
-      "line": 10916,
-      "slotLine": 10916,
+      "byteOffset": 556385,
+      "line": 11092,
+      "slotLine": 11092,
       "column": 7,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-DROP count=${sessionSource.size}（stop 清理）`) //#FSP:85C83"
+      "source": "diag(`PROVENANCE-DROP count=${sessionSource.size}（stop 清理）`) //#FSP:87D61"
     },
-    "W85D1C": {
+    "W87DFA": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 548124,
-      "line": 10919,
-      "slotLine": 10919,
+      "byteOffset": 556538,
+      "line": 11095,
+      "slotLine": 11095,
       "column": 38,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (protoState === 'unrestored') diag('WINDOW-STOP-UNRESTORED which=Session.prototype(eventAt,snapshotEvents)') //#FSP:85D1C"
+      "source": "if (protoState === 'unrestored') diag('WINDOW-STOP-UNRESTORED which=Session.prototype(eventAt,snapshotEvents)') //#FSP:87DFA"
     },
-    "W85D9E": {
+    "W87E7C": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 548254,
-      "line": 10920,
-      "slotLine": 10920,
+      "byteOffset": 556668,
+      "line": 11096,
+      "slotLine": 11096,
       "column": 39,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (createState === 'unrestored') diag('WINDOW-STOP-UNRESTORED which=Session.create') //#FSP:85D9E"
+      "source": "if (createState === 'unrestored') diag('WINDOW-STOP-UNRESTORED which=Session.create') //#FSP:87E7C"
     },
-    "W8633F": {
+    "W8841D": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 549695,
-      "line": 10945,
-      "slotLine": 10945,
+      "byteOffset": 558109,
+      "line": 11121,
+      "slotLine": 11121,
       "column": 7,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:8633F"
+      "source": "diag( //#FSP:8841D"
     },
-    "W8645A": {
+    "W88538": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 549978,
-      "line": 10951,
-      "slotLine": 10951,
+      "byteOffset": 558392,
+      "line": 11127,
+      "slotLine": 11127,
       "column": 5,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:8645A"
+      "source": "diag( //#FSP:88538"
     },
-    "W866E4": {
+    "W887C2": {
       "file": "lib/windowed-log.js",
-      "byteOffset": 550628,
-      "line": 10963,
-      "slotLine": 10963,
+      "byteOffset": 559042,
+      "line": 11139,
+      "slotLine": 11139,
       "column": 3,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:866E4"
+      "source": "diag( //#FSP:887C2"
     }
   },
   "reasonCodes": {
@@ -7395,8 +7438,8 @@
       "sites": [
         "lib/packed-shell.js:299",
         "lib/packed-shell.js:2520",
-        "lib/windowed-log.js:5224",
-        "lib/windowed-log.js:5262"
+        "lib/windowed-log.js:5274",
+        "lib/windowed-log.js:5312"
       ]
     },
     "SFP-BOUNDARY-GROW-REJECTED": {
@@ -7406,15 +7449,15 @@
         "lib/packed-shell.js:294",
         "lib/packed-shell.js:392",
         "lib/packed-shell.js:2474",
-        "lib/windowed-log.js:5273"
+        "lib/windowed-log.js:5323"
       ]
     },
     "SFP-BOUNDARY-GROW-SKIPPED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2258",
-        "lib/windowed-log.js:5165"
+        "lib/windowed-log.js:2308",
+        "lib/windowed-log.js:5215"
       ]
     },
     "SFP-BOUNDARY-SYNC-INCOMPLETE": {
@@ -7422,14 +7465,14 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:1200",
-        "lib/windowed-log.js:5231"
+        "lib/windowed-log.js:5281"
       ]
     },
     "SFP-BOUNDARY-SYNCED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:5250"
+        "lib/windowed-log.js:5300"
       ]
     },
     "SFP-BOUNDARY-TAIL-MISALIGNED": {
@@ -7481,24 +7524,24 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:10127",
-        "lib/windowed-log.js:10229"
+        "lib/windowed-log.js:10303",
+        "lib/windowed-log.js:10405"
       ]
     },
     "SFP-COLUMNS-REBUILD-SKIP": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2254",
-        "lib/windowed-log.js:5307"
+        "lib/windowed-log.js:2304",
+        "lib/windowed-log.js:5357"
       ]
     },
     "SFP-COLUMNS-STALE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:1717",
-        "lib/windowed-log.js:5111"
+        "lib/windowed-log.js:1723",
+        "lib/windowed-log.js:5161"
       ]
     },
     "SFP-COMPACT": {
@@ -7539,7 +7582,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:10219"
+        "lib/windowed-log.js:10395"
       ]
     },
     "SFP-COMPACT-FETCH-NOT-FLUSHED": {
@@ -7575,7 +7618,7 @@
       "count": 2,
       "sites": [
         "lib/windowed-log.js:1632",
-        "lib/windowed-log.js:5920"
+        "lib/windowed-log.js:6097"
       ]
     },
     "SFP-COMPACT-OOB": {
@@ -7612,9 +7655,9 @@
         "lib/compact-container.js:363",
         "lib/compact-container.js:1212",
         "lib/compact-container.js:1271",
-        "lib/windowed-log.js:5184",
-        "lib/windowed-log.js:5267",
-        "lib/windowed-log.js:5269"
+        "lib/windowed-log.js:5234",
+        "lib/windowed-log.js:5317",
+        "lib/windowed-log.js:5319"
       ]
     },
     "SFP-COMPACT-RELEASED": {
@@ -7646,8 +7689,8 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2966",
-        "lib/windowed-log.js:2987"
+        "lib/windowed-log.js:3016",
+        "lib/windowed-log.js:3037"
       ]
     },
     "SFP-COMPACTLOG": {
@@ -7724,7 +7767,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6716"
+        "lib/windowed-log.js:6892"
       ]
     },
     "SFP-DECODE-PARALLEL-FALLBACK": {
@@ -7738,7 +7781,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9216"
+        "lib/windowed-log.js:9392"
       ]
     },
     "SFP-DIAG-BUFFER-DROPPED": {
@@ -7754,25 +7797,25 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:10028"
+        "lib/windowed-log.js:10204"
       ]
     },
     "SFP-IMPORT-PROVENANCE-UNREGISTERED": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:9800",
-        "lib/windowed-log.js:9813",
-        "lib/windowed-log.js:9823"
+        "lib/windowed-log.js:9976",
+        "lib/windowed-log.js:9989",
+        "lib/windowed-log.js:9999"
       ]
     },
     "SFP-IMPORT-SUSPECT": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:9645",
-        "lib/windowed-log.js:9765",
-        "lib/windowed-log.js:9776"
+        "lib/windowed-log.js:9821",
+        "lib/windowed-log.js:9941",
+        "lib/windowed-log.js:9952"
       ]
     },
     "SFP-INDEX-HEADER-DEGRADED": {
@@ -7842,23 +7885,23 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:4840"
+        "lib/windowed-log.js:4890"
       ]
     },
     "SFP-LAZY-BATCH-READ-FAIL": {
       "declared": true,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:1683",
-        "lib/windowed-log.js:2260",
-        "lib/windowed-log.js:4824"
+        "lib/windowed-log.js:1689",
+        "lib/windowed-log.js:2310",
+        "lib/windowed-log.js:4874"
       ]
     },
     "SFP-LAZY-EVENT-FALLBACK": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:4604"
+        "lib/windowed-log.js:4654"
       ]
     },
     "SFP-LAZY-EVENT-MATERIALIZE-FAIL": {
@@ -7869,26 +7912,26 @@
         "lib/windowed-log.js:1183",
         "lib/windowed-log.js:1187",
         "lib/windowed-log.js:1609",
-        "lib/windowed-log.js:1679",
-        "lib/windowed-log.js:4939",
-        "lib/windowed-log.js:4943",
-        "lib/windowed-log.js:5568"
+        "lib/windowed-log.js:1685",
+        "lib/windowed-log.js:4989",
+        "lib/windowed-log.js:4993",
+        "lib/windowed-log.js:5713"
       ]
     },
     "SFP-LAZY-FIRST-ACCESS": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:4874"
+        "lib/windowed-log.js:4924"
       ]
     },
     "SFP-LAZY-RETIRE-ALL": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:2262",
-        "lib/windowed-log.js:4742",
-        "lib/windowed-log.js:4762"
+        "lib/windowed-log.js:2312",
+        "lib/windowed-log.js:4792",
+        "lib/windowed-log.js:4812"
       ]
     },
     "SFP-LOAD-DEDUPE-MISSING": {
@@ -7903,40 +7946,40 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9261"
+        "lib/windowed-log.js:9437"
       ]
     },
     "SFP-MODEL-SELECTION-EMPTY": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:9208",
-        "lib/windowed-log.js:9403",
-        "lib/windowed-log.js:9461"
+        "lib/windowed-log.js:9384",
+        "lib/windowed-log.js:9579",
+        "lib/windowed-log.js:9637"
       ]
     },
     "SFP-MODEL-SELECTION-RECOVERED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9210"
+        "lib/windowed-log.js:9386"
       ]
     },
     "SFP-MODEL-SELECTION-UNRECOVERABLE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:9245",
-        "lib/windowed-log.js:9533"
+        "lib/windowed-log.js:9421",
+        "lib/windowed-log.js:9709"
       ]
     },
     "SFP-MODELSELECTION-AT-THREW": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:1923",
-        "lib/windowed-log.js:1939",
-        "lib/windowed-log.js:1949"
+        "lib/windowed-log.js:1973",
+        "lib/windowed-log.js:1989",
+        "lib/windowed-log.js:1999"
       ]
     },
     "SFP-OPEN-SLOW": {
@@ -7953,7 +7996,7 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:433",
-        "lib/windowed-log.js:9290"
+        "lib/windowed-log.js:9466"
       ]
     },
     "SFP-PACKED-CONTRACT-FAIL": {
@@ -7984,29 +8027,29 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9236"
+        "lib/windowed-log.js:9412"
       ]
     },
     "SFP-PACKED-FAILED-NO-FALLBACK": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:10115"
+        "lib/windowed-log.js:10291"
       ]
     },
     "SFP-PACKED-FAILED-SKIPPED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9249"
+        "lib/windowed-log.js:9425"
       ]
     },
     "SFP-PACKED-FETCH-RANGE-FAIL": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:6470",
-        "lib/windowed-log.js:9251"
+        "lib/windowed-log.js:6648",
+        "lib/windowed-log.js:9427"
       ]
     },
     "SFP-PACKED-MSGID-MISSING": {
@@ -8029,14 +8072,14 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9253"
+        "lib/windowed-log.js:9429"
       ]
     },
     "SFP-PACKED-ROLLBACK-FAILED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9259"
+        "lib/windowed-log.js:9435"
       ]
     },
     "SFP-PACKED-SHELL-MARKER-CONSERVATIVE": {
@@ -8058,7 +8101,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:10069"
+        "lib/windowed-log.js:10245"
       ]
     },
     "SFP-PACKED-SOURCE-DICT-FULL": {
@@ -8073,7 +8116,7 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:258",
-        "lib/windowed-log.js:9284"
+        "lib/windowed-log.js:9460"
       ]
     },
     "SFP-PACKED-SOURCE-KIND-REAL": {
@@ -8081,7 +8124,7 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:257",
-        "lib/windowed-log.js:9284"
+        "lib/windowed-log.js:9460"
       ]
     },
     "SFP-PACKED-SOURCE-MISSING": {
@@ -8091,7 +8134,7 @@
         "lib/packed-shell.js:259",
         "lib/packed-shell.js:717",
         "lib/packed-shell.js:1525",
-        "lib/windowed-log.js:9285"
+        "lib/windowed-log.js:9461"
       ]
     },
     "SFP-PACKED-TOOLCALLID-MISSING": {
@@ -8100,8 +8143,8 @@
       "sites": [
         "lib/packed-shell.js:263",
         "lib/packed-shell.js:710",
-        "lib/windowed-log.js:9283",
-        "lib/windowed-log.js:10069"
+        "lib/windowed-log.js:9459",
+        "lib/windowed-log.js:10245"
       ]
     },
     "SFP-PACKED-TURNEND-REASON-MISSING": {
@@ -8118,8 +8161,8 @@
       "sites": [
         "lib/packed-shell.js:145",
         "lib/packed-shell.js:261",
-        "lib/windowed-log.js:9283",
-        "lib/windowed-log.js:10068"
+        "lib/windowed-log.js:9459",
+        "lib/windowed-log.js:10244"
       ]
     },
     "SFP-PARALLEL-POOL-TRIPPED": {
@@ -8131,97 +8174,97 @@
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:2264",
-        "lib/windowed-log.js:7965",
-        "lib/windowed-log.js:8013"
+        "lib/windowed-log.js:2314",
+        "lib/windowed-log.js:8141",
+        "lib/windowed-log.js:8189"
       ]
     },
     "SFP-PROJ-HYDRATE-BASE": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6192"
+        "lib/windowed-log.js:6370"
       ]
     },
     "SFP-PROJ-HYDRATE-HIT": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6276"
+        "lib/windowed-log.js:6454"
       ]
     },
     "SFP-PROJ-HYDRATE-MATERIALIZE-FAIL": {
       "declared": true,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:1685",
-        "lib/windowed-log.js:6254"
+        "lib/windowed-log.js:1691",
+        "lib/windowed-log.js:6432"
       ]
     },
     "SFP-PROJ-HYDRATE-PREFIX-REWRITTEN": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6128"
+        "lib/windowed-log.js:6306"
       ]
     },
     "SFP-PROJ-HYDRATE-SESSION": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6218"
+        "lib/windowed-log.js:6396"
       ]
     },
     "SFP-PROJ-HYDRATE-SKIP": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6072"
+        "lib/windowed-log.js:6250"
       ]
     },
     "SFP-PROJ-HYDRATE-STALE": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6243"
+        "lib/windowed-log.js:6421"
       ]
     },
     "SFP-PROJ-REWRITE-MARK-FAILED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:5013",
-        "lib/windowed-log.js:5059"
+        "lib/windowed-log.js:5063",
+        "lib/windowed-log.js:5109"
       ]
     },
     "SFP-PROJECTION-PREFIX-DEFERRED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:7533"
+        "lib/windowed-log.js:7709"
       ]
     },
     "SFP-PROJECTION-PREFIX-READ-FAILED": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/windowed-log.js:7407",
-        "lib/windowed-log.js:7416",
-        "lib/windowed-log.js:7555"
+        "lib/windowed-log.js:7583",
+        "lib/windowed-log.js:7592",
+        "lib/windowed-log.js:7731"
       ]
     },
     "SFP-PROJECTION-PREFIX-READ-SKIPPED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:2778"
+        "lib/windowed-log.js:2828"
       ]
     },
     "SFP-PROJECTION-PREFIX-WARMED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:7549"
+        "lib/windowed-log.js:7725"
       ]
     },
     "SFP-PROMPT-RECEIPT-BG-EXHAUSTED": {
@@ -8278,7 +8321,7 @@
         "lib/windowed-log.js:777",
         "lib/windowed-log.js:802",
         "lib/windowed-log.js:1479",
-        "lib/windowed-log.js:11016"
+        "lib/windowed-log.js:11192"
       ]
     },
     "SFP-PROVENANCE-LOOKUP-MISS": {
@@ -8477,37 +8520,37 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:6754"
+        "lib/windowed-log.js:6930"
       ]
     },
     "SFP-REQUEST-GETTER-FALLBACK": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2252",
-        "lib/windowed-log.js:2604"
+        "lib/windowed-log.js:2302",
+        "lib/windowed-log.js:2654"
       ]
     },
     "SFP-SEED-MARK-NO-SOURCE": {
       "declared": true,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:8948"
+        "lib/windowed-log.js:9124"
       ]
     },
     "SFP-SESSION-EVICTED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2054",
-        "lib/windowed-log.js:2202"
+        "lib/windowed-log.js:2104",
+        "lib/windowed-log.js:2252"
       ]
     },
     "SFP-SESSION-LOG-NOT-CONTAINER": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9212"
+        "lib/windowed-log.js:9388"
       ]
     },
     "SFP-SHELL-DATA-INVALID": {
@@ -8523,15 +8566,15 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2256",
-        "lib/windowed-log.js:4498"
+        "lib/windowed-log.js:2306",
+        "lib/windowed-log.js:4548"
       ]
     },
     "SFP-SHELL-EVIDENCE-SUSPECT": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9222"
+        "lib/windowed-log.js:9398"
       ]
     },
     "SFP-SHELL-ID-MISSING": {
@@ -8603,8 +8646,8 @@
       "sites": [
         "lib/shell-sidecar.js:296",
         "lib/shell-sidecar.js:300",
-        "lib/windowed-log.js:9321",
-        "lib/windowed-log.js:9325"
+        "lib/windowed-log.js:9497",
+        "lib/windowed-log.js:9501"
       ]
     },
     "SFP-SHELL-TURNEND-REASON-MISSING": {
@@ -8691,65 +8734,70 @@
       "count": 4,
       "sites": [
         "lib/windowed-log.js:260",
-        "lib/windowed-log.js:5410",
-        "lib/windowed-log.js:5643",
-        "lib/windowed-log.js:5712"
+        "lib/windowed-log.js:5460",
+        "lib/windowed-log.js:5820",
+        "lib/windowed-log.js:5889"
       ]
     },
     "SFP-SNAPSHOT-ID-FALLBACK-MISS": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2249",
-        "lib/windowed-log.js:3177"
+        "lib/windowed-log.js:2299",
+        "lib/windowed-log.js:3227"
       ]
     },
     "SFP-SNAPSHOT-MERGED-READ-FAIL": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:5673"
+        "lib/windowed-log.js:5850"
       ]
     },
     "SFP-SNAPSHOT-NO-CONTAINER": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:2249",
-        "lib/windowed-log.js:3189"
+        "lib/windowed-log.js:2299",
+        "lib/windowed-log.js:3239"
       ]
     },
     "SFP-SNAPSHOT-PREFIX-SHELL-SKIP": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:4520",
-        "lib/windowed-log.js:5733"
+        "lib/windowed-log.js:4570",
+        "lib/windowed-log.js:5910"
       ]
     },
     "SFP-SURFACE-DATA-SKIPPED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:1844",
-        "lib/windowed-log.js:5615"
+        "lib/windowed-log.js:1850",
+        "lib/windowed-log.js:5792"
       ]
     },
     "SFP-SURFACE-DATA-UNAVAILABLE": {
       "declared": false,
-      "count": 4,
+      "count": 9,
       "sites": [
+        "lib/compact-container.js:1673",
         "lib/windowed-log.js:1634",
-        "lib/windowed-log.js:1883",
-        "lib/windowed-log.js:5584",
-        "lib/windowed-log.js:5623"
+        "lib/windowed-log.js:1887",
+        "lib/windowed-log.js:1933",
+        "lib/windowed-log.js:5729",
+        "lib/windowed-log.js:5749",
+        "lib/windowed-log.js:5754",
+        "lib/windowed-log.js:5772",
+        "lib/windowed-log.js:5800"
       ]
     },
     "SFP-SURFACE-INVARIANT-UNREPAIRED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9214"
+        "lib/windowed-log.js:9390"
       ]
     },
     "SFP-TAIL-FRAMEHEAD-CORRUPT": {
@@ -8760,6 +8808,16 @@
         "lib/tail-read.js:43",
         "lib/tail-read.js:68",
         "lib/tail-read.js:73"
+      ]
+    },
+    "SFP-TAIL-SOURCE-INACTIVE": {
+      "declared": false,
+      "count": 4,
+      "sites": [
+        "lib/windowed-log.js:5485",
+        "lib/windowed-log.js:5510",
+        "lib/windowed-log.js:5527",
+        "lib/windowed-log.js:5539"
       ]
     },
     "SFP-TAIL-SOURCE-MISMATCH": {
@@ -8784,7 +8842,7 @@
       "count": 2,
       "sites": [
         "lib/windowed-log.js:1375",
-        "lib/windowed-log.js:9247"
+        "lib/windowed-log.js:9423"
       ]
     },
     "SFP-WINDOW-PATCH-MISSING": {
@@ -8793,43 +8851,43 @@
       "sites": [
         "lib/windowed-log.js:1339",
         "lib/windowed-log.js:1481",
-        "lib/windowed-log.js:2549"
+        "lib/windowed-log.js:2599"
       ]
     },
     "SFP-WINDOW-SUFFIX-LARGE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:7274",
-        "lib/windowed-log.js:9255"
+        "lib/windowed-log.js:7450",
+        "lib/windowed-log.js:9431"
       ]
     },
     "SFP-WINDOW-TAIL-SHELL-LEAK": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9257"
+        "lib/windowed-log.js:9433"
       ]
     },
     "SFP-WRITE-COPY-LEGIT-EMPTY": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9270"
+        "lib/windowed-log.js:9446"
       ]
     },
     "SFP-WRITE-COPY-WEAK-SHELL": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9268"
+        "lib/windowed-log.js:9444"
       ]
     },
     "SFP-WRITE-FULLREAD-FAIL": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9230"
+        "lib/windowed-log.js:9406"
       ]
     },
     "SFP-WRITE-LEGACY-SAME-DEFECT": {
@@ -8843,7 +8901,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:8763"
+        "lib/windowed-log.js:8939"
       ]
     },
     "SFP-WRITE-LEGIT-EMPTY-INDEX": {
@@ -8898,7 +8956,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:7843"
+        "lib/windowed-log.js:8019"
       ]
     },
     "SFP-WRITE-SHELL-REFUSED": {
@@ -8906,58 +8964,58 @@
       "count": 2,
       "sites": [
         "lib/windowed-log.js:1544",
-        "lib/windowed-log.js:8836"
+        "lib/windowed-log.js:9012"
       ]
     },
     "SFP-WRITE-SHELL-UNREPAIRABLE": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:8594"
+        "lib/windowed-log.js:8770"
       ]
     },
     "SFP-WRITE-TAIL-ALLOWED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:8610",
-        "lib/windowed-log.js:9228"
+        "lib/windowed-log.js:8786",
+        "lib/windowed-log.js:9404"
       ]
     },
     "SFP-WRITE-TAIL-HOLE": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9264"
+        "lib/windowed-log.js:9440"
       ]
     },
     "SFP-WRITE-TAIL-PAYLOAD-LOST": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9226"
+        "lib/windowed-log.js:9402"
       ]
     },
     "SFP-WRITE-TAIL-STRONG-EVIDENCE": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9224"
+        "lib/windowed-log.js:9400"
       ]
     },
     "SFP-WRITE-TRIM-MISMATCH": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9232"
+        "lib/windowed-log.js:9408"
       ]
     },
     "SFP-WRITE-TRIM-UNSUPPORTED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/windowed-log.js:8105",
-        "lib/windowed-log.js:9234"
+        "lib/windowed-log.js:8281",
+        "lib/windowed-log.js:9410"
       ]
     },
     "SFP-WRITE-TYPE-UNKNOWN": {
@@ -8973,14 +9031,14 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9220"
+        "lib/windowed-log.js:9396"
       ]
     },
     "SFP-WRITE-VERIFY-SELF-PROOF": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/windowed-log.js:9218"
+        "lib/windowed-log.js:9394"
       ]
     },
     "SFP-WRITE-WEAK-REPAIR-FAILED": {
