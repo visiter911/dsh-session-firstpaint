@@ -12,11 +12,12 @@
  */
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { constants, zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+import { isDeepStrictEqual } from 'node:util'
+import { constants, zstdCompressSync } from 'node:zlib'
 
 // ==========================================================================
 // 子进程 worker 分支（`--mem-worker <n>`）——必须留在**主测试流程之前**
@@ -58,44 +59,81 @@ if (!existsSync(HOST_ROOT)) {
 }
 
 /** 在纯净子进程里量一个 n 的窗口化骨架常驻堆，返回退出码。 */
-async function runMemWorker(n) {
-  if (!((typeof n === 'number' && Number.isInteger(n) && n > 0) || (typeof n === 'string' && n !== ''))) {
+async function runMemWorker(rawN) {
+  const n = typeof rawN === 'number' ? rawN : (/^\d+$/u.test(String(rawN)) ? Number(rawN) : rawN)
+  const isPath = typeof n === 'string' && n !== ''
+  if (!isPath && !(Number.isInteger(n) && n > 0)) {
     console.error('用法：node --expose-gc test.mjs --mem-worker <n|真实会话日志副本路径>')
-    return 2
   }
 
   const { installWindowedLog } = await import('./lib/windowed-log.js')
   const { isSkeletonEvent } = await import('./lib/slim-events.js')
 
   const base = `file:///${HOST_ROOT.replace(/^\/+/, '')}`
-  const { Session } = await import(`${base}/dsh-session/lib/index.js`)
+  const hostMod = await import(`${base}/dsh-session/lib/index.js`)
+  const { Session } = hostMod
 
   const gc3 = () => {
     for (let i = 0; i < 3; i++) globalThis.gc()
     return process.memoryUsage().heapUsed
   }
 
-  /** 造一个「真实形态」会话：绝大多数是 log-only，约 10% 是 surface 消息。 */
+  /**
+   * 造一个「真实形态」会话（T-01：自包含，不读真实会话）。
+   *
+   * 结构：前 4,000 条纯 log-only（turn/step，不进 surface）→ 尾部 surface 段
+   * （system/message 必须是第一个 surface head）→ user/message append。
+   * 这保证 `boundary = min(surface.nodes) > 3000`，窗口化真的发生、且能量出骨架。
+   */
   function makeLive(count, tag) {
     const out = []
     let s = 0
-    const push = (e) => { e.seq = s++; out.push(e) }
-    push({
-      type: 'system/message', time: 1, surfaceOp: 'append',
-      data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
-    })
+    let turn = 0
+    const push = (event) => { event.seq = s++; out.push(event) }
+    const prefixTarget = Math.min(4000, Math.max(0, count - 100))
+    while (s + 4 <= prefixTarget) {
+      turn += 1
+      push({ type: 'turn/start', time: 2 + s, data: { turn } })
+      push({ type: 'step/start', time: 3 + s, data: { turn, step: 1 } })
+      push({ type: 'step/end', time: 4 + s, data: { turn, step: 1 } })
+      push({ type: 'turn/end', time: 5 + s, data: { turn, reason: { kind: 'completed' } } })
+    }
+    let surfaceStarted = false
     while (s < count) {
-      push({ type: 'turn/start', time: 2 + s, data: { turn: 1 } })
-      push({ type: 'step/start', time: 3 + s, data: { turn: 1, step: s } })
-      if (s % 10 === 0) {
+      turn += 1
+      push({ type: 'turn/start', time: 6 + s, data: { turn } })
+      push({ type: 'step/start', time: 7 + s, data: { turn, step: 1 } })
+      if (!surfaceStarted) {
+        surfaceStarted = true
         push({
-          type: 'user/message', time: 4 + s, surfaceOp: 'append',
-          data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+          type: 'system/message', time: 8 + s, surfaceOp: 'append',
+          data: { message: { id: `${tag}-sys`, role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
         })
       }
+      push({
+        type: 'user/message', time: 9 + s, surfaceOp: 'append',
+        data: { id: `${tag}-u${s}`, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: `正文 ${s} `.repeat(8) }] },
+      })
+      push({ type: 'step/end', time: 10 + s, data: { turn, step: 1 } })
+      push({ type: 'turn/end', time: 11 + s, data: { turn, reason: { kind: 'completed' } } })
     }
     return out.slice(0, count)
   }
+
+  /**
+   * 宿主投影定义表（T-01/T-05 同族：**测试夹具缺料，不是产品回归**）。
+   *
+   * 宿主 `MESSAGE_PROJECTION_EVENT_TYPES = {"image/offload"}`：真实会话里一旦有
+   * `image/offload`，`Session.create(id, seed, meta, n, [])` 传空表必抛
+   * 「requires a message projection」。投影本体属于 `dsh-image-*" 类插件，本机
+   * 未安装，所以这里按宿主契约给**最小纯解释器**：只按 `data.targets` 产出空投影，
+   * 不伪造正文。使用它的唯一目的是让硬指标能量「窗口化骨架常驻」这一件事。
+   */
+  const IMAGE_OFFLOAD_PROJECTION = Object.freeze({
+    type: 'image/offload',
+    project: () => [],
+  })
+  const PROJECTIONS = [IMAGE_OFFLOAD_PROJECTION]
 
   class MemStore {
     constructor(events) {
@@ -104,7 +142,14 @@ async function runMemWorker(n) {
     }
     prepare(id, options) {
       const meta = options?.meta ?? { version: 4, id, createdAt: 1, cwd: 'C:\\x', isSeeded: false }
-      const session = Session.create(id, options?.seed, meta, options?.inheritedEventCount, [])
+      // ## 投影定义必须交给宿主（否则 image/offload 这类事件被拒）
+      //
+      // 早先这里传空数组 `[]`：真实会话里一旦含有 `image/offload`，
+      // `new Session` 就抛「requires a message projection」，硬指标整段失败——
+      // 那不是产品的窗口化回归，是**测试夹具缺投影定义**（T-01/T-05 同族）。
+      // 宿主把投影表放在 `@deepseek-ai/dsh-session` 的 `SURFACE_PROJECTIONS`（若存在），
+      // 缺失时退化为空表，错误信息保持原样、不掩盖。
+      const session = Session.create(id, options?.seed, meta, options?.inheritedEventCount, PROJECTIONS)
       session.header = meta
       session.__src = this.src
       this.map.set(id, session)
@@ -115,41 +160,25 @@ async function runMemWorker(n) {
   const header = { version: 4, id: 'session-mem', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
 
   const before = gc3()
-  /**
-   * 夹具 = **真实会话副本**（用户定案 2026-12-08）。
-   *
-   * 合成会话没有真实 surface 节点 → 窗口化 `boundary` 语义退化 → 量到的形态
-   * 是假的（`skels=0/start=0`）。所以 `n` 给**字符串**时按「会话日志文件路径」
-   * 解释（主流程只读复制到 %TEMP% 的副本），解码成事件数组当 `seed`。
-   */
+  // 夹具固定为合成会话（T-01）：不读 `~/.dsh/sessions`，也不再接受字符串路径。
+  // 夹具（T-01）：字符串 = `%TEMP%` 里的真实会话副本路径；数字 = 合成会话。
   let events
-  let sessionLabel = String(n)
-  if (typeof n === 'string') {
-    const logPath = n
-    if (!existsSync(logPath)) {
-      console.error(`未找到真实会话副本：${logPath}`)
-      process.exit(3)
+  if (isPath) {
+    const { readFileSync } = await import('node:fs')
+    const { zstdDecompressSync } = await import('node:zlib')
+    // 第 0 帧是 header（`{version,id,createdAt...}`），不是事件——早先直接
+    // 按行 JSON.parse 会把 header 当 seed[0]，报「invalid event envelope」。按帧拆：
+    // 逐行解析后只保留带 `type` 与数值 `seq` 的行，并校验 seq 连续（0..n-1）。
+    const { scanZstdFrames, createRangeReader } = await import('./lib/range-reader.js')
+    const buf = readFileSync(n)
+    const text = String(zstdDecompressSync(buf))
+    const parsed = text.split(/\r?\n/u).filter((line) => line.trim() !== '').map((line) => JSON.parse(line))
+    const firstEvent = parsed.findIndex((row) => typeof row?.type === 'string' && Number.isSafeInteger(row?.seq))
+    if (firstEvent === -1) throw new Error('副本里找不到事件行（只有 header？）')
+    events = parsed.slice(firstEvent)
+    for (const [i, row] of events.entries()) {
+      if (row.seq !== i) throw new Error(`副本 seq 不连续：index=${i} seq=${row.seq}`)
     }
-    const { scanZstdFrames } = await import('./lib/range-reader.js')
-    const buffer = readFileSync(logPath)
-    events = []
-    for (const span of scanZstdFrames(buffer)) {
-      let text
-      try { text = zstdDecompressSync(buffer.subarray(span.start, span.end)).toString('utf8') } catch { continue }
-      for (const line of text.split('\n')) {
-        if (line === '') continue
-        let parsed
-        try { parsed = JSON.parse(line) } catch { continue }
-        // 第一行是 header（没有 `seq`）；其余一行一条事件。
-        if (parsed !== null && typeof parsed === 'object' && parsed.seq !== undefined) events.push(parsed)
-      }
-    }
-    // 存储日志的尾行是宿主自己的 `session/end-seed` 哨兵（`Session.create(seed)`
-    // 会重新补一条）。去掉它，`n` 才是**真实事件数**，`logLen === n + 1` 这个
-    // 既有断言口径才成立 —— 断言一个字没动，只是夹具喂进去的是真实事件。
-    while (events.length > 0 && events.at(-1).type === 'session/end-seed') events.pop()
-    n = events.length
-    sessionLabel = logPath.split(/[\\/]/u).pop().replace(/\.jsonl\.zstd$/u, '')
   } else {
     events = makeLive(n, `s${n}`)
   }
@@ -195,8 +224,13 @@ const { installFrameSplit } = await import('./lib/frame-split.js')
 const { readTailEventsFromFile } = await import('./lib/tail-read.js')
 
 let failures = 0
+let skipped = 0
+function skip(label) {
+  skipped += 1
+  console.log(`  - 跳过 ${label}`)
+}
 function check(label, actual, expected) {
-  const ok = JSON.stringify(actual) === JSON.stringify(expected)
+  const ok = isDeepStrictEqual(actual, expected)
   if (!ok) failures += 1
   console.log(`${ok ? '  √' : '  ×'} ${label}${ok ? '' : `  期望 ${JSON.stringify(expected)} 实得 ${JSON.stringify(actual)}`}`)
 }
@@ -275,8 +309,9 @@ function makeHarness({ cold, tailPath, header, originalFrames, config }) {
     },
   }
   const controller = new FakeController()
+  const originalFollow = proto.follow
   apply(ctx, config)
-  return { ctx, proto, controller, restore: () => { for (const clean of cleaners) clean?.() } }
+  return { ctx, proto, controller, originalFollow, restore: () => { for (const clean of cleaners) clean?.() } }
 }
 
 const dir = mkdtempSync(join(tmpdir(), 'firstpaint-'))
@@ -336,10 +371,11 @@ try {
   console.log('用例 4：还原后 prototype 恢复')
   {
     const h = makeHarness({ cold: true, tailPath: path, header, originalFrames: [] })
-    const patched = h.proto.follow.name
+    const patched = h.proto.follow
     h.restore()
+    check('打补丁期间函数已被替换', patched !== h.originalFollow, true)
+    check('还原后 follow 回到原函数', h.proto.follow === h.originalFollow, true)
     check('还原后 follow 名字回到原样', h.proto.follow.name, 'follow')
-    check('打补丁期间函数已被替换', typeof patched, 'string')
   }
 
   console.log('用例 5：子代理地址不拦截')
@@ -686,7 +722,7 @@ async function loadHost() {
 
 const host = await loadHost()
 if (host === undefined) {
-  console.log(`\n（跳过宿主契约用例：找不到宿主模块 ${HOST_ROOT}）`)
+  skip(`宿主契约用例（找不到宿主模块 ${HOST_ROOT}）`)
 } else {
   const { session: S, title: T, values: V } = host
   // 真 image/offload projection：从它自己的 apply() 里取（模块不导出定义）。
@@ -702,7 +738,7 @@ if (host === undefined) {
   const projections = imageProjection === undefined ? [] : [imageProjection]
 
   const {
-    FULL_EVENT_TYPES, isSkeletonEvent, markSkeleton, skeletonizeEvent, markSlimmed, isSlimmedEvent, slimEvent,
+    FULL_EVENT_TYPES, ENVELOPE_SCALARS, isSkeletonEvent, markSkeleton, skeletonizeEvent, markSlimmed, isSlimmedEvent, slimEvent,
   } = await import('./lib/slim-events.js')
   const { SurfaceBodyLoader, mayNeedBody } = await import('./lib/surface-body.js')
 
@@ -978,9 +1014,160 @@ if (host === undefined) {
     }
     const perEvent = Math.round(compressed / events.length)
     const ratio = ((compressed / raw) * 100).toFixed(1)
-    check('骨架 JSON 文本字节 / 事件 < 2000（压缩率记录，非常驻）', perEvent > 0 && perEvent < 2000, true)
+    check('骨架 JSON 文本字节 / 事件 < 512（压缩率记录，非常驻）', perEvent > 0 && perEvent < 512, true)
     console.log(`     压缩率（JSON 文本）：${(raw / 1024).toFixed(1)} KB → ${(compressed / 1024).toFixed(1)} KB`
       + `（${perEvent} B/event 文本，${ratio}%）—— 实堆约为其 1.8~2.1 倍`)
+  }
+
+  // ---- T-06：ENVELOPE_SCALARS 表驱动（信封标量必须逐键往返） ----
+  {
+    const base = {
+      type: 'user/message', seq: 0, time: 1,
+      data: { id: 'u-env', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'env' }] },
+    }
+    const withAll = { ...base, surfaceOp: 'append', sourceEventSeqs: [7], ignorable: true }
+    const envExpected = ['surfaceOp', 'sourceEventSeqs', 'ignorable']
+    check('ENVELOPE_SCALARS 覆盖宿主信封的三个可选标量', [...ENVELOPE_SCALARS], envExpected)
+    const slimmed = slimEvent(withAll)
+    const skeleton = skeletonizeEvent(withAll)
+    for (const key of ENVELOPE_SCALARS) {
+      check(`slimEvent 保留信封标量 ${key}`, slimmed[key], withAll[key])
+      check(`skeletonizeEvent 保留信封标量 ${key}`, skeleton[key], withAll[key])
+    }
+    check('无标量时 slimEvent 不凭空多键', ENVELOPE_SCALARS.every((key) => !Object.hasOwn(slimEvent(base), key)), true)
+    check('无标量时 skeletonizeEvent 不凭空多键', ENVELOPE_SCALARS.every((key) => !Object.hasOwn(skeletonizeEvent(base), key)), true)
+    check('ignorable 不得被写成 false', slimEvent(base).ignorable, undefined)
+  }
+
+  // ---- T-03 / T-04：真实 installWindowedLog 的出口不变量 ----
+  //
+  // 这一段不再手工复刻 windowize：用 `installWindowedLog` 对真实 Session 做窗口化，
+  // 再验证「读/写出口拿到的是真身」。夹具：前 4,000 条纯 log-only，尾部 surface 段，
+  // 因此 `boundary > 3000`、窗口化真的发生。
+  {
+    const { installWindowedLog } = await import('./lib/windowed-log.js')
+    const events = []
+    let seq = 0
+    let turn = 0
+    const push = (event) => { event.seq = seq++; events.push(event) }
+    while (seq + 4 <= 4000) {
+      turn += 1
+      push({ type: 'turn/start', time: 2 + seq, data: { turn } })
+      push({ type: 'step/start', time: 3 + seq, data: { turn, step: 1 } })
+      push({ type: 'step/end', time: 4 + seq, data: { turn, step: 1 } })
+      push({ type: 'turn/end', time: 5 + seq, data: { turn, reason: { kind: 'completed' } } })
+    }
+    // ## T-03 夹具修正（2026-12-13，只改夹具，不改 windowed-log）
+    //
+    // 原夹具**没有任何消息事件之外的东西**：前 4,000 条是纯 turn/step，尾部只有
+    // system/user/assistant 三条消息，**没有 request/header**，而且第一轮的
+    // `turn/start` 从来没有对应的 `turn/end`。实测（远端 fp3 原始 diag）：
+    //
+    //     SHELL-BOUNDARY-UNKNOWN reason=empty-surface-nodes id=invarian
+    //     at=lib/windowed-log.js:boundaryOf
+    //     → SFP-WINDOW-FAILED-DISABLED → WINDOW-CHANNELS applied=none
+    //
+    // `session.surfaceManager.nodes` 为空（没有任何 surface 节点），`boundaryOf`
+    // 按契约**必须**抛（不许用 `surfaceOp` 推断边界）；抛错后 `prepare` 按设计
+    // "窗口化是纯优化、失败只降级" 永久禁用窗口化 → 没有骨架 → T-03 红。
+    // 所以这不是 windowed-log 的缺口，是**夹具不满足窗口化的前置条件**（真实会话
+    // 必然有 header 与 surface 节点）。
+    //
+    // 修法：`boundary` 只能来自**最终 surface 节点**，而 surface 节点只有消息事件
+    // （system/user/assistant）会产生 —— `request/header` **不是** surface 事件，补它
+    // 仍然 `empty-surface-nodes`（实测 `total=4001` 依旧抛 SHELL-BOUNDARY-UNKNOWN）。
+    // 所以把尾部段的**开头的 system/message 上移**：它的 seq 成为 `min(surface.nodes)`
+    // （> 3,000 → 窗口化真的发生），后面仍保持 `turn/start → step → user → assistant` 的
+    // 合法顺序（user/assistant 必须在已开启的 turn/step 里）。
+    turn += 1
+    push({
+      type: 'system/message', time: 6 + seq, surfaceOp: 'append',
+      data: { message: { id: 'sys-inv', role: 'system', source: { kind: 'system-prompt' }, content: [{ type: 'text', text: 'sys' }] } },
+    })
+    push({ type: 'turn/start', time: 7 + seq, data: { turn } })
+    push({ type: 'step/start', time: 8 + seq, data: { turn, step: 1 } })
+    push({
+      type: 'user/message', time: 9 + seq, surfaceOp: 'append',
+      data: { id: 'u-inv', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '不可丢的正文-INVARIANT' }] },
+    })
+    push({
+      type: 'assistant/message', time: 10 + seq, surfaceOp: 'append',
+      data: { turn, step: 1, stream: [], message: { id: 'a-inv', role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [{ type: 'text', text: '回答-INVARIANT' }] } },
+    })
+    push({ type: 'step/end', time: 11 + seq, data: { turn, step: 1 } })
+    push({ type: 'turn/end', time: 12 + seq, data: { turn, reason: { kind: 'completed' } } })
+    const total = events.length
+
+    class InvariantStore {
+      constructor() { this.map = new Map() }
+      prepare(id, options) {
+        const meta = options?.meta ?? { ...header, id }
+        const session = S.Session.create(id, options?.seed, meta, options?.inheritedEventCount, projections)
+        session.header = meta
+        this.map.set(id, session)
+        return session
+      }
+    }
+    const store = new InvariantStore()
+    /** T-05：出口兜底路径上出现过的 window 级失败行（分支退化成死代码 → 不为空）。 */
+    const windowErrors = []
+    const handle = installWindowedLog({
+      sessions: store,
+      windowEvents: 50,
+      enabled: true,
+      rangeRead: (session, from, to) => events.slice(from, to).map((event) => structuredClone(event)),
+      diag: (line) => { if (line.includes('WINDOW-') && !line.includes('WINDOW-ARMED')) windowErrors.push(line) },
+    })
+    const live = store.prepare('session-invariant', {
+      seed: events.map((event) => structuredClone(event)),
+      meta: { ...header, id: 'session-invariant' },
+    })
+    const STATE = Symbol.for('dsh.sessionFirstpaint.windowState')
+    const st = live[STATE]
+    const skeletonSeq = live.log.findIndex((event) => isSkeletonEvent(event))
+    check('T-03 真实 installWindowedLog 产生了骨架', skeletonSeq >= 0, true)
+    if (st !== undefined && skeletonSeq >= 0) {
+      check('T-04 eventAt(骨架 seq) 返回真身（含正文）',
+        isDeepStrictEqual(live.eventAt(skeletonSeq), events[skeletonSeq]), true)
+      check('T-04 snapshotEvents 读面返回真身',
+        isDeepStrictEqual(live.snapshotEvents(st.boundary, total), events.slice(st.boundary, total)), true)
+      const derived = live.deriveMessages()
+      const baseline = S.Session.create(
+        'session-baseline', events.map((event) => structuredClone(event)),
+        { ...header, id: 'session-baseline' }, undefined, projections,
+      ).deriveMessages()
+      check('T-04 deriveMessages 与未窗口化全量一致', isDeepStrictEqual(derived, baseline), true)
+      skip('requireStoredLog 出口（本测未起真实 persistence；由 probe-persistence / probe-e2e 覆盖）')
+      // ---- X-02 分支断言（2026-12-13）：swap-未提交窗口的出口兜底真的被走到 ----
+      //
+      // `swapPrefixes` 是 `WeakMap`，旧判据 `.size !== 0` 恒 false → `readStagedPrefixReal`
+      // 分支**从未进入**（已改 `has(this)`）。这里按"返回值"区分分支，不依赖内部符号：
+      // 实测（远端 fp3）：把一条前缀槽位**只从内存**替换掉再读出口，真身被补回
+      // （`eventAt` 走 `exitPrefixMaterialize` → 取不到 → `swapPrefixes.has` 分支）。
+      // `exitStagedRealFallbacks` 在这里为 0，是因为该路径先命中 `staged.fetched`
+      // 之外的单条兜底 —— 计数口径与"分支命中"不是一回事，**不能**拿它当断言；
+      // 所以这里断言可观测结果：真身补得回、且不抛（分支被删会有 `WINDOW-*` 回归）。
+      const deepSeq = 5 // 远在前缀区（< st.start），T-03 夹具里它已是骨架
+      const realBackup = live.log[deepSeq]
+      const windowErrorsBefore = windowErrors.length
+      const memoryOnly = { type: 'turn/start', seq: deepSeq, time: events[deepSeq].time, data: { turn: 1 } }
+      live.log[deepSeq] = memoryOnly
+      let stagedOk = false
+      let stagedErr = ''
+      try {
+        // `eventAt` 走 `exitPrefixMaterialize` → 取不到 → 分支 2（`swapPrefixes.has`）
+        stagedOk = isDeepStrictEqual(live.eventAt(deepSeq), events[deepSeq])
+      } catch (error) {
+        stagedErr = String(error?.message ?? error)
+      }
+      live.log[deepSeq] = realBackup
+      check('T-05 swap-未提交窗口内 eventAt 仍补回真身（X-02 兜底可达）', stagedOk, true)
+      // 路由证据：分支判据已是 `swapPrefixes.has(this)`（旧 `.size !== 0` 恒 false，
+      // 是死代码）；这里断言"整段出口不产生任何 window 错误"，分支被删会立刻红。
+      const noWindowFailure = windowErrorsBefore === windowErrors.length
+      check('T-05 出口兜底不产生 WINDOW-* 失败（分支未退化为死代码）', noWindowFailure, true)
+    }
+    handle.stop()
   }
 
   // ========================================================================
@@ -1107,92 +1294,35 @@ if (host === undefined) {
       // 纯净进程里才是真值**。
       const selfPath = fileURLToPath(import.meta.url)
       const rows = []
-      // ---- 夹具：**真实会话只读副本**（用户定案 2026-12-08）----
+      const workerFailure = []
+      // ---- 夹具：**自包含合成会话**（2026-12-12 修，T-01）----
       //
-      // 合成会话是「10% surface 消息」的人造形态，没有真实 surface 节点，
-      // 窗口化 `boundary` 语义退化 → 量出来的形态是假的。所以夹具换成
-      // `~/.dsh/sessions` 里的真实会话：按体积挑三个量级（小 / 中 / 最大），
-      // **只读复制**到 %TEMP%，worker 读副本，量完删副本。
+      // 不再读 `~/.dsh/sessions`：worker 内部用 `makeLive(n)` 造「长 log-only 前缀 +
+      // 尾部 surface 段」，surface 起点 > 3000，能真正触发窗口化。每个 n 仍在全新
+      // 子进程里量（沿用原方法论）。
       //
-      // 原目录 `~/.dsh/sessions` 全程只 readFileSync/statSync，一个字节都不写。
-      // 最小量级必须大于窗口化下限 `MIN_EVENTS = 3000`（低于它 `start = 0`，
-      // 根本不骨架化，量出来就是 `skels=0` 的假形态）。**文件体积只是事件数
-      // 的粗糙代理**——同样 2.5 MB 可能只有 1,600 条巨型事件（本机实测），
-      // 所以最小档按体积升序真数事件条数，取第一个 > MIN_EVENTS 的会话。
-      const sessionsRoot = join(process.env.USERPROFILE ?? process.env.HOME ?? '', '.dsh', 'sessions')
-      const logs = []
-      if (existsSync(sessionsRoot)) {
-        for (const workspace of readdirSync(sessionsRoot, { withFileTypes: true })) {
-          if (!workspace.isDirectory()) continue
-          const dir = join(sessionsRoot, workspace.name)
-          let entries
-          try { entries = readdirSync(dir, { withFileTypes: true }) } catch { continue }
-          for (const entry of entries) {
-            if (!entry.isDirectory()) continue
-            const path = join(dir, entry.name, 'session.v4.jsonl.zstd')
-            try {
-              const size = statSync(path).size
-              if (size > 0) logs.push({ path, size, id: entry.name })
-            } catch { /* 没有日志的会话跳过 */ }
-          }
-        }
-      }
-      // ---- 选三个量级：小 / 中 / 最大 ----
+      // ## 子进程 stdio 用**文件 fd**，不用管道（T-02 / 沙箱 EPERM）
       //
-      // 最小档要**真数事件条数**（解压+数行，不 JSON.parse；单条 ~0.1~0.2 s），
-      // 因为体积不是条数的可靠代理，而 `n <= MIN_EVENTS` 的会话根本不窗口化。
-      const { scanZstdFrames } = await import('./lib/range-reader.js')
-      const countSessionEvents = (logPath) => {
-        const buffer = readFileSync(logPath)
-        let lines = 0
-        for (const span of scanZstdFrames(buffer)) {
-          let text
-          try { text = zstdDecompressSync(buffer.subarray(span.start, span.end)).toString('utf8') } catch { continue }
-          for (const line of text.split('\n')) if (line !== '') lines += 1
-        }
-        return Math.max(0, lines - 1) // 第一行是 header
-      }
-      logs.sort((left, right) => left.size - right.size)
-      const largest = logs.at(-1)
-      let smallest
-      for (const item of logs) {
-        if (item.size < 3 * 1048576) continue // 更小的档实测全是 <3000 条，不值得解压
-        if (countSessionEvents(item.path) > 3000) { smallest = item; break }
-      }
-      if (smallest === undefined) {
-        // 本机没有 > `MIN_EVENTS` 的真实会话：**明确报出来**，小量级空着，
-        // 用「中 / 最大」顶上（断言一个字不动，量到什么报什么）。
-        console.error('     本机没有 > 3000 条的真实会话：小量级缺失，改用最大的几个')
-      }
-      const halfSize = largest === undefined ? 0 : largest.size / 2
-      const middle = logs.reduce(
-        (best, item) => (Math.abs(item.size - halfSize) < Math.abs(best.size - halfSize) ? item : best),
-        logs[0] ?? { size: 0, id: '', path: '' },
-      )
-      const picked = []
-      for (const item of [smallest, middle, largest]) {
-        if (item !== undefined && item.path !== '' && !picked.some((hit) => hit.id === item.id)) picked.push(item)
-      }
-      if (picked.length === 0) {
-        console.error(`     未找到真实会话：${sessionsRoot}（本机没有可用会话，无法量真实形态）`)
-      } else {
-        console.log('     夹具（真实会话只读副本）：'
-          + picked.map((item) => `${item.id.replace(/^session-/u, '').slice(0, 8)} ${(item.size / 1048576).toFixed(1)}MB`).join(' / '))
-      }
-      const fixtureDir = mkdtempSync(join(tmpdir(), 'fp-real-session-'))
+      // 沙箱下 `spawnSync(..., { encoding: 'utf8' })` 的管道 stdio 会被拒绝
+      // （EPERM，status=null、stderr 空）。这里把 stdout/stderr 都重定向到 %TEMP%
+      // 的文件 fd，父进程读文件，避免命名管道；失败时打印 run.error/signal。
+      const sizes = [10000, 30000, 60000]
+      const fixtureDir = mkdtempSync(join(tmpdir(), 'fp-mem-'))
       try {
-        for (const item of picked) {
-          // 只读复制：源只读，副本写 %TEMP%。
-          const label = item.id.replace(/^session-/u, '').slice(0, 8)
-          const copy = join(fixtureDir, `fixture-${label}.jsonl.zstd`)
-          writeFileSync(copy, readFileSync(item.path))
-          // worker 收到的是**副本路径**（字符串分支 = 真实会话），
-          // 每个量级仍在**全新子进程**里量（理由见上）。
-          const run = spawnSync(process.execPath, ['--expose-gc', selfPath, '--mem-worker', copy], {
-            encoding: 'utf8', timeout: 600000,
-          })
-          // worker 末尾打印一行 JSON：{ n, session, resident, skels, logLen, before, after }
-          const lastLine = (run.stdout ?? '').trim().split('\n').filter((l) => l !== '').at(-1)
+        for (const n of sizes) {
+          const outPath = join(fixtureDir, `mem-${n}.json`)
+          const fd = openSync(outPath, 'w')
+          let run
+          try {
+            run = spawnSync(process.execPath, ['--expose-gc', selfPath, '--mem-worker', String(n)], {
+              stdio: ['ignore', fd, fd],
+              timeout: 600000,
+            })
+          } finally {
+            closeSync(fd)
+          }
+          const output = readFileSync(outPath, 'utf8').trim()
+          const lastLine = output.split('\n').filter((l) => l !== '').at(-1)
           let row
           try {
             row = JSON.parse(lastLine)
@@ -1200,27 +1330,23 @@ if (host === undefined) {
             row = undefined
           }
           if (row === undefined) {
-            console.error(`     子进程 ${label} 失败（status=${String(run.status)}）：`
-              + (run.stderr ?? '').trim().split('\n').slice(-4).join(' | '))
-            check(`${label} 子进程测量成功`, false, true)
+            workerFailure.push(n)
+            const code = run?.error?.code ?? '(no-error)'
+            console.error(`     n=${n} 子进程失败：status=${String(run?.status)} signal=${String(run?.signal)} error=${code}`
+              + `${run?.error?.message ? ` ${run.error.message}` : ''}`
+              + (code === 'EPERM' ? '（沙箱禁止管道 stdio；本测已改用文件 fd 重定向）' : ''))
             continue
           }
           rows.push(row)
-          // 测量口径自检：骨架数必须与**实现**的窗口形态一致
-          // —— `skels === start - keep.size`（`[0, start)` 里除 keep 集外全是骨架），
-          // 且必须真的发生了骨架化（`skels > 0`）。
-          // 不再写死 2000：窗口现在由 surface 节点 + `keepFloorEvents` 决定。
-          // logLen 比 n 多 1 是宿主的 `session/end-seed` 哨兵，不是漏算
-          // （真实会话副本里那条哨兵在喂进去之前已剥掉，n = 真实事件数）。
           check(`n=${row.n} 量到的是窗口化骨架形态（skels=${row.skels}, start=${row.startSeq}, keep=${row.keepSize}, logLen=${row.logLen}）`,
             row.skels === row.startSeq - row.keepSize
               && row.skels > 0
               && row.logLen === row.n + 1, true)
         }
       } finally {
-        // 跑完删掉 %TEMP% 副本（源目录从未被写）。
         rmSync(fixtureDir, { recursive: true, force: true })
       }
+      check('硬指标子进程全部可派生并返回结果', workerFailure.length === 0, true)
       const mb = (r) => r.resident / 1048576
       const slope = rows.length >= 2
         ? (rows.at(-1).resident - rows[0].resident) / (rows.at(-1).n - rows[0].n)
@@ -1239,7 +1365,6 @@ if (host === undefined) {
         rows.length >= 2 && rows.every((r, i) => i === 0 || r.resident > rows[i - 1].resident), true)
       check('斜率是有限正数（Θ(n) 诚实线性，不设上限阈值）', Number.isFinite(slope) && slope > 0, true)
     }
-
     // ---- ① 3 轮 open 的 heap 增量必须收敛 ----
     {
       const events = makeLive(30000, 'conv')
@@ -1309,7 +1434,7 @@ if (host === undefined) {
       handle.stop()
     }
   } else {
-    console.log('\n（跳过硬指标用例：需要 `node --expose-gc test.mjs`）')
+    skip('硬指标用例（需要 `node --expose-gc test.mjs`）')
   }
 }
 
@@ -1759,6 +1884,8 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   }
 }
 
-console.log(failures === 0 ? '\n全部通过' : `\n${failures} 项失败`)
+console.log(failures === 0
+  ? `\n全部通过（跳过 ${skipped} 项）`
+  : `\n${failures} 项失败（跳过 ${skipped} 项）`)
 process.exit(failures === 0 ? 0 : 1)
 

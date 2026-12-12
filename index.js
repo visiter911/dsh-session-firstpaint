@@ -2334,14 +2334,17 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
   try {
     evidence = shellEvidenceOf(event)
   } catch (error) {
-    // ## 最危险的一处：壳证据收集失败 → 当"无证据"
+    // ## W7 修复（2026-12-13）：证据收集失败 = **判据不可用 = 不是合法空正文**
     //
     // 它决定 `isLegitEmptyWithoutShellEvidence()` 是否放行一条正文为空的待写事件。
-    // 证据收集抛错时旧实现 `evidence = []`，于是「**不知道**有没有壳证据」被当成
+    // 早先这里 catch 后 `evidence = []`，于是「**不知道**有没有壳证据」被当成
     // 「**确定没有**壳证据」→ 壳/瘦身占位正文可能被判"合法空"放行、写进磁盘
-    // （重读零报错，不可逆）。码 + 计数让这条路径可计数、可定位。
+    // （重读零报错，不可逆）。
+    // 而同一事件在 `shellReasonOf` 里被判 `evidence-threw`（**壳**）——
+    // 两处判据相反，于是 `findFirstShellSkippingLegitEmpty` 会「判壳 + 放行」。
+    // 现在与 `shellReasonOf` 同向：**不放行**（返回 false），码 + 计数照旧。
     noteSuppressed('index.shell-evidence', error, diag)
-    evidence = []
+    return false
   }
   // ## 只有**强证据**是硬否决票
   //
@@ -2614,8 +2617,11 @@ function shellReasonLine(reason, id, seq, site) {
  *
  * `suspectPayload`：**形状像壳但没有强证据**的次数（合法空文本消息也长这样），
  * 这类只计数 + 打 `SFP-SHELL-PAYLOAD-SUSPECT`，**不拒写**。
+ *
+ * `evidenceThrew`：`shellEvidenceOf` 抛错（判据不可用）的次数 —— 此时 `shellReasonOf`
+ * 返回 `'evidence-threw'`（判壳），所以它是「拒写」而不是「放行」，单独计数便于区分。
  */
-const shellReasonStats = { suspectPayload: 0 }
+const shellReasonStats = { suspectPayload: 0, evidenceThrew: 0 }
 
 /**
  * 读取壳原因诊断统计（供离线自测；返回快照，避免外部改内部状态）。
@@ -2700,7 +2706,7 @@ function noteSuspectShellPayload(event) {
  */
 function shellReasonOf(event) {
   if (event === null || typeof event !== 'object') return undefined
-  // ---- 既有 5 个判据：行为一律不变 ----
+  // ---- 既有 6 个判据：行为一律不变 ----
   if (isSkeletonEvent(event)) return 'skeleton-marker'
   if (hasSyntheticId(event)) return 'synthetic-id'
   if (isSlimmedEvent(event)) return 'slimmed-marker'
@@ -2711,7 +2717,25 @@ function shellReasonOf(event) {
     if (toolArgumentsEmpty(event.data?.arguments)) return 'empty-arguments'
   }
   // ---- 证据分级：唯一判据源 lib/shell-shape.js ----
-  const evidence = shellEvidenceOf(event)
+  //
+  // W7（2026-12-13）：判据抛错 → `evidence-threw`（**判壳**），绝不冒泡、
+  // 也绝不当「无证据」放行。与 `isLegitEmptyWithoutShellEvidence` 的
+  // fail-closed 分支同向（两处必须同形，否则「判壳 + 放行」互相抵消）。
+  let evidence
+  try {
+    evidence = shellEvidenceOf(event)
+  } catch (error) {
+    shellReasonStats.evidenceThrew += 1
+    if (shellReasonStats.evidenceThrew === 1) {
+      diag( //#FSP:2A6B1
+        `[I2A6B1]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
+        + ` seq=${String(event?.seq)} type=${String(event?.type)}`
+        + ` detail=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 160)}`
+        + ' at=index.js:shellReasonOf（证据收集抛错 → 判壳拒写，不冒泡）',
+      )
+    }
+    return 'evidence-threw'
+  }
   if (evidence.length === 0) return undefined
   // 强证据 → 判壳并拒写
   if (evidence.some(isStrongShellEvidence)) return 'SFP-SHELL-PAYLOAD-EMPTY'
@@ -3429,12 +3453,45 @@ export function apply(ctx, config) {
         // `SessionStore.fork()` 传的 meta 只有 `cwd` 和 `isSeeded`，
         // 不含 `parentSession`（实测 `B.header.parentSession === undefined`）。
         // 所以这里没有可用的父 id，靠骨架自带的 `skeletonSourceOf` 就够了。
-        const fixed = handle.rehydrateForWrite(sessionId, events, { isMaterialized: isMaterialized === true })
-        if (fixed === undefined || fixed.ok === false) {
-          // 显式失败契约（2026-12-08）：`rehydrateForWrite` 不再用 `undefined` 表达失败。
-          // `{ ok:false, reason, id, seqs }` 携带精确原因，先落日志再走下面的拒绝路径。
-          if (fixed !== null && typeof fixed === 'object' && fixed.ok === false) {
-            logNoIdThrottled(`WRITEPATH-REHYDRATE reason=${String(fixed.reason)} id=${String(fixed.id).slice(0, 16)} seqs=${Array.isArray(fixed.seqs) ? fixed.seqs.length : -1}`)
+        const rawFixed = handle.rehydrateForWrite(sessionId, events, { isMaterialized: isMaterialized === true })
+        // 只读一次收据：fixed 一律是安全对象（undefined/null/非对象都归一成 {}），
+        // 这样下面任何一处 fixed.events 都不会自己抛 TypeError（把「拒绝」变成「崩溃」）。
+        const fixed = rawFixed !== null && typeof rawFixed === 'object' ? rawFixed : {}
+        // ============================================================
+        // ## W1 修复（2026-12-13）：**失败只用一种信号**，`undefined` 也算失败
+        //
+        // 事故链：`windowed-log.rehydrateForWrite` 的「有壳但无来源」分支
+        // （`WINDOW-WRITE-NO-SOURCE`）返回 `undefined`（注释写「拒绝写盘」），
+        // 而这里早先把它归入「成功且无需回补」，一路走到下面的 `return events`
+        // → **含骨架的原批次原样交给 `originalPersistBatch`**（无标记 packed 壳 /
+        // 空 data 结构壳静默落盘，seq 稠密、重读零报错）。
+        //
+        // 现在契约唯一：**只有 `fixed.ok === true` 才是成功**。
+        //   - `ok:false`（含 `reason/id/seqs`）→ 拒绝写盘；
+        //   - `undefined` / `null` / 非对象 / 缺 `ok` → **同样拒绝**（reason=no-receipt）；
+        //   - `ok:true` 且 `skipped:true` → 确实没有需要回补的壳，放行原批次；
+        //   - `ok:true` 但 `events` 不是数组（且没有 `skipped`）→ **同样拒绝**。
+        // 「合法空正文」不属于这里：它由下一段整批复检
+        // （`findFirstShellSkippingLegitEmpty`）放行，与回补是否成功无关。
+        // ============================================================
+        // 契约 2：`ok:true` 必须带 `events` 数组；契约 3：`ok:true, skipped:true` 表示「确实无壳」。
+        const receiptOk = fixed.ok === true && (Array.isArray(fixed.events) || fixed.skipped === true)
+        if (!receiptOk) {
+          // 显式失败契约（2026-12-08 / 2026-12-13）：`{ ok:false, reason, id, seqs }`
+          // 携带精确原因；没有收据（undefined 等）单列为 `no-receipt`，先落日志再拒绝。
+          if (fixed.ok === false) {
+            diag( //#FSP:265A1
+              `WRITEGUARD-REHYDRATE-FAIL id=${sessionId} reason=${String(fixed.reason)}`
+              + ` batch=${batch} materialized=${isMaterialized === true}`
+              + ` failSeqs=${Array.isArray(fixed.seqs) ? fixed.seqs.length : -1}`
+              + '（回补收据 ok:false：拒绝写盘，不回落宿主原实现）',
+            )
+          } else {
+            diag( //#FSP:265A2
+              `WRITEGUARD-REHYDRATE-FAIL id=${sessionId} reason=no-receipt`
+              + ` receipt=${rawFixed === null ? 'null' : typeof rawFixed} ok=${String(fixed.ok)} batch=${batch}`
+              + '（回补没有返回成功收据（undefined/非对象/缺 ok）：按失败拒绝写盘）',
+            )
           }
           // **必须**先打日志再抛：宿主会吞掉这里抛出的异常，界面与插件日志
           // 都不会留下任何痕迹，用户只感知到「消息发不出去且无报错」。
@@ -3507,17 +3564,30 @@ export function apply(ctx, config) {
               + `拒绝写盘（不回落宿主原实现）；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
             )
           }
-          // ## 没有强证据 → **按原批次写盘**（不许凭形状拒写）
+          // ## 走到这里 = 收据成功、整批复检无壳 → **按原批次写盘**
           //
-          // `rehydrateForWrite` 返回 undefined 不等于「批次里有壳」：它只表示
-          // 「没有可回补的源」（新会话还没有盘上真身、没有 provenance 账本，
-          // 或者形似壳的事件根本不需要回补）。此时若照旧拒写，合法消息
-          // （例如"content 全是空文本块"的真身）就会被判死 —— 用户发一条空文本
-          // 消息直接报错，属于把崩溃推给用户。
-          // 判据已经保证：只有强证据（合成 id / time=0 / assistant 缺 provider-model /
-          // 标记 / 空 content / 空 arguments）才走到上面的 throw。
-          diag(shellReasonLine('SFP-WRITE-REHYDRATE-UNAVAILABLE', sessionId, undefined, 'repair')) //#FSP:27FF0
-          return events
+          // ⚠️ W1 修复后，这一段**不再**是「`rehydrateForWrite` 没源」的兜底：
+          // 没源 / 没收据 / `ok:false` 都在上面被拒。到这里只有两种情形：
+          //   1. `{ ok:true, skipped:true }`：确实没有需要回补的壳（真身批次）；
+          //   2. `{ ok:true, events }` 但`fixed.events` 与输入相同（无需改写）。
+          // 「content 全是空文本块」的合法真身由 `findFirstShellSkippingLegitEmpty`
+          // 判成 legit → 不进 `remaining`，也不会被上面的拒写拦住。
+          // 判据：只有强证据（合成 id / time=0 / assistant 缺 provider-model /
+          // 标记 / 空 content / 空 arguments / 列存区间）才走到上面的 throw。
+          diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-REPAIR', sessionId, undefined, 'repair')) //#FSP:27FF0
+          if (fixed?.skipped === true) return events
+          if (!Array.isArray(fixed.events)) {
+            // 收据自称成功却没给数组：与"没有收据"同档，拒绝（不许把 undefined 当批次写）。
+            diag( //#FSP:27FF1
+              `WRITEGUARD-REJECT id=${sessionId} reason=ok-without-events batch=${batch}`
+              + '（收据 ok:true 但 events 不是数组：拒绝写盘）',
+            )
+            throw new Error(
+              `[session-firstpaint index.js persistBatch/materialize · repair] 回补收据 ok:true 但 events 不是数组`
+              + `（session "${sessionId}", batch=${batch}）：拒绝写盘`,
+            )
+          }
+          return fixed.events
         }
         // ③ 回补「成功」也要整批复检（写前硬闸门）。
         //
