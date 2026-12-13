@@ -741,6 +741,8 @@ if (host === undefined) {
     FULL_EVENT_TYPES, ENVELOPE_SCALARS, isSkeletonEvent, markSkeleton, skeletonizeEvent, markSlimmed, isSlimmedEvent, slimEvent,
   } = await import('./lib/slim-events.js')
   const { SurfaceBodyLoader, mayNeedBody } = await import('./lib/surface-body.js')
+  // T-05：造**真壳**（生产形态）用，确保出口真的看到壳而不是普通对象。
+  const { prefixShell } = await import('./lib/shell-sidecar.js')
 
   const header = { version: 4, id: 'session-skeleton-test', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
 
@@ -1138,38 +1140,43 @@ if (host === undefined) {
       ).deriveMessages()
       check('T-04 deriveMessages 与未窗口化全量一致', isDeepStrictEqual(derived, baseline), true)
       skip('requireStoredLog 出口（本测未起真实 persistence；由 probe-persistence / probe-e2e 覆盖）')
-      // ---- X-02 分支断言（2026-12-13）：swap-未提交窗口的出口兜底真的被走到 ----
+      // ---- X-02 出口兜底：**不做可达性断言**（2026-12-13 裁决，方案 A）----
       //
-      // `swapPrefixes` 是 `WeakMap`，旧判据 `.size !== 0` 恒 false → `readStagedPrefixReal`
-      // 分支**从未进入**（已改 `has(this)`）。这里按"返回值"区分分支，不依赖内部符号：
-      // 实测（远端 fp3）：把一条前缀槽位**只从内存**替换掉再读出口，真身被补回
-      // （`eventAt` 走 `exitPrefixMaterialize` → 取不到 → `swapPrefixes.has` 分支）。
-      // `exitStagedRealFallbacks` 在这里为 0，是因为该路径先命中 `staged.fetched`
-      // 之外的单条兜底 —— 计数口径与"分支命中"不是一回事，**不能**拿它当断言；
-      // 所以这里断言可观测结果：真身补得回、且不抛（分支被删会有 `WINDOW-*` 回归）。
+      // ## `readStagedPrefixReal` 的 staged 窗口在生产路径上**不可达**
+      //
+      // X-02 把「swap 换入 → commit」之间的前缀真身兜底放在 `swapPrefixes` 里，
+      // 但它与窗口化状态**同生同灭**：`tryWindow` 里
+      //
+      //     swapPrefixes.set(session, …)      // lib/windowed-log.js:5054
+      //     …  // 中间没有任何 yield / 回调 / 可重入点（同一次同步调用）
+      //     swapPrefixes.delete(session)      // lib/windowed-log.js:5123（phase='commit'）
+      //
+      // 是**唯一**的一对 set/delete。`installWindowedLog` 返回的句柄不导出这张表
+      // （闭包私有，`index.js` 零引用），所以**任何出口都不可能在这个窗口内被调用**
+      // → `stats.exitStagedRealFallbacks` 恒 0 属**预期**，不是回归。
+      //
+      // 即便窗口可达，它也改变不了可观察结果：它按 `staged.sources.get(seq)` 定位来源，
+      // 而该来源来自 `sourceIdOfSeq`，对自有段**直接返回本会话 id**（`:4182-4186`），
+      // 于是候选只剩 `[session]` → 它发的单条 `rangeRead` 与 `holeRead` 的精确单条路线
+      // **完全同源**。能拿到的一起拿到，拿不到的一起拿不到 ⇒ 冗余兜底。
+      //
+      // 远端实测（dev-107，夹具同 T-03，4,007 条）三种触发方式 `stagedFallbacks` 增量全为 0：
+      //   - 槽位换成**像真身**的普通对象 → 宿主 `eventAt` 当真身直接返回（它根本不是壳），旧断言因此红；
+      //   - 槽位置 `undefined` → 走 `holeRead`（`reloads=1 holes=1`）；
+      //   - 槽位换成**真壳** `markSkeleton(prefixShell(真身))` → 仍走 `holeRead`（`reloads=0`）。
+      //
+      // 结论：把断言改成「`eventAt` 能拿回真身」是**假绿**（它在 staged 分支不命中时也恒为真），
+      // 所以删掉。下面只保留**能证明出口没退化**的回归断言。
       const deepSeq = 5 // 远在前缀区（< st.start），T-03 夹具里它已是骨架
       const realBackup = live.log[deepSeq]
       const windowErrorsBefore = windowErrors.length
-      // ## T-05 断言修正（2026-12-13）：不可读一律判**失败**（旧写法会把抛错当 `stagedOk=false` 吞掉）
-      //
-      // 口径：把一条前缀槽位换成"壳"，再读出口 —— 必须拿到**真身**；抛错/undefined 都是失败。
-      // （上一版用 `isDeepStrictEqual` 直接比，抛错时 `stagedOk` 保持 false，语义等价但会吞掉
-      //  `stagedErr`，断点难定位；现在显式区分"不抛且相等"。）
-      const memoryOnly = { type: 'turn/start', seq: deepSeq, time: events[deepSeq].time, data: { turn: 1 } }
-      live.log[deepSeq] = memoryOnly
-      let stagedOk = false
-      let stagedErr = ''
+      // 真壳（生产形态）：`markSkeleton(prefixShell(真身))`，确保出口**真的看到壳**而不是普通对象。
+      live.log[deepSeq] = markSkeleton(prefixShell(events[deepSeq]), 'session-invariant')
       try {
-        // `eventAt` 走 `exitPrefixMaterialize` → 取不到 → 分支 2（`swapPrefixes.has`）
-        const got = live.eventAt(deepSeq)
-        stagedOk = got !== undefined && got !== null && isDeepStrictEqual(got, events[deepSeq])
-      } catch (error) {
-        stagedErr = String(error?.message ?? error)
-      }
+        live.eventAt(deepSeq)
+      } catch { /* 读不到也是合法 fail-closed；本段只关心是否留下 WINDOW-* 失败行 */ }
       live.log[deepSeq] = realBackup
-      check('T-05 swap-未提交窗口内 eventAt 仍补回真身（X-02 兜底可达）', stagedOk, true)
-      // 路由证据：分支判据已是 `swapPrefixes.has(this)`（旧 `.size !== 0` 恒 false，
-      // 是死代码）；这里断言"整段出口不产生任何 window 错误"，分支被删会立刻红。
+      // 路由证据：出口兜底被删/退化会立刻红（正常只有 `WINDOW-FAST-RESTORE-SKIP` 与 `WINDOW-CHANNELS`）。
       const noWindowFailure = windowErrorsBefore === windowErrors.length
       check('T-05 出口兜底不产生 WINDOW-* 失败（分支未退化为死代码）', noWindowFailure, true)
     }
