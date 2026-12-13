@@ -25,6 +25,7 @@ import { join } from 'node:path'
 
 import { readTailEventsFromFile } from './lib/tail-read.js'
 import { compactWriteHint } from './lib/compact-view.js'
+import { compactRecordForId } from './lib/compact-view.js'
 import { installProfile, installQueryProbe } from './lib/profile.js'
 import { installGcWatch } from './lib/gc-watch.js'
 import { sampleOnce } from './lib/sample.js'
@@ -3545,6 +3546,17 @@ export function apply(ctx, config) {
         // 兜底阀：堆超过这个水位就把缓存砍到半预算（GC 收不掉缓存持有的活对象）。
         // 不传时 memo-budget 用默认的 2600 MB。
         heapHighWaterBytes: resolveMemoHighWater(config),
+        // D1（裁决 A）：memo 条目不得持完整事件数组；由注入的 boundary 决定
+        // 「surface 之后 tail 区间读 / surface 之前稀疏单点读」。取不到记录 → undefined，
+        // memo-budget 对该条目**不缓存**（fail-open，不猜 0/length）。
+        resolveBoundary: (id) => {
+          try {
+            const record = compactRecordForId(id)
+            return typeof record?.prefixLength === 'number' ? record.prefixLength : undefined
+          } catch {
+            return undefined
+          }
+        },
       })
       return () => {
         memoBudget.stop()
