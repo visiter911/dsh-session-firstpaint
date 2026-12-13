@@ -410,7 +410,7 @@ isLiveSkeleton: (seq) => typeof seq === 'number' && seq >= 0 && seq < log.length
 - √ 宿主 **94.3%**，插件 **5.7%**。
 - √ `Session.create` 那 **7.3 s 今天已被消除**：`Session.fromRestore(…, 'shared-frozen')` 实测 **6,964.9 ms → 679.0 ms**（create 段 `cost=9ms`；改前打 `WINDOW-FAST-RESTORE-SKIP reason=no-session-class`；`probe-fast-restore` 61 项全过）。
 - **口径提醒**：本次 679.0 ms 与旧轮的 91 / 162 ms **不同口径**——679.0 含**窗口化准备（`tryWindow`）开销**，create 段本身 `cost=9 ms`（见 `WINDOW-FAST-RESTORE` 日志），**不可与旧值直接比较**。
-- × 剩下 **~5 s 是宿主的全量 decode**，插件够不到——七条想绕开它的路线已全部实测证否，见 `DECISIONS.md` **D-11**。
+- × 剩下 **~5 s 是宿主的全量 decode**，插件够不到——**七条想绕开 decode 的路线已全部实测证否**，见 `DECISIONS.md` **D-11**（逐条结论搬自 `CHANGELOG.md`「Verified and rejected」表）。注意：这**七条**与 §5.6「六条被证否的路线」是**两份不同的清单**（后者是存储/判据类路线，前者专指想绕开宿主 decode 的尝试），不要互相套用。
 
 **窗口缩小不影响首屏**：keep 集改为按 `surface` 取值（`surface(±1) ∪ floor 300 ∪ 活跃尾部 50 ∪ 最后 2 条 ∪ FULL 类型`），`keep 2000 → 300`，`keptFull 21,134,983 B → 11,113,957 B（−47%）`（**surface-based window 那一轮的 keep 规则**；packed/壳路线那一轮另记 **16,209,532 B**，见 5.6，两轮不可混比）；surface **1,368** 个 seq 全部覆盖、`nodeMissing=0`。首屏走的是**尾部范围读**，与窗口大小无关：`a84d0598` **154 ms**、`c6fe563f` **306 ms**。
 

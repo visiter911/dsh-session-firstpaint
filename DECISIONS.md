@@ -725,6 +725,74 @@ PR #6 的分叉（`1ad96fa`，base 0.5.4）里没有这个调用。它是在 **0
 - √ 引用任何内存数字必须带口径（生产首屏峰值 / 扣 memo 后 / 容器残余 / 表示层隔离臂 / 自报口径）。
 - √ **诚实限定**：真实会话里 payload 集中在上文窗口/保留集（`keep` 仅占前缀 **1.48%**、最长连续 run **10 条**），所以窗口化在真实大会话上省的主要是**打开速度**（**11 ms vs 80 ms**），**不是内存**。
 
+### 7.8 D-11：剩下那 ~5 s 的全量 decode —— 七条想绕开它的路线已全部证否
+
+**定案**：宿主 `Session.create`（clone+freeze）/ `persistence.open()`（全量 decode）这段成本，
+**插件够不到**。不再为「绕开 decode」投入；只做「把已付的成本在内存里摊薄」（= D-12/D-13 的分层）。
+
+**背景**：打开一个 100k 会话约 **13 s**，其中宿主 **94.3%**（`Session.create` 7,337.8 ms + `open` 4,938.7 ms）、
+插件 **5.7%**（尾读 497.7 ms + 窗口化 237.8 ms）。`Session.create` 段已由 `fromRestore(shared-frozen)`
+压到 create 段 `cost=9 ms`；**剩下的 ~5 s 是 `open` 的全量 decode**（见 `README.md` §5.5）。
+
+**七条被证否的路线**（逐条都是实测，记录于 `CHANGELOG.md` 的「Verified and rejected」表，原文 141–152 行的七行；
+这里只搬运结论，**不重测、不改数字**）：
+
+| # | 路线 | 否决理由（实测） |
+|---|---|---|
+| 1 | 靠写守卫「静默拒批」解释发不出消息 | **生产不可达**：`persistBatch` 是 `isMaterialized ? appendLines : materialize`，`materialize` 带 `rejectExistingLog` → 整份写只在**全新会话首次落盘**发生，那时还没有骨架 |
+| 2 | 在 memo 里裁非 surface 事件的 `data` 省内存 | **反而 +5.6 MB**（580.1 → 585.7，两个独立进程）。可裁的 45,786 条 `data` 本来很小；空间在 `message`（24k × 2–5 KB）与 FULL 类型（header 76–83 KB/条），**裁不动**。默认关 |
+| 3 | sidecar：存骨架 + 只解尾部，目标 1.27 s | **单趟做不到**：`surface.nodes` 要 fold 完才知道 → 消息正文必须整份留 → sidecar **31.1 MB/session**、反序列化 **2.5 s**。不可行 |
+| 4 | 插件自带流式解码器更快 | **慢 1.5–2×**（**7.7 s vs 宿主 5.3 s**）。宿主用私有解码器复用同一 stream handle，公开 API 每帧更贵 |
+| 5 | 加大帧以减少 decode 成本 | 帧边界 == 调用频度、读侧也吃得下大帧；但要**写侧批量或离线重写** = **格式决定**，不在插件权限内 |
+| 6 | 劫持 load 路径以绕开 decode | **架构上不可能**：`persistence.open()` 自己解完全部（**5,023 ms**），插件只能替换 `handle.read` 的返回值，成本已付 → 接上后 `open` 变 **8,846 ms（慢 63%）**；更糟的是导出走同一 open+read，**11,433 条 `tool/call.arguments` 正文全空（红线破）**。**接线已回退** |
+| 7 | 在 compaction 边界把前缀平切 | 不行：`surfaceOp.replace.startSeq` 是**向前穿透的引用链**，切在 94,770 需 84,577，又需 82,418… → 要**引用闭包不动点** |
+
+**共同点**：贵的活都在宿主的 `Session.create` / `persistence.open()` 里，插件的每个入口都在**它之后**；
+凡是试图「搬动」而非「消除」工作量的（流式解码、sidecar、加大帧），多出来的那趟 + 公开的逐帧 API
+都比宿主的私有快路径更贵。第 6 条不只是慢——它静默清空了 11,433 条工具参数，所以是**回退**而非调参。
+
+**口径提醒**：本节数字来自 `CHANGELOG.md` 上述表与 `README.md` §5.5 的两次实机读数，**不可与
+§3 的合成数据、§7.7 D-10 的 heap 数字混比**。
+
+### 7.9 D-12：骨架 / 旁路 / 访问 三层分离
+
+**定案**：事件表示拆成**三层**，任何一层都不许越界做另一层的事。
+
+| 层 | 放什么 | 规则 |
+|---|---|---|
+| **骨架** | 占位（`type` / `time` / 结构位），**不许含载荷** | 目标 **≤10 B/ev** |
+| **旁路** | `content` / `arguments` / `summary` / `id` 表等载荷 | 列存 |
+| **访问** | 谁读 `data.xxx` 就物化谁 | surface 闭包 + 尾部窗口 |
+
+**代码落点（以当前树为准）**：`lib/packed-shell.js` 的 `ShellSidecar` 负责骨架与列；
+`assertNoPayload`（同文件）是「骨架不许含载荷」的**执行机制**（红线 1）；访问侧由
+`materialize` / `materializeFrom` / `shellAt` 按 seq 点查。旁路 LRU 上限 `DEFAULT_SHELL_LRU = 2000`
+（`packed-shell.js:830`），尾部真实预算 `WINDOW_SUFFIX_REAL_BUDGET_BYTES = 32 * 1024 * 1024`
+（`windowed-log.js:306`）。
+
+**实测（`README.md` §5.6 同轮，不可跨轮混比）**：骨架（旧实现）**130,903,116 B / 1,296.4 B/ev** →
+packed 骨架 **0.94 MB / 10.8 B/ev**；`keptFull` **16,209,532 B（5,907 条真身）**；
+旁路缓存 **11,777,189 B**（上限 32 MiB）。**10.8 B/ev 是实测值，不是 10 B 目标的达成证明**
+（目标是 ≤10 B/ev，实测略超）。
+
+### 7.10 D-13：边界 = min(surfaceManager.nodes)，且前缀/读面两侧口径不对称
+
+**定案**：`boundary = min(session.surfaceManager.nodes 的 seq)`。**`seq >= boundary` 必须随时可取真身；
+`seq < boundary` 载荷可丢**。判据**只能**来自 `surfaceManager.nodes`，不许用 `isSurfaceEvent()` 之类形状推断。
+
+**为什么不能用形状推**（实测踩过）：压缩日志**必须**保留 `surfaceOp`（否则 `planSurfaceEvent` 重放直接抛），
+所以「有 `surfaceOp`」≠「在最终 surface 里」；用错判据实测把 boundary 算成 **9**，真值 **94,765**。
+
+**代码落点（以当前树为准）**：`lib/shell-contract.js` 的 `shellRegionOf(seq, boundary)` 是唯一口径
+（`seq < boundary ? 'prefix' : 'surface'`）；`lib/windowed-log.js` 的 `boundaryOf(session)` 按上述来源取节点，
+取不到 surface 时**抛** `SHELL-BOUNDARY-UNKNOWN reason=surface-fold-failed`（不猜）。
+
+**两侧口径不对称（这是本决策的核心约束）**：`prefix` 侧**只许出壳**（`freezeShellData` 遇到
+`surface` 区直接抛 `refusing to synthesize shell data`）；`surface` 侧**只许真身**
+（`shellAtUncounted` 对 `seq >= boundary` 一律返回 `undefined`）。
+
+**实测**：`c6fe563f` 收敛到 **≈94,765**（该会话**已被 DSH 轮转删除，此数不可复现**，仅作留档）。
+
 ---
 
 ## 8. 变更记录
@@ -736,4 +804,5 @@ PR #6 的分叉（`1ad96fa`，base 0.5.4）里没有这个调用。它是在 **0
 | 2026-12-08 | D-7 补记 0.5.9 修复：`liveGuardHint` 改按 seq 点查闭包，O(n) 扫描消除；记录否决「缓存骨架 seq 表」的四条就地改写方向、等价性对拍（400 例 / 命中 79 / 不一致 0）与修复后实测；Open 里划掉 O(n) 扫描、保留「常数项未拆行」 |
 | 2026-12-08 | 补记 D-8（真机验证，第二台 Windows 机器）：宿主镜像逐条 diff=0；插件装载规则（`dsh.profile.bundles` 是硬要求，四种反例全不装载，附 CR-only 日志计数坑）；四套离线回归（92 √ / PASS / 53-53 / 43-44+1 n/a）；冷开 A/B 中位 11 ms vs 80 ms = 7.3×（附三条打折项）；`session/disposed` 抵达插件 fiber；宿主 live append ≈780× 放大已排除插件；两条可复用宿主机制（裸建会话不落盘 / CDP 拿不到宿主 `ctx`）；三项未验证；一次操作事故与三条永久规则。**明确本轮验证对象是 0.5.8 候选树，不是 0.5.9** |
 | 2026-12-08 | 新增 D-9：本批社区 PR 的合并口径 —— **取缺陷清单，不取代码**。#4/#5/#6/#7 全部按缺陷重做、不 cherry-pick（四个 PR 的 base 都是 `82405ec`/0.5.4，`main` 领先 8 个提交）；PR #4 **部分合入**（8 条 7 迁移 1 丢弃：丢弃自有 Symbol 键方案与自带注册表结构，保留主树 `MARKERS` 统一表 + `globalThis` WeakSet 标记）；**有意偏离** PR #4，把 `PATCHED` 从布尔改为 `{ persistence, sessionsRoot }`（探针 R7 复现 `throws → empty-body`；`probe-persistence` 回到 44/44；单挂载生产未咬到，属防御性正确性修复，不是生产回归）；**拒绝**删除 `refreshIfGrown()`（0.5.5 线上事故修复，删掉等于回退） |
+| 2026-12-14 | 补记 **D-11**（剩下 ~5 s 全量 decode 的七条绕开路线全部证否，逐条结论搬自 `CHANGELOG.md`「Verified and rejected」表，未重测）/ **D-12**（骨架·旁路·访问三层分离，骨架目标 ≤10 B/ev，实测 packed 10.8 B/ev 为略超而非达标）/ **D-13**（边界 = `min(surfaceManager.nodes)`，唯一口径 `shellRegionOf`，前缀侧只许壳、surface 侧只许真身，两侧不对称）。**补记原因**：`README.md` §5.5（:413）与 §5.6（:433）已引用 D-11/D-12/D-13，而本文件此前 0 命中（S-12 文档缺口） |
 | 2026-12-08 | 新增 D-10：内存收益按实测口径定案 —— **列存维持默认关闭**（真实会话 `c6fe563f`：生产首屏峰值 574.82 → 538.06 MB，只省 **6.4%**；扣掉两臂共享的 ~519 MB `coldLogMemo` 图后 ≈56 → ≈19 MB（**≈3×**）；放掉容器后残余 22.24 → 11.02 MB；表示层隔离臂 65.64 → 9.19 MB 为 **7.14×**）；确定性理由改为**瞬态峰值**（`dsh-session-title:288` 每次 open 调 `snapshotEvents()`，列存走 `compactSnapshot()` 瞬时物化 10 万条冻结数组，GB 级但可回收、非常驻）；记录 `564.09 / 527.43` 那轮读数因未剥离解码图而误判「列存被稀释」的方法论教训，以及「自报口径与真 heap 不可混比、合成数据不可外推」的口径纪律。**列存释放语义经核查与窗口化路径等价、`eventsSnapshot` 一直是 `undefined`、无需修（核查结论，非修复；此前「还有内存未释放」的读数系探针自身诊断局部量造成的测量假象，已排除）** |
