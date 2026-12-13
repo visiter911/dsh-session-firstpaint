@@ -27,7 +27,7 @@ import { compactWriteHint } from './lib/compact-view.js'
 import { installProfile, installQueryProbe } from './lib/profile.js'
 import { installGcWatch } from './lib/gc-watch.js'
 import { sampleOnce } from './lib/sample.js'
-import { installFastLoad } from './lib/fast-load.js'
+import { installFastLoad, makeLoadCallerProbe } from './lib/fast-load.js'
 import { existsSync } from 'node:fs'
 import { installQueryFastPath } from './lib/query-fast.js'
 import {
@@ -3487,7 +3487,18 @@ export function apply(ctx, config) {
   // 消除 snapshotLive 的全量深拷贝：实测一次 33 MB 会话要克隆 43950 个事件，
   // 花掉 1.4～2.2 秒、多占 418 MB 堆，而这些事件本来就是 deepFreeze 过的不可变值。
   ctx.effect(
-    () => installFastLoad({ sessionQuery: ctx.sessionQuery, persistence: ctx.sessionPersistence, diag }),
+    () => installFastLoad({
+      sessionQuery: ctx.sessionQuery,
+      persistence: ctx.sessionPersistence,
+      // #12：**只读声明**。接线方式是「报告谁在调 load」，不是「猜谁只要 header」。
+      // `makeLoadCallerProbe` 只在 `load` 时抓一次栈并归因（只认 `node_modules/…/dsh-*` 宿主帧）；它**绝不**返回
+      // `headerOnly` —— 白名单为空。原因见 `lib/fast-load.js` 的 `eventsFreeRequested`：
+      // 宿主 `dsh-session-query` 的 6 处 `_corpus.load` 全部要 events（readSession 建 Session、
+      // listEvents/filterEvents 读 events、readSurface 读 events+at(-1)、traceEvent→analyzeEventLog、
+      // readEvent 读 events），不存在「已证明只要 header」的生产调用方。
+      loadCaller: makeLoadCallerProbe({ diag }),
+      diag,
+    }),
     'session-firstpaint: shared load',
   )
   // 消除 sessionQuery 上两处纯浪费：
