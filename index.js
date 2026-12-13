@@ -21,7 +21,6 @@
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createRequire } from 'node:module'
 
 import { readTailEventsFromFile } from './lib/tail-read.js'
 import { compactWriteHint } from './lib/compact-view.js'
@@ -721,102 +720,6 @@ export function installPromptReceiptFastPath({ commands, controller, logger, dia
   }
 }
 
-/** 数据面类注册的**唯一原因码**（取不到类时只打一次，绝不抛）。 */
-const DATA_CLASSES_UNAVAILABLE = 'SFP-DATA-CLASSES-UNAVAILABLE'
-
-/** 数据面类注册的状态（只跑一次；跨热重载沿用同一份判断）。 */
-const dataClassesReg = { attempts: 0, registered: false, reason: '' }
-
-/**
- * 把宿主 `dsh-session-data` 的两个类交给 `lib/windowed-log.js` 的数据面惰性视图补丁。
- *
- * ## 为什么必须由载体接线
- *
- * 该补丁按**类身份**（`instanceof ArraySessionData` / `ReadonlyArraySessionData`）判定
- * 「这个对象是不是我该接管的数组数据面」。类只在宿主包里，插件不持有它们，
- * 所以必须在安装期把引用**注入**进去；不注入则补丁只能 fail-open（形同没装）。
- *
- * ## 取类的姿势（复用已跑通的 asar-require）
- *
- * 宿主 0.3.0 是 `app.asar` 打包形态，`resourcesPath + '/app/dsh/node_modules'` **不存在**
- * （已实测：本机与 dev-107 都是 MISS）。唯一能工作的写法是以 asar 内的 `package.json`
- * 为锚点建 `createRequire`：
- *   - 打包形态：`<resourcesPath>/app.asar/dsh/package.json`（`dsh-session-data` 在 asar 内，已实测存在）；
- *   - 未打包形态：`<resourcesPath>/app/dsh/package.json`（`resolveHostModulesRoot` 同构候选）。
- * 逐个试，取到即用。
- *
- * ## 失败只留码、绝不抛
- *
- * 安装期抛会把整个插件装载变成异常（连首屏都不装）。取不到类只是「数据面补丁不生效」，
- * 属**可降级**：打一行 `SFP-DATA-CLASSES-UNAVAILABLE`（带原因）后继续。
- *
- * ## 只跑一次、不进热路径
- *
- * 只在 `apply()` 的安装段调用一次；`registerSessionDataClasses` 内部只存引用，
- * 之后的每次判定都是常数时间比较。
- *
- * @param {(line: string) => void} diagFn - 诊断出口。
- * @returns {boolean} 是否注册成功。
- */
-function registerDataClassesOnce(diagFn) {
-  if (dataClassesReg.attempts > 0) return dataClassesReg.registered
-  dataClassesReg.attempts += 1
-  const register = windowedLogModule?.registerSessionDataClasses
-  if (typeof register !== 'function') {
-    dataClassesReg.reason = 'windowed-log-exports-no-registerSessionDataClasses'
-    diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason=' + dataClassesReg.reason
-      + ' at=index.js:registerDataClassesOnce（数据面惰性视图补丁 fail-open：插件侧未提供注册入口）')
-    return false
-  }
-  const anchors = []
-  try {
-    if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
-      anchors.push(join(process.resourcesPath, 'app.asar', 'dsh', 'package.json'))
-      anchors.push(join(process.resourcesPath, 'app', 'dsh', 'package.json'))
-    }
-  } catch {
-    // 非 Electron：没有 resourcesPath，走下面的 execPath 候选。
-  }
-  try {
-    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
-    anchors.push(join(exeDir, 'resources', 'app.asar', 'dsh', 'package.json'))
-    anchors.push(join(exeDir, 'resources', 'app', 'dsh', 'package.json'))
-    // 进程当前目录兜底（离线自测 / 非 Electron 部署）：`<cwd>/node_modules/@deepseek-ai`。
-    anchors.push(join(process.cwd(), 'node_modules', '@deepseek-ai', 'package.json'))
-    anchors.push(join(process.cwd(), 'package.json'))
-  } catch {
-    // execPath 不可用：只剩上面那批候选。
-  }
-  for (const anchor of anchors) {
-    let mod
-    try {
-      const requireFromHost = createRequire(anchor)
-      mod = requireFromHost('@deepseek-ai/dsh-session-data')
-    } catch {
-      continue
-    }
-    const ArraySessionData = mod?.ArraySessionData
-    const ReadonlyArraySessionData = mod?.ReadonlyArraySessionData
-    if (typeof ArraySessionData !== 'function' || typeof ReadonlyArraySessionData !== 'function') {
-      dataClassesReg.reason = 'dsh-session-data-lacks-classes'
-      continue
-    }
-    try {
-      register({ ArraySessionData, ReadonlyArraySessionData })
-      dataClassesReg.registered = true
-      dataClassesReg.reason = 'ok'
-      diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=yes at=index.js:registerDataClassesOnce')
-      return true
-    } catch (error) {
-      dataClassesReg.reason = 'register-threw:' + String(error?.message ?? error).slice(0, 120)
-    }
-  }
-  diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason='
-    + (dataClassesReg.reason || 'no-anchor-matched')
-    + ' at=index.js:registerDataClassesOnce（数据面惰性视图补丁 fail-open：取不到 dsh-session-data 的类）')
-  return false
-}
-import * as windowedLogModule from './lib/windowed-log.js'
 import { installWindowedLog } from './lib/windowed-log.js'
 import { createRangeReader } from './lib/range-reader.js'
 
@@ -2956,6 +2859,14 @@ const writePathStats = {
   postcheckFailures: 0,
   postcheckPasses: 0,
   /**
+   * W5（2026-12-14）：写后自检**跳过**的分原因计数（`Map<reason, count>`）。
+   *
+   * 用 `Map` 而不是普通对象：`reason` 是有界枚举，但用 Map 避免原型链键名（`__proto__`）
+   * 之类的意外；模块级持有 ⇒ 热重载后新实例仍能看到累计值。
+   * 只在「跳过」分支写入（见 `logPostcheckSkip`），正常完成的批次**不碰**它。
+   */
+  postcheckSkip: new Map(),
+  /**
    * W3 读面闭环（2026-12-13）：写后自检报失败、但宿主/agent-loop 未必读 `postcheck` 收据，
    * 于是“写坏了”只能靠日志。这里把**失败过的会话 id** 记下来，读面（`prepare` 之后）
    * 对它们 fail-closed：命中即打一条可 grep 的硬码并计数，让读侧一定看得见。
@@ -2969,6 +2880,22 @@ const writePathStats = {
 
 /** W3 读面闭环：失败会话 id 的保留上限（够定位最近几次写坏，不会无限累积）。 */
 const RECENT_POSTCHECK_FAIL_MAX = 32
+
+/** W5（2026-12-14）：同一原因每累计这么多次就**重打一行** `WRITEGUARD-POSTCHECK-SKIP`。 */
+const POSTCHECK_SKIP_RELOG_EVERY = 100
+
+/**
+ * W5：把跳过计数渲染成汇总用的 `reason:count` 串（全零时返回 `''`，调用方据此不打印）。
+ *
+ * @returns {string} 形如 `large-batch:312,timeout:4`；无跳过时 `''`。
+ */
+function postcheckSkipLine() {
+  const bucket = writePathStats.postcheckSkip
+  if (bucket === undefined || bucket.size === 0) return ''
+  const parts = []
+  for (const [reason, count] of bucket) parts.push(`${reason}:${count}`)
+  return parts.join(',')
+}
 
 /** `SFP-READ-POSTCHECK-FAILED` 只打一次（其余只计数）。 */
 let readPostcheckFailLogged = false
@@ -3905,11 +3832,6 @@ export function apply(ctx, config) {
   //
   // 默认关闭（需 config `windowEnabled: true` 或 DSH_FIRSTPAINT_WINDOW=1）：
   //   窗口语义会影响所有读历史的宿主插件。
-  // 数据面惰性视图补丁（2026-12-14）：**安装期一次**把宿主 `dsh-session-data` 的两个类
-  // 注入 `lib/windowed-log.js`。必须**先于** `installWindowedLog` 生效（补丁要在首次 prepare
-  // 之前就具备类身份），否则只能 fail-open。只跑一次、不进热路径；取不到只留码、不抛。
-  registerDataClassesOnce(diag)
-
   ctx.effect(
     () => {
       // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
@@ -4328,15 +4250,34 @@ export function apply(ctx, config) {
        * 这一条是「本批条数 > 20」等病态场景的兜底 —— 宁可少一次校验，不可拖慢写盘。
        */
       const POSTCHECK_TIMEOUT_MS = 150
-      /** 写后自检「读不回来」只告警一次，避免每次写盘刷屏。 */
-      let postcheckSkipLogged = false
-
-      /** 写后自检读不到时告警（只第一次）；不影响已成功的写入。 */
+      /**
+       * ## W5（2026-12-14）：分原因计数 + 每 100 次重打，**不再永久静默**
+       *
+       * 旧实现是 `let postcheckSkipLogged = false` 一次性闩锁：第一个触发跳过的原因
+       * （最常见是首写 `written>500` 的 `large-batch`）把闩锁吃掉之后，**此后所有**
+       * `WRITEGUARD-POSTCHECK-SKIP` 永远不再打日志 —— 自检形同关闭且无人知晓。
+       *
+       * 现在：
+       *   - 每个 **reason** 各自计数（`Map<reason, count>`），**首次必打**；
+       *   - 之后每累计 `POSTCHECK_SKIP_RELOG_EVERY`（=100）次重打一行，带 `count=`；
+       *   - 计数表挂 `writePathStats.postcheckSkip`（模块级），**热重载不丢**，
+       *     并由 {@link postcheckSkipLine} 进汇总行；
+       *   - **零常态开销**：只有真的走「跳过」分支才记账（自检正常完成的批次不碰它）。
+       *
+       * @param {string} sessionId - 会话 id。
+       * @param {string} reason - 跳过原因（有界枚举，见各调用点）。
+       * @param {string} [detail] - 附加上下文。
+       * @returns {void}
+       */
       function logPostcheckSkip(sessionId, reason, detail) {
-        if (postcheckSkipLogged) return
-        postcheckSkipLogged = true
+        const key = typeof reason === 'string' && reason !== '' ? reason : 'other'
+        const bucket = writePathStats.postcheckSkip
+        const count = (bucket.get(key) ?? 0) + 1
+        bucket.set(key, count)
+        // 首次必打；之后每 100 次重打一行（避免刷屏又不静默）。
+        if (count !== 1 && count % POSTCHECK_SKIP_RELOG_EVERY !== 0) return
         diag( //#FSP:30FD5
-          `WRITEGUARD-POSTCHECK-SKIP id=${sessionId} reason=${reason}`
+          `WRITEGUARD-POSTCHECK-SKIP id=${sessionId} reason=${key} count=${count}`
           + (detail === undefined ? '' : ` ${detail}`),
         )
       }
@@ -4520,9 +4461,12 @@ export function apply(ctx, config) {
             return { ok: false, reason: 'seq-missing', seq }
           }
         }
+        // W5（2026-12-14）：把**跳过**的分原因计数带进这条已在打的汇总行（全零则不加字段）。
+        const skipSummary = postcheckSkipLine()
         diag( //#FSP:3352E
           `WRITEGUARD-POSTCHECK id=${sessionId} tail=${events.length}`
-          + ` written=${written.length} ok`,
+          + ` written=${written.length} ok`
+          + (skipSummary === '' ? '' : ` postcheckSkip={${skipSummary}}`),
         )
         writePathStats.postcheckPasses += 1
         return pass
