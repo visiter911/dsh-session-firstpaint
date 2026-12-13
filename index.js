@@ -21,6 +21,7 @@
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { createRequire } from 'node:module'
 
 import { readTailEventsFromFile } from './lib/tail-read.js'
 import { compactWriteHint } from './lib/compact-view.js'
@@ -720,6 +721,102 @@ export function installPromptReceiptFastPath({ commands, controller, logger, dia
   }
 }
 
+/** 数据面类注册的**唯一原因码**（取不到类时只打一次，绝不抛）。 */
+const DATA_CLASSES_UNAVAILABLE = 'SFP-DATA-CLASSES-UNAVAILABLE'
+
+/** 数据面类注册的状态（只跑一次；跨热重载沿用同一份判断）。 */
+const dataClassesReg = { attempts: 0, registered: false, reason: '' }
+
+/**
+ * 把宿主 `dsh-session-data` 的两个类交给 `lib/windowed-log.js` 的数据面惰性视图补丁。
+ *
+ * ## 为什么必须由载体接线
+ *
+ * 该补丁按**类身份**（`instanceof ArraySessionData` / `ReadonlyArraySessionData`）判定
+ * 「这个对象是不是我该接管的数组数据面」。类只在宿主包里，插件不持有它们，
+ * 所以必须在安装期把引用**注入**进去；不注入则补丁只能 fail-open（形同没装）。
+ *
+ * ## 取类的姿势（复用已跑通的 asar-require）
+ *
+ * 宿主 0.3.0 是 `app.asar` 打包形态，`resourcesPath + '/app/dsh/node_modules'` **不存在**
+ * （已实测：本机与 dev-107 都是 MISS）。唯一能工作的写法是以 asar 内的 `package.json`
+ * 为锚点建 `createRequire`：
+ *   - 打包形态：`<resourcesPath>/app.asar/dsh/package.json`（`dsh-session-data` 在 asar 内，已实测存在）；
+ *   - 未打包形态：`<resourcesPath>/app/dsh/package.json`（`resolveHostModulesRoot` 同构候选）。
+ * 逐个试，取到即用。
+ *
+ * ## 失败只留码、绝不抛
+ *
+ * 安装期抛会把整个插件装载变成异常（连首屏都不装）。取不到类只是「数据面补丁不生效」，
+ * 属**可降级**：打一行 `SFP-DATA-CLASSES-UNAVAILABLE`（带原因）后继续。
+ *
+ * ## 只跑一次、不进热路径
+ *
+ * 只在 `apply()` 的安装段调用一次；`registerSessionDataClasses` 内部只存引用，
+ * 之后的每次判定都是常数时间比较。
+ *
+ * @param {(line: string) => void} diagFn - 诊断出口。
+ * @returns {boolean} 是否注册成功。
+ */
+function registerDataClassesOnce(diagFn) {
+  if (dataClassesReg.attempts > 0) return dataClassesReg.registered
+  dataClassesReg.attempts += 1
+  const register = windowedLogModule?.registerSessionDataClasses
+  if (typeof register !== 'function') {
+    dataClassesReg.reason = 'windowed-log-exports-no-registerSessionDataClasses'
+    diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason=' + dataClassesReg.reason
+      + ' at=index.js:registerDataClassesOnce（数据面惰性视图补丁 fail-open：插件侧未提供注册入口）')
+    return false
+  }
+  const anchors = []
+  try {
+    if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
+      anchors.push(join(process.resourcesPath, 'app.asar', 'dsh', 'package.json'))
+      anchors.push(join(process.resourcesPath, 'app', 'dsh', 'package.json'))
+    }
+  } catch {
+    // 非 Electron：没有 resourcesPath，走下面的 execPath 候选。
+  }
+  try {
+    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
+    anchors.push(join(exeDir, 'resources', 'app.asar', 'dsh', 'package.json'))
+    anchors.push(join(exeDir, 'resources', 'app', 'dsh', 'package.json'))
+    // 进程当前目录兜底（离线自测 / 非 Electron 部署）：`<cwd>/node_modules/@deepseek-ai`。
+    anchors.push(join(process.cwd(), 'node_modules', '@deepseek-ai', 'package.json'))
+    anchors.push(join(process.cwd(), 'package.json'))
+  } catch {
+    // execPath 不可用：只剩上面那批候选。
+  }
+  for (const anchor of anchors) {
+    let mod
+    try {
+      const requireFromHost = createRequire(anchor)
+      mod = requireFromHost('@deepseek-ai/dsh-session-data')
+    } catch {
+      continue
+    }
+    const ArraySessionData = mod?.ArraySessionData
+    const ReadonlyArraySessionData = mod?.ReadonlyArraySessionData
+    if (typeof ArraySessionData !== 'function' || typeof ReadonlyArraySessionData !== 'function') {
+      dataClassesReg.reason = 'dsh-session-data-lacks-classes'
+      continue
+    }
+    try {
+      register({ ArraySessionData, ReadonlyArraySessionData })
+      dataClassesReg.registered = true
+      dataClassesReg.reason = 'ok'
+      diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=yes at=index.js:registerDataClassesOnce')
+      return true
+    } catch (error) {
+      dataClassesReg.reason = 'register-threw:' + String(error?.message ?? error).slice(0, 120)
+    }
+  }
+  diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason='
+    + (dataClassesReg.reason || 'no-anchor-matched')
+    + ' at=index.js:registerDataClassesOnce（数据面惰性视图补丁 fail-open：取不到 dsh-session-data 的类）')
+  return false
+}
+import * as windowedLogModule from './lib/windowed-log.js'
 import { installWindowedLog } from './lib/windowed-log.js'
 import { createRangeReader } from './lib/range-reader.js'
 
@@ -3808,6 +3905,11 @@ export function apply(ctx, config) {
   //
   // 默认关闭（需 config `windowEnabled: true` 或 DSH_FIRSTPAINT_WINDOW=1）：
   //   窗口语义会影响所有读历史的宿主插件。
+  // 数据面惰性视图补丁（2026-12-14）：**安装期一次**把宿主 `dsh-session-data` 的两个类
+  // 注入 `lib/windowed-log.js`。必须**先于** `installWindowedLog` 生效（补丁要在首次 prepare
+  // 之前就具备类身份），否则只能 fail-open。只跑一次、不进热路径；取不到只留码、不抛。
+  registerDataClassesOnce(diag)
+
   ctx.effect(
     () => {
       // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
