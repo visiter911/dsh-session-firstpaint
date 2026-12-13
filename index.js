@@ -1255,6 +1255,43 @@ function stopLagMonitor() {
     lagTimer = null
   }
 }
+/**
+ * 插件卸载时的**一次性**清理（O-08，2026-12-13）。
+ *
+ * ## 为什么需要
+ *
+ * diagBuffer / diagFlushTimer / burstTimer / trailRing 都是**模块级**状态：
+ * 插件卸载（热重载 / Disable）后，250 ms 的 diag flush 定时器与 2 s 的 burst 定时器
+ * 仍会触发，把旧 fiber 攒下的诊断行继续追加进 diagBuffer、继续 append 到日志文件；
+ * 新 fiber 与旧 fiber 共用同一组模块级变量，于是「谁在写」完全不可分辨，旧定时器还会拖住进程。
+ * 早年只清了 lagTimer，其余三个漏了。
+ *
+ * ## 契约
+ *
+ * - **不丢已攒的诊断行**：先 flushDiag() 再清定时器（与 flushDiagProbe 同序）；
+ * - 清 trailRing（只服务 STALL 轨迹，跨插件实例共享没有意义，且会跨代累积）；
+ * - 清 burstTimer（一次浏览的汇总本就属于旧实例，卸载即结束）；
+ * - 幂等：任何时刻重复调用都安全。
+ *
+ * @returns {void}
+ */
+function disposeDiagState() {
+  if (diagFlushTimer !== null) {
+    clearTimeout(diagFlushTimer)
+    diagFlushTimer = null
+  }
+  try {
+    flushDiag()
+  } catch {
+    /* 落盘失败不影响卸载 */
+  }
+  if (burstTimer !== null) {
+    clearTimeout(burstTimer)
+    burstTimer = null
+  }
+  trailRing.length = 0
+  burst.windowStart = 0
+}
 
 /**
  * 从地址里取会话 id。只处理普通会话地址，子代理地址不拦截。
@@ -2594,6 +2631,14 @@ const FIRSTPAINT_HEADER_DEGRADED = 'SFP-INDEX-HEADER-DEGRADED'
 const firstPaintStats = { headerDegraded: 0, snapshotRefillFailures: 0 }
 
 /**
+ * 写盘相关计数的**模块级容器**（W3，2026-12-13）：写后自检只出收据不再抛，
+ * 失败次数必须可观测，所以单独留计数器（与 `write-guard` 自己的 stats 分离：
+ * 那是内层回补计数，这里是稳定的外层自检计数）。
+ * 键名与诊断码一一对应：`postcheckFailures` ↔ `WRITEGUARD-POSTCHECK-FAIL*`。
+ */
+const writePathStats = { postcheckFailures: 0, postcheckPasses: 0 }
+
+/**
  * 读取首屏诊断统计（供离线自测；返回快照，避免外部改内部状态）。
  *
  * @returns {{headerDegraded: number, snapshotRefillFailures: number}} 计数器快照。
@@ -2674,6 +2719,31 @@ function shellReasonLine(reason, id, seq, site) {
   // 不带位移码：本 helper 被多个原因码共用（`reason` 是入参），填任何单码都是错归因；
   // 位移定位靠**各调用点自己**的行尾 `//#FSP` 槽位。
   return `${reason} id=${String(id)} seq=${String(seq)} at=index.js:${site}`
+}
+
+/**
+ * 给写盘结果挂上**写后自检收据**（W3，2026-12-13）。
+ *
+ * 自检发生在 vendor `handle.sync()` 之后：数据已经 durability 落定，
+ * 此时**不能再抛**（抛=宿主 reject 而磁盘已写成功，宿主按同 seq 重试 →
+ * `SFP-COMPACT-PUSH-CONFLICT` / seq 空洞）。所以自检结论以收据形式返回：
+ *
+ *     fail  -> { ...result, ok: true, postcheck: { ok:false, reason, seq } }
+ *     pass  -> 原样返回 result（不为正常路径加键，保持与基线逐字节一致）
+ *
+ * 语义：`ok:true` 表示**这次写盘成功**（不是"自检通过"）；`postcheck.ok=false`
+ * 表示"已写成功但写后自检发现问题"，由诊断码 `WRITEGUARD-POSTCHECK-FAIL` 与计数
+ * `postcheckFailures` 承担可观测性，不做拒写（拒写一律在 sync 之前的 `repair()`）。
+ *
+ * @param {unknown} result - 宿主原实现的返回值（可能是 undefined）。
+ * @param {{ ok: boolean, reason?: string, seq?: number }} postcheck - 自检收据。
+ * @returns {unknown} 带收据的返回值（自检通过时原样返回）。
+ */
+function attachWriteReceipt(result, postcheck) {
+  if (postcheck === null || typeof postcheck !== 'object' || postcheck.ok !== false) return result
+  const hostResult = result !== null && typeof result === 'object' ? result : {}
+  // 收据只**追加**字段：宿主原有返回值里的键一个不动（否则会破坏调用方按返回值分支的逻辑）。
+  return { ...hostResult, ok: true, postcheck: { ok: false, reason: postcheck.reason, seq: postcheck.seq } }
 }
 
 /**
@@ -3351,6 +3421,11 @@ export function apply(ctx, config) {
           /* 撤监听失败不影响卸载 */
         }
         setProvenanceDiag(undefined)
+        // ## O-08（2026-12-13）：模块级诊断状态也随插件卸载一起收（见 disposeDiagState）。
+        //
+        // 放在这里而不是每个 effect 各自清：diag / burst / trail 是**全模块共享**的，
+        // 任何一个 fiber 卸载都该把它们停掉；重复调用幂等。
+        disposeDiagState()
       }
     },
     'session-firstpaint: provenance lifecycle',
@@ -3792,21 +3867,28 @@ export function apply(ctx, config) {
        * @param {object} store - persistence 实例（取 `findLog`）。
        * @param {string} sessionId - 会话 id。
        * @param {readonly object[]} written - 真正交给底层写盘的数组。
-       * @returns {Promise<void>} 自检通过返回，发现写坏抛错。
+       * @returns {Promise<{ ok: boolean, reason?: string, seq?: number }>} 自检收据。
+       *   **绝不抛（W3，2026-12-13）**：本函数在 vendor `handle.sync()` **之后**运行，
+       *   此时数据已经落盘；再抛错会让宿主收到 reject 而磁盘已写成功，宿主按同 seq
+       *   重试 → `SFP-COMPACT-PUSH-CONFLICT` 或 seq 空洞。所以自检只出**收据**：
+       *   发现问题 -> `{ok:false, reason, seq}` + `WRITEGUARD-POSTCHECK-FAIL*` 诊断 + 计数，
+       *   由调用方原样带回（`fix.ok:true` + `postcheck` 字段）；「必须拒写」的判定一律
+       *   在 sync **之前**（`repair()` 的整批复检）。
        */
       async function postcheckOf(store, sessionId, written) {
-        if (!Array.isArray(written) || written.length === 0) return
+        const pass = { ok: true }
+        if (!Array.isArray(written) || written.length === 0) return pass
         // 整份首写（fork/恢复大会话）是单个巨帧：回读要么扩到整份文件、要么解压巨帧，
         // 代价远大于收益。增量追加才是空正文高发路径，自检只守它。
         if (written.length > POSTCHECK_MAX_BATCH) {
           logPostcheckSkip(sessionId, 'large-batch', `written=${written.length}`)
-          return
+          return pass
         }
         const last = written.at(-1)
-        if (last === null || typeof last !== 'object' || typeof last.seq !== 'number') return
+        if (last === null || typeof last !== 'object' || typeof last.seq !== 'number') return pass
         if (store === null || typeof store !== 'object' || typeof store.findLog !== 'function') {
           logPostcheckSkip(sessionId, 'no-findLog')
-          return
+          return pass
         }
         let path
         try {
@@ -3814,11 +3896,11 @@ export function apply(ctx, config) {
           path = resolved?.currentPath ?? resolved?.sourcePath
         } catch (error) {
           logPostcheckSkip(sessionId, 'findLog', String(error?.message ?? error).slice(0, 120))
-          return
+          return pass
         }
         if (typeof path !== 'string' || path === '') {
           logPostcheckSkip(sessionId, 'no-path')
-          return
+          return pass
         }
         // 尾部 20 条的序列化体积（宿主把整批压成**一个帧**，这就是回读要面对的帧）。
         // 超过尾部读窗口（`lib/tail-read.js` 初始 4 MB）时，回读只能一路扩窗到
@@ -3836,7 +3918,7 @@ export function apply(ctx, config) {
         }
         if (tailBytes > TAIL_BYTES_BUDGET) {
           logPostcheckSkip(sessionId, 'large-frame', `tailBytes~${tailBytes}`)
-          return
+          return pass
         }
         let tail
         const controller = new AbortController()
@@ -3861,19 +3943,19 @@ export function apply(ctx, config) {
             controller.signal.aborted ? 'timeout' : 'read',
             String(error?.message ?? error).slice(0, 120),
           )
-          return
+          return pass
         } finally {
           clearTimeout(timer)
         }
         if (controller.signal.aborted) {
           // `readTailEventsFromFile` 在 abort 时按契约返回 undefined（不抛）。
           logPostcheckSkip(sessionId, 'timeout', `ms=${POSTCHECK_TIMEOUT_MS}`)
-          return
+          return pass
         }
         const events = Array.isArray(tail?.events) ? tail.events : []
         if (events.length === 0) {
           logPostcheckSkip(sessionId, 'empty-read')
-          return
+          return pass
         }
         // ① seq 必须连续（宿主契约：日志 seq 稠密；出现空洞=写坏了）
         for (let index = 1; index < events.length; index += 1) {
@@ -3885,10 +3967,9 @@ export function apply(ctx, config) {
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
             + ` reason=seq-gap prev=${prev} tail=${events.length}`,
           )
-          throw new Error( //#FSP:2B0D2
-            `session-firstpaint: post-write check failed for session "${sessionId}"`
-            + `（磁盘尾部 seq 不连续：${prev} → ${seq}）`,
-          )
+          // W3 (2026-12-13): 已 sync —— 只出收据，绝不抛（抛=宿主 reject 而磁盘已写成功）。
+          writePathStats.postcheckFailures += 1
+          return { ok: false, reason: 'seq-gap', seq }
         }
         // ② 本批写出的那一段不许出现壳（message content 空 / tool/call arguments 空）
         const firstSeq = written[0]?.seq
@@ -3904,11 +3985,9 @@ export function apply(ctx, config) {
             + ` tail=${events.length} written=${written.length}`,
           )
           diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:2B453
-          throw new Error( //#FSP:2B4A7
-            `session-firstpaint: post-write check failed for session "${sessionId}"`
-            + `（磁盘上 seq=${seq} 的 ${String(event.type)} 正文为空：${reason}）`
-            + `；${shellReasonLine(reason, sessionId, seq, 'postcheckOf')}`,
-          )
+          // W3 (2026-12-13): 已 sync —— 只出收据（reason=empty-body）。
+          writePathStats.postcheckFailures += 1
+          return { ok: false, reason: 'empty-body', seq }
         }
         // ③ 本批尾部（最多 20 条）必须都能在磁盘尾部读到：写丢了同样是写盘故障
         const expectedSeqs = []
@@ -3927,16 +4006,17 @@ export function apply(ctx, config) {
               `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
               + ` reason=seq-missing tail=${events.length} written=${written.length}`,
             )
-            throw new Error( //#FSP:2B933
-              `session-firstpaint: post-write check failed for session "${sessionId}"`
-              + `（seq=${seq} 写入后回读不到）`,
-            )
+            // W3 (2026-12-13): 已 sync —— 只出收据（reason=seq-missing）。
+            writePathStats.postcheckFailures += 1
+            return { ok: false, reason: 'seq-missing', seq }
           }
         }
         diag( //#FSP:2BA0E
           `WRITEGUARD-POSTCHECK id=${sessionId} tail=${events.length}`
           + ` written=${written.length} ok`,
         )
+        writePathStats.postcheckPasses += 1
+        return pass
       }
 
       async function persistBatch(header, events, isMaterialized, inheritedEventCount) {
@@ -3948,8 +4028,15 @@ export function apply(ctx, config) {
         const result = await originalPersistBatch2.call(
           this, header, fixed, isMaterialized, inherited,
         )
-        if (typeof header?.id === 'string') await postcheckOf(this, header.id, fixed)
-        return result
+        // ## W3 (2026-12-13): 写后自检**不再抛** —— 它发生在 vendor `handle.sync()` 之后，
+        //    数据已落盘。抛错会让宿主 reject 而磁盘已写成功，宿主按同 seq 重试 →
+        //    `SFP-COMPACT-PUSH-CONFLICT` 或 seq 空洞。这里把它折成收据的一部分：
+        //    以 `{...result, ok:true, postcheck}` 交回（`result` 是宿主自己的返回值，
+        //    不能替换）；拒写判定一律在 `repair()`（sync 之前）完成。
+        const postcheck = typeof header?.id === 'string'
+          ? await postcheckOf(this, header.id, fixed)
+          : { ok: true }
+        return attachWriteReceipt(result, postcheck)
       }
       async function materialize(meta, inheritedEventCount, events) {
         // 整份首次落盘：不许裁剪（isMaterialized === false）。继承段长度同样先归一化。
@@ -3957,8 +4044,11 @@ export function apply(ctx, config) {
         const fixed = repair(meta, events, false)
         if (typeof meta?.id === 'string') preflightOf(meta.id, fixed)
         const result = await originalMaterialize2.call(this, meta, inherited, fixed)
-        if (typeof meta?.id === 'string') await postcheckOf(this, meta.id, fixed)
-        return result
+        // W3 (2026-12-13): 同 persistBatch —— 自检只出收据，绝不抛。
+        const postcheck = typeof meta?.id === 'string'
+          ? await postcheckOf(this, meta.id, fixed)
+          : { ok: true }
+        return attachWriteReceipt(result, postcheck)
       }
       try {
         Object.defineProperty(proto2, 'persistBatch', {
