@@ -18,6 +18,7 @@
  * 这是纯运行时补丁：不改 asar、不改 profile 文件、不重启；卸载插件即还原。
  */
 
+import { createRequire } from 'node:module'
 import { appendFileSync, readFileSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -166,6 +167,8 @@ function suppressedTotal() {
 // 现在只在首次真正调用时加载，任何失败返回 `undefined`，由 profile 打
 // `SHELLDECODE-SKIP reason=…` 并回落原路径。
 const SHELL_HOST_ROOT = resolveHostModulesRoot()
+/** 0.3.0 符号取源失败原因（与"符号缺失"分开记，便于真机分辨）。 */
+let hostSymbolLoadError = ''
 let shellModulePromise
 /**
  * 最近一次 vendor 加载 / 壳解码失败的**原因**。
@@ -1652,6 +1655,40 @@ function resolveCompactLru(config) {
  *
  * @returns {string | undefined} 无尾斜杠的宿主模块根。
  */
+/**
+ * 0.3.0：宿主符号（foldSurface / pluginRecordOf / appendPluginRecord）的取源。
+ *
+ * ## 为什么走 asar 感知的 createRequire（真机实证）
+ *
+ * 0.3.0 把 dsh 整个打进 `resources/app.asar`：
+ *   - 裸路径 `<resources>/app/dsh/node_modules/...` **不存在**（0.2.2 的布局已移除）；
+ *   - 裸 `createRequire` / `pathToFileURL` 读不到 asar 内部；
+ *   - `require.cache` 里也没有（这些包是 ESM）；
+ *   - 三个符号**不在**任何已持有句柄（ctx.sessions / sessionPersistence / sessionController）的原型链上。
+ * 唯一可行通道：base 指向 **asar 内的 `dsh/package.json`**，Electron 的 asar 加载器即可解析。
+ * 真机（107 / 0.3.0-rc.1）命中：`SFP-HOSTSYM-SOURCE=asar-require hits=foldSurface,pluginRecordOf,appendPluginRecord`。
+ *
+ * @returns {{source: string, store: object} | undefined} 命中结果（取不到时为 undefined，由调用方 fail-closed）。
+ */
+function probeHostSymbols030() {
+  try {
+    const resources = typeof process.resourcesPath === 'string' ? process.resourcesPath : undefined
+    if (typeof resources !== 'string' || resources === '') return undefined
+    const req = createRequire(resources + '/app.asar/dsh/package.json')
+    const mod = req('@deepseek-ai/dsh-session-store')
+    if (mod === null || mod === undefined) return undefined
+    const names = ['foldSurface', 'pluginRecordOf', 'appendPluginRecord']
+    const hits = {}
+    for (const name of names) {
+      if (typeof mod[name] === 'function') hits[name] = mod[name]
+    }
+    if (Object.keys(hits).length === 0) return undefined
+    return { source: 'asar-require', store: hits }
+  } catch (error) {
+    hostSymbolLoadError = String(error?.code ?? '') + ' ' + String(error?.message ?? error).slice(0, 160)
+    return undefined
+  }
+}
 function resolveHostModulesRoot() {
   const override = process.env.DSH_FIRSTPAINT_HOST_MODULES
   if (typeof override === 'string' && override !== '') return override.replace(/[\\/]+$/u, '')
@@ -3832,6 +3869,15 @@ export function apply(ctx, config) {
   //
   // 默认关闭（需 config `windowEnabled: true` 或 DSH_FIRSTPAINT_WINDOW=1）：
   //   窗口语义会影响所有读历史的宿主插件。
+  // ## 0.3.0：宿主符号取源提前做（effect 体内同步，装不了异步等待）
+  //
+  // 只在安装期跑一次；取不到 → SFP-HOSTSYM-UNREACHABLE（不静默）。
+  const hostSymbols030 = probeHostSymbols030()
+  if (hostSymbols030 !== undefined) {
+    diag('SFP-HOSTSYM-SOURCE=' + hostSymbols030.source + ' hits=' + Object.keys(hostSymbols030.store).join(',') + ' at=index.js:probeHostSymbols030') //#FSP:A3070
+  } else {
+    diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:A3046
+  }
   ctx.effect(
     () => {
       // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
@@ -3842,6 +3888,8 @@ export function apply(ctx, config) {
       }
       const compactEnabled = resolveCompactEnabled(config)
       const handle = installWindowedLog({
+        // 0.3.0：asar-require 取到的宿主符号（未取到为 undefined，由 windowed-log 记 SFP-HOSTSYM-ABSENT）
+        hostSymbols: hostSymbols030,
         sessions: ctx.sessions,
         windowEvents: config?.windowEvents,
         enabled: resolveWindowEnabled(config),
