@@ -1150,13 +1150,19 @@ if (host === undefined) {
       const deepSeq = 5 // 远在前缀区（< st.start），T-03 夹具里它已是骨架
       const realBackup = live.log[deepSeq]
       const windowErrorsBefore = windowErrors.length
+      // ## T-05 断言修正（2026-12-13）：不可读一律判**失败**（旧写法会把抛错当 `stagedOk=false` 吞掉）
+      //
+      // 口径：把一条前缀槽位换成"壳"，再读出口 —— 必须拿到**真身**；抛错/undefined 都是失败。
+      // （上一版用 `isDeepStrictEqual` 直接比，抛错时 `stagedOk` 保持 false，语义等价但会吞掉
+      //  `stagedErr`，断点难定位；现在显式区分"不抛且相等"。）
       const memoryOnly = { type: 'turn/start', seq: deepSeq, time: events[deepSeq].time, data: { turn: 1 } }
       live.log[deepSeq] = memoryOnly
       let stagedOk = false
       let stagedErr = ''
       try {
         // `eventAt` 走 `exitPrefixMaterialize` → 取不到 → 分支 2（`swapPrefixes.has`）
-        stagedOk = isDeepStrictEqual(live.eventAt(deepSeq), events[deepSeq])
+        const got = live.eventAt(deepSeq)
+        stagedOk = got !== undefined && got !== null && isDeepStrictEqual(got, events[deepSeq])
       } catch (error) {
         stagedErr = String(error?.message ?? error)
       }

@@ -30,7 +30,13 @@ import { sampleOnce } from './lib/sample.js'
 import { installFastLoad } from './lib/fast-load.js'
 import { existsSync } from 'node:fs'
 import { installQueryFastPath } from './lib/query-fast.js'
-import { installPrefetch, PREFETCH_DEFAULTS } from './lib/prefetch.js'
+import {
+  alignsToTurnStart,
+  coldOpenWindowOf,
+  installPrefetch,
+  PREFETCH_DEFAULTS,
+  prefetchDeliverableOf,
+} from './lib/prefetch.js'
 import { installHistoryCap } from './lib/history-cap.js'
 import {
   hasSyntheticId,
@@ -772,11 +778,13 @@ function cachedProjectionBlock(ctx, header, keys) {
 /** 打补丁标记，避免热重载时重复包装。 */
 const PATCHED = Symbol.for('dsh.sessionFirstpaint.patched')
 
-/** 首屏目标消息条数；够渲染最近几轮对话即可。 */
+/**
+ * 首屏目标宽度（消息条数 / 轮数）的**唯一来源**已下移到 `lib/prefetch.js` 的
+ * `coldOpenWindowOf` —— 预取与冷开必须同一口径，否则「先预热再冷开」会静默少消息
+ * （2026-12-13，R3）。这里只保留给爆发汇总行用的**初始展示**值，不再参与任何窗口计算。
+ * `DEFAULT_TURN_WINDOW` 已由 `resolveTurnWindow` → `coldOpenWindowOf` 取代。
+ */
 const DEFAULT_MAX_MESSAGES = 50
-
-/** 首屏目标轮数：优先按整轮对齐，比按条数截断更符合阅读习惯。 */
-const DEFAULT_TURN_WINDOW = 3
 
 /**
  * 一轮太小的判定阈值（消息条数）。
@@ -1274,7 +1282,11 @@ function addressSessionId(address) {
  * @param {AbortSignal | undefined} signal - 取消信号。
  * @returns {Promise<object | undefined>} 首屏 snapshot 帧。
  */
-async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
+//
+// 导出只是**测试缝**（与 `vendorPrewarmOf` 同性质）：tail-read 的 `prefixComplete` 契约
+// 只能在真实的「中段片」文件上验证，走完整 `apply` + 宿主 stat 太重；离线自测
+// （tools/probe-prefetch-prefix.mjs）直接拿假 ctx 调它。
+export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
   const tStat = Date.now()
   let stat
   try {
@@ -1303,14 +1315,30 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
   const cachedEntry = prefetch.lookup(location.path)
   let cached = cachedEntry
   if (cached !== undefined) {
-    // 加固：预取快照必须与冷开采用同样的轮次对齐。旧缓存是按「消息数硬截」
-    // 算出来的，起点可能落在轮次中间——直接服务会让客户端看到半轮和缺失
-    // `turn/start` 的残片（实测 25 条，而同一会话正确窗口是 435 条）。
+    // ## 交付判据（2026-12-13）：预取件能不能当**冷开首屏**直接用，只有一处判据 ——
+    // `lib/prefetch.js` 的 `prefetchDeliverableOf`（前缀完整 / 标签版本 / 宽度 / 轮次策略）。
+    //   - `prefixComplete !== true` ⇒ 中段片，**任何宽度下都不许当 opening**；
+    //     `lookup()` 已经丢过一次旧版本条目，这里再守一道（条目可能被人手工塞过）。
+    //   - 宽度/轮次与本次冷开目标不兼容 ⇒ 窄窗口直出会静默少消息（R3），必须退回现场读。
+    const wants = coldOpenWindowOf(config)
+    const verdict = prefetchDeliverableOf(cached, { strict: true, ...wants })
+    // 旧判据（首事件必须是 turn/start）只有在「对齐模式**且**窗口真的从轮首切」时才成立。
+    // `alignToTurnStart` 在最近几轮里没有 `turn/start` 时会返回 undefined（窗口保持按条数截断），
+    // 所以该门由 `alignsToTurnStart()` 打头：非对齐模式下它不再拦截（交付宽度仍由
+    // `prefetchDeliverableOf` 与冷开同口径保证，不会少消息）。
     const wantsTurns = resolveTurnWindow(config) > 0
     const firstEvent = cached.records?.[0]
     const firstType = firstEvent?.event?.type ?? firstEvent?.type
-    const alignedOk = !wantsTurns || firstType === 'turn/start'
-    if (alignedOk) {
+    const alignedOk = !wantsTurns || firstType === 'turn/start' || !alignsToTurnStart()
+    if (verdict.ok !== true) {
+      // 不可交付：丢掉这条缓存（它既不能交付也不能留着占预算），走下面的现场尾部读。
+      prefetch.drop(location.path)
+      diag( //#FSP:2C51A
+        `HIT-CACHED-REJECT ${sessionId} reason=${verdict.reason}`
+        + ` records=${cached.records?.length ?? '?'} cursor=${String(cached.cursor)}`
+        + ` at=index.js:tryTailFirst`,
+      )
+    } else if (alignedOk) {
       // 预缓存快照若没带投影基线，用缓存补上：否则状态栏按窗口折叠，
       // 整份 99 轮的会话会显示成 2 轮。
       if (cached.projections === undefined) {
@@ -1325,12 +1353,13 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
         + ` proj=${cached.projections === undefined ? 'no' : 'yes'}`,
       )
       return cached
+    } else {
+      diag( //#FSP:0E597
+        `HIT-CACHED-UNALIGNED ${sessionId} first=${firstType}`
+        + ` records=${cached.records.length}`,
+      )
+      prefetch.drop(location.path)
     }
-    diag( //#FSP:0E597
-      `HIT-CACHED-UNALIGNED ${sessionId} first=${firstType}`
-      + ` records=${cached.records.length}`,
-    )
-    prefetch.drop(location.path)
   }
 
   // 只读文件尾部，不整份载入：紧随其后的原实现还要把整份日志读一遍，
@@ -1356,6 +1385,43 @@ async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal) {
   if (tail === undefined) {
     log('尾部解析未得到连续窗口，退回原实现')
     diag(`MISS tail-failed ${sessionId}`) //#FSP:0E99A
+    return undefined
+  }
+  // ---- 前缀完整性门（2026-12-13）：中段片不得当 opening 交付 ----
+  //
+  // `thx-write` 的 `prefixComplete` 契约见 lib/tail-read.js：只有 `true` 才是
+  // 「从 seq 0 起的合法前缀」，否则 `partialFrom = first` 说明 `[0, partialFrom)` 缺失。
+  // 处理方式：**不交付中段片**，把 `partialFrom` 透传给上层（`tryTailFirst` 返回 undefined ⇒
+  // follow 走宿主原实现，宿主自己会给出真正的 seq 0 起的前缀）。给一条可机读诊断收据，
+  // 绝不"看起来像前缀、其实从中间开始"。
+  //
+  // ## 与宿主 opening 同一形态：窗口起点必须能被宿主这一帧「合法表达」
+  //
+  // 宿主 opening（`SessionController.follow` 的 page）永远是**从 seq 0 起的连续前缀**，
+  // `cursor` 只是末条 seq（`history/controller.ts` 的 `paginate(events, beforeSeq=undefined)`
+  // 从 0 切）。客户端据此把 `records[0].seq` 当成窗口的起点。
+  //
+  // 所以替换这份 opening 的窗口必须满足其中之一：
+  //   1. 从 seq 0 起（`prefixComplete === true`，或窗口首条 seq 为 0）——真前缀；或
+  //   2. 本帧是**对齐模式**（`turnWindow > 0`）下的「整轮窗口」：冷开与命中预取走的是
+  //      同一套参数、同一份内容（`prefetchDeliverableOf` 已保证），这种窗口从
+  //      `turn/start` 起、到 `cursor` 止，客户端靠 `hasMore` + `loadOlder`（`beforeSeq`）
+  //      向前补齐，与宿主 opening 的形状不同但**是本插件自 0.5.x 起的既定交付形态**。
+  //
+  // 其余情况（非对齐模式下的中段片）既不是前缀、也不是整轮窗口 => **不交付**，
+  // 退回宿主原实现（它会给出真正的 seq 0 起前缀）。诊断收据可机读：
+  // `MISS tail-partial partialFrom=… cursor=…`。
+  const firstSeq = typeof tail.events?.[0]?.seq === 'number' ? tail.events[0].seq : undefined
+  const alignedDelivery = resolveTurnWindow(config) > 0
+  const prefixOk = tail.prefixComplete === true || firstSeq === 0
+  if (!prefixOk && !alignedDelivery) {
+    const partialFrom = typeof tail.partialFrom === 'number' ? tail.partialFrom : firstSeq
+    log(`尾部窗口既非完整前缀、也非整轮窗口（partialFrom=${String(partialFrom)}），退回原实现`)
+    diag( //#FSP:2D6B2
+      `MISS tail-partial ${sessionId} partialFrom=${String(partialFrom ?? '?')}`
+      + ` cursor=${String(tail.cursor)} events=${tail.events.length}`
+      + ` at=index.js:tryTailFirst`,
+    )
     return undefined
   }
   const totalMs = statMs + readMs
@@ -1530,8 +1596,11 @@ function resolveKeepFloorEvents(config) {
 /**
  * 首屏预缓存每条保留的消息条数。
  *
- * 比 `maxMessages` 小：预缓存只需要「打开就能看到最近几轮」，
- * 更早的内容客户端上滚时会照常 `loadOlder` 补齐。
+ * **必须与冷开同口径**：早先这里比 `maxMessages` 小（默认 2），预取件与冷开共用
+ * 同一个 cursor 却窗口更窄，于是「先点开、切走、再点开」静默少 48 条消息
+ * （2026-12-13，R3）。现在宽度由 `lib/prefetch.js` 的 `coldOpenWindowOf` 单点给出，
+ * `prefetchMessages` 只作为**显式覆盖**保留（小于冷开宽度时，`prefetchDeliverableOf`
+ * 会拒绝把它当首屏交付 —— 即覆盖只会让它退回现场读，不会让客户端看到窄窗口）。
  * @param {object | undefined} config - 插件配置。
  * @returns {number} 正整数。
  */
@@ -1540,7 +1609,7 @@ function resolvePrefetchMessages(config) {
   if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
     return configured
   }
-  return PREFETCH_DEFAULTS.messages
+  return coldOpenWindowOf(config).maxMessages
 }
 
 /**
@@ -1639,11 +1708,9 @@ function resolveMemoHighWater(config) {
  * @returns 合法的正整数，否则默认值。
  */
 function resolveMaxMessages(config) {
-  const configured = config?.maxMessages
-  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured > 0) {
-    return configured
-  }
-  return DEFAULT_MAX_MESSAGES
+  // 唯一来源：`lib/prefetch.js` 的 `coldOpenWindowOf`（预热与冷开必须同一口径，
+  // 见那里的注释与 `prefetchDeliverableOf`）。这里不再复述默认值。
+  return coldOpenWindowOf(config).maxMessages
 }
 
 /**
@@ -1652,11 +1719,8 @@ function resolveMaxMessages(config) {
  * @returns {number} 轮数；0 表示退回按条数截断。
  */
 function resolveTurnWindow(config) {
-  const configured = config?.turnWindow
-  if (typeof configured === 'number' && Number.isSafeInteger(configured) && configured >= 0) {
-    return configured
-  }
-  return DEFAULT_TURN_WINDOW
+  // 同上：唯一来源 `coldOpenWindowOf`。
+  return coldOpenWindowOf(config).turnWindow
 }
 
 /**
@@ -2835,6 +2899,10 @@ export function apply(ctx, config) {
         turnWindow: () => resolveTurnWindow(config),
         turnMinMessages: () => resolveTurnMinMessages(config),
         turnMaxTurns: () => resolveTurnMax(config),
+        // ## 对齐门注册（2026-12-13）：不传它，`alignsToTurnStart()` 恒返回 true，
+        // 而 `turnWindow > 0` 时 `alignToTurnStart` **不保证**窗口从 turn/start 起
+        // → 命中块旧判据 `alignedOk` 把完整件一律 drop，预热收益归零。
+        resolveTailAlignment: () => resolveTurnWindow(config) > 0,
         diag,
         budgetBytes: resolvePrefetchBudget(config),
         delayMs: config?.prefetchDelayMs,
