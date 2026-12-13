@@ -21,6 +21,8 @@ lib/scan-index.js
 tools/*
 !tools/probe-*.mjs
 !tools/gate-real.mjs
+# 码表生成器也是契约：--write 是发布前必跑步骤，工具不入库则结果不可复现（2026-12-13）
+!tools/diag-codes.mjs
 *-AUDIT.md
 *AUDIT*.md
 REDACT-AUDIT.md

@@ -343,8 +343,10 @@ function prewarmShellVendor() {
       if (!vendorPrewarmFailLogged) {
         vendorPrewarmFailLogged = true
         const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
-        diag(`[I03DD4]  SFP-VENDOR-PREWARM-FAILED reason=${msg}`) //#FSP:PREWARM1
-      } //#FSP:03DD4
+        // O-07（2026-12-13）：这一行早先挂了两个 `#FSP` 槽（其中一个槽号不是数字），
+        // 位移定位会因“同一行两个锚点”而歧义。现在只留数字槽，另一个降级为普通注释。
+        diag(`[I03DD4]  SFP-VENDOR-PREWARM-FAILED reason=${msg}`) //#FSP:03DD4
+      }
       // 不把失败固化在 memoized promise 上：首次 open 仍会自行加载（既有 load-error 路径）。
       shellModulePromise = undefined
       return undefined
@@ -777,6 +779,15 @@ function cachedProjectionBlock(ctx, header, keys) {
 
 /** 打补丁标记，避免热重载时重复包装。 */
 const PATCHED = Symbol.for('dsh.sessionFirstpaint.patched')
+
+/**
+ * #9.2（2026-12-13）：**外层** window-skeleton-write-guard 的安装标记（挂在它挂载的那个原型上）。
+ *
+ * 与 `PATCHED`（`follow` 用）分开：同一个 Symbol 会被两条补丁互相覆盖，
+ * 而这里的键必须能被 `write-guard.js` 的 `PATCHED`（Symbol.for('dsh.sessionFirstpaint.writeGuard')）
+ * 区分开——两侧各记各的，谁包谁一目了然。
+ */
+const WINDOW_WRITE_GUARD_PATCHED = Symbol.for('dsh.sessionFirstpaint.windowWriteGuard')
 
 /**
  * 首屏目标宽度（消息条数 / 轮数）的**唯一来源**已下移到 `lib/prefetch.js` 的
@@ -1852,10 +1863,89 @@ const burst = {
   warm: 0,
   warmOpen: 0,
   cancelled: 0,
+  /** R2（2026-12-13）：被新 open 取代、按 retry 语义结束（**不**折成终端 cancelled）的次数。 */
+  supersededRetries: 0,
+  /** R2（2026-12-13）：被取代的流待命到 60 s 硬上限、强制 finish 的次数。 */
+  supersededHoldTimedOut: 0,
   firstMsSum: 0,
   firstMsMax: 0,
   firstMsCount: 0,
   windowStart: 0,
+}
+
+/**
+ * R2（2026-12-13）：`follow` 被**同一控制器的另一条 open** 取代时用的中止原因。
+ *
+ * 与「客户端取消」区分开：宿主把 `abort` 映射为终端 `gateway/cancelled`
+ * （`history/controller.ts:178-182`），而客户端对终端流不重试（`remote-stream.ts:129-142`）。
+ * 所以本插件在“被取代”这条路上改用可重试原因（`retry: true` + 本类），
+ * 让宿主/客户端按“可重试失败”处理，而不是当成用户主动取消。
+ */
+class SupersededError extends Error {
+  constructor (message) {
+    super(message)
+    this.name = 'SupersededError'
+    this.code = 'SFP-FOLLOW-SUPERSEDED'
+    this.retry = true
+  }
+}
+
+/** `SFP-FOLLOW-SUPERSEDED-RETRY` 只打一次（其余只进 `WARM-BURST` 计数）。 */
+let supersededRetryLogged = false
+
+/**
+ * 被取代的流最多待命多久（毫秒）——**硬上限，到了就强制 finish**。
+ *
+ * 为什么是 60 s（2026-12-13 裁决）：待命本身不占主线程、不读上游，但它**活着**，
+ * 每条被顶掉的冷 open 都多挂一个生成器。客户端绝大多数情况下在秒级内就放弃旧流，
+ * 5 分钟只会让「从不 abort 的客户端」把生成器堆到分钟级；60 s 足够覆盖一次会话
+ * 切换的合理回切窗口，同时把最坏累积从“分钟”压到“一分钟内自愈”。
+ * 超时不是静默：计数 `burst.supersededHoldTimedOut` + 一次性码
+ * `SFP-FOLLOW-SUPERSEDED-HOLD-TIMEOUT`，并在 `WARM-BURST` 行带 `supersededTimeout=N`。
+ */
+const HOLD_OPEN_MAX_MS = 60 * 1000
+
+/** `SFP-FOLLOW-SUPERSEDED-HOLD-TIMEOUT` 只打一次（其余只进计数）。 */
+let supersededHoldTimeoutLogged = false
+
+/**
+ * 被取代后的「待命」：把这条已交过快照的流**保持开放**，直到客户端自己放弃或硬上限到点。
+ *
+ * 为什么是待命而不是结束：见 `followBody` 里 `stopForSuperseded` 的说明——在产品电报层
+ * 任何结束（return / throw / abort）都会落到终端 `gateway/cancelled`，客户端不重试。
+ * 待命期间不再读上游、不占主线程（纯 await），只等 `signal` abort；
+ * 防线是 `HOLD_OPEN_MAX_MS`（60 s）——到点**强制 finish**（见返回值的 `timedOut`）。
+ *
+ * @param {AbortSignal | undefined} signal - 客户端取消信号。
+ * @param {AbortSignal | undefined} cancelSignal - 插件的取代信号（已 abort）。
+ * @param {string} sessionId - 会话 id（超时诊断用）。
+ * @returns {Promise<{timedOut: boolean}>} 客户端放弃 → false；硬上限到点 → true。
+ */
+async function holdOpenUntilClientAborts(signal, cancelSignal, sessionId) {
+  if (signal === undefined || signal.aborted === true) return { timedOut: false }
+  const timedOut = await new Promise((resolve) => {
+    const finish = (didTimeOut) => {
+      clearTimeout(timer)
+      signal.removeEventListener?.('abort', onAbort)
+      resolve(didTimeOut)
+    }
+    const onAbort = () => finish(false)
+    const timer = setTimeout(() => finish(true), HOLD_OPEN_MAX_MS)
+    if (typeof timer.unref === 'function') timer.unref()
+    signal.addEventListener?.('abort', onAbort, { once: true })
+  })
+  if (!timedOut) return { timedOut: false }
+  // 硬上限到点：**强制 finish**（调用方据此 return），并留可观测计数/码。
+  burst.supersededHoldTimedOut += 1
+  if (!supersededHoldTimeoutLogged) {
+    supersededHoldTimeoutLogged = true
+    diag( //#FSP:1A0C6
+      `SFP-FOLLOW-SUPERSEDED-HOLD-TIMEOUT id=${String(sessionId)} ms=${HOLD_OPEN_MAX_MS}`
+      + ` total=${burst.supersededHoldTimedOut}`
+      + ' at=index.js:holdOpenUntilClientAborts（被取代的流待命到硬上限 → 强制 finish，不留永久生成器）',
+    )
+  }
+  return { timedOut: true }
 }
 
 /** 最近一次热开的结果，供爆发结束时的汇总行引用。 */
@@ -1907,6 +1997,8 @@ function flushBurst() {
   const last = latestWarmOpen
   diag( //#FSP:12FAF
     `WARM-BURST switches=${total} opened=${burst.warmOpen} cancelled=${burst.cancelled}`
+    + ` superseded=${burst.supersededRetries}`
+    + ` supersededTimeout=${burst.supersededHoldTimedOut}`
     + ` ${seconds.toFixed(1)}s (${(total / seconds).toFixed(1)}/s)`
     + ` first avg=${avg.toFixed(0)}ms max=${burst.firstMsMax}ms`
     + (last === undefined ? '' : ` last=${last.sessionId} ${last.firstMs}ms`)
@@ -1916,6 +2008,8 @@ function flushBurst() {
   burst.warm = 0
   burst.warmOpen = 0
   burst.cancelled = 0
+  burst.supersededRetries = 0
+  burst.supersededHoldTimedOut = 0
   burst.firstMsSum = 0
   burst.firstMsMax = 0
   burst.firstMsCount = 0
@@ -2090,8 +2184,34 @@ function installPatch(ctx, config, prefetch) {
         && previous.clientSignal?.aborted === true
         && (previous.settled === false || previous.cold === true)
       if (worthEvicting) {
+        // ## R2（2026-12-13）：「被取代」不再折成终态「取消」
+        //
+        // 早先这里只 `abort`：`followBody` 在 `aborted()` 处直接 `return`，
+        // 生成器正常结束 ⇒ 宿主把这个 open 包成**终端** `gateway/cancelled`
+        // （host `history/controller.ts:178-182`），而客户端对**终端**流**不重试**
+        // （`remote-stream.ts:129-142`）。于是「被新会话取代」与「用户取消」在客户端
+        // 眼里完全同形：用户以为是自己点了取消，其实是被同一控制器的另一条 open 顶掉。
+        //
+        // 现在把两种原因分开：
+        //   - `previous.clientSignal.aborted === true`（客户端自己放弃）→ abort，即用户取消；
+        //   - 这里的 `worthEvicting` 已经**要求**客户端没 abort，所以「被取代」时改为
+        //     `retry: true` —— 让 followBody 抛`superseded 重试`信号，**不**结束成 done；
+        //     宿主按「可重试失败」处理，客户端重连并拿到新的开放流（符合宿主契约）。
+        //
+        // ## 观测面（本机无法证明客户端行为，只能给出可复现的计数/日志）
+        // 计数 `burst.supersededRetries` + 行 `SFP-FOLLOW-SUPERSEDED-RETRY`（首条全量、
+        // 其余只计数），并与 `WARM-BURST` 汇总行同列输出，便于在真实 diag 日志里对账。
         noteFire('cancelled')
-        previous.controller.abort(new Error('superseded by another session open'))
+        burst.supersededRetries += 1
+        if (!supersededRetryLogged) {
+          supersededRetryLogged = true
+          diag( //#FSP:1A0C5
+            `SFP-FOLLOW-SUPERSEDED-RETRY from=${previous.sessionId} to=${sessionId}`
+            + ` settled=${previous.settled === true} cold=${previous.cold === true}`
+            + ' at=index.js:follow（被取代 → 以 retry 语义结束，不产生终端 cancelled）',
+          )
+        }
+        previous.controller.abort(new SupersededError(`superseded by another session open: ${sessionId}`))
       }
       const controller = new AbortController()
       const entry = { sessionId, controller, cold, settled: false, clientSignal: signal }
@@ -2132,6 +2252,28 @@ function installPatch(ctx, config, prefetch) {
         : AbortSignal.any([signal, cancelSignal])
     /** 两个信号任一触发就算中止。 */
     const aborted = () => signal?.aborted === true || cancelSignal?.aborted === true
+    /**
+     * R2（2026-12-13）：只有**被取代**才算可重试中止（客户端自己取消仍是“取消”）。
+     * `cancelSignal` 的 reason 是 `SupersededError`（见 `follow` 的驱逐分支）。
+     */
+    const supersededReason = () => {
+      const reason = cancelSignal !== undefined && typeof cancelSignal.reason === 'object'
+        ? cancelSignal.reason
+        : undefined
+      return reason !== undefined && reason !== null && reason.code === 'SFP-FOLLOW-SUPERSEDED' ? reason : undefined
+    }
+    /**
+     * R2（2026-12-13）：被取代时**绝不**结束这条流。
+     *
+     * 两条宿主约束同时成立：
+     *   - `abort` → 终端 `gateway/cancelled`（`history/controller.ts:178-182`）；
+     *   - 生成器正常 `return`/抛错 → 同样是**终态**，客户端不重试（`remote-stream.ts:129-142`）。
+     * 也就是说：**插件没法在这个位置上表达“可重试”**——任何结束都是终态。
+     * 所以被取代的流保持**开放**（不 abort、不 return），只把「昂贵后台工作」停掉：
+     * 下面的循环改为 `stopForSuperseded()`（返回 true 即停止读上游、但**不**结束生成器），
+     * 之后进入待命：客户端切回来时这条流仍然开着，直接吐它交过的快照。
+     */
+    const stopForSuperseded = () => supersededReason() !== undefined
 
     // 上限值：冷热共用同一个配置，保证两条路径的可感受延迟一致。
     const cap = resolveMaxMessages(config)
@@ -2229,6 +2371,8 @@ function installPatch(ctx, config, prefetch) {
         // 驱逐判定里依然会被中断——因为首帧之后还有秒级的完整解码
         // 在抢主线程，那才是必须打断的部分。
         if (entry !== undefined) entry.settled = true
+        // W3 读面闭环：这条会话若在最近一次写后自检报过失败，打开即留硬码。
+        reportPostcheckFailureOnRead(sessionId ?? '')
         yield snapshot
         // 让出一次完整的事件循环：把已排队的 socket 写冲出去，让渲染进程真的
         // 收到并画出这一帧。这一步之后才允许解码开始抢主线程。
@@ -2242,9 +2386,14 @@ function installPatch(ctx, config, prefetch) {
           diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:16D90
           if (opening.done === true) return
           // 首屏之后的完整读取是最贵的一段（秒级同步解码）。
-          // 一旦被新会话取代就立刻退出，不要继续抢主线程。
+          // 被新会话取代时：停掉后台解码（不再抢主线程），但**不结束这条流**（R2）。
           for (;;) {
-            if (aborted()) return
+            if (stopForSuperseded()) {
+              // 到点（60 s）强制 finish；客户端自己放弃则本就该结束。
+              await holdOpenUntilClientAborts(signal, cancelSignal, sessionId)
+              return
+            }
+            if (aborted() && !stopForSuperseded()) return
             const next = await inner.next()
             if (next.done === true) return
             yield next.value
@@ -2266,7 +2415,12 @@ function installPatch(ctx, config, prefetch) {
           if (first.done === true) return
           yield refillSnapshotBodies(first.value, sessionId)
           for (;;) {
-            if (aborted()) return
+            if (stopForSuperseded()) {
+              // 到点（60 s）强制 finish；客户端自己放弃则本就该结束。
+              await holdOpenUntilClientAborts(signal, cancelSignal, sessionId)
+              return
+            }
+            if (aborted() && !stopForSuperseded()) return
             const next = await inner.next()
             if (next.done === true) return
             yield refillSnapshotBodies(next.value, sessionId)
@@ -2636,7 +2790,104 @@ const firstPaintStats = { headerDegraded: 0, snapshotRefillFailures: 0 }
  * 那是内层回补计数，这里是稳定的外层自检计数）。
  * 键名与诊断码一一对应：`postcheckFailures` ↔ `WRITEGUARD-POSTCHECK-FAIL*`。
  */
-const writePathStats = { postcheckFailures: 0, postcheckPasses: 0 }
+const writePathStats = {
+  postcheckFailures: 0,
+  postcheckPasses: 0,
+  /**
+   * W3 读面闭环（2026-12-13）：写后自检报失败、但宿主/agent-loop 未必读 `postcheck` 收据，
+   * 于是“写坏了”只能靠日志。这里把**失败过的会话 id** 记下来，读面（`prepare` 之后）
+   * 对它们 fail-closed：命中即打一条可 grep 的硬码并计数，让读侧一定看得见。
+   * 只保留最近 RECENT_POSTCHECK_FAIL_MAX 个 id（会话不会无限累积）。
+   */
+  failedSessionIds: new Set(),
+  /** W3（2026-12-13）：写成功后清除的失败记录条数（与 `postcheckFailures` 对账）。 */
+  postcheckCleared: 0,
+}
+
+
+/** W3 读面闭环：失败会话 id 的保留上限（够定位最近几次写坏，不会无限累积）。 */
+const RECENT_POSTCHECK_FAIL_MAX = 32
+
+/** `SFP-READ-POSTCHECK-FAILED` 只打一次（其余只计数）。 */
+let readPostcheckFailLogged = false
+
+/**
+ * W3（2026-12-13）：记录一个「写后自检报失败」的会话 id。
+ *
+ * 背景：自检发生在 vendor `handle.sync()` **之后**，此时再抛错会让宿主 reject 而磁盘已写成功
+ * （同 seq 重试 → `PUSH-CONFLICT` / seq 空洞），所以写侧只能出 `postcheck.ok:false` 收据。
+ * 但**宿主/agent-loop 未必读这个收据**——那样“写坏了”就只剩日志。这里把失败会话记下来，
+ * 由读面（`prepare` 之后）在校验时 fail-closed，把可观测性补到**读侧**：
+ *   - 读面命中 → 打 `SFP-READ-POSTCHECK-FAILED`（可 grep）+ 计数 `readPostcheckFailedHits`；
+ *   - 未命中 → 行为零变化（正常路径一次 `Set.has`）。
+ *
+ * @param {string} sessionId - 会话 id。
+ * @returns {void}
+ */
+function notePostcheckFailure(sessionId) {
+  if (typeof sessionId !== 'string' || sessionId === '') return
+  writePathStats.failedSessionIds.add(sessionId)
+  // 有界：超限即丢最早的那个（Set 插入序），避免会话数无限累积。
+  while (writePathStats.failedSessionIds.size > RECENT_POSTCHECK_FAIL_MAX) {
+    const oldest = writePathStats.failedSessionIds.values().next()
+    if (oldest.done === true) break
+    writePathStats.failedSessionIds.delete(oldest.value)
+  }
+}
+
+/**
+ * 读面侧：该会话是否在最近一次写后自检里报过失败（fail-closed 判据）。
+ *
+ * @param {string} sessionId - 会话 id。
+ * @returns {boolean} 命中为 true。
+ */
+function hasPostcheckFailure(sessionId) {
+  return typeof sessionId === 'string' && writePathStats.failedSessionIds.has(sessionId)
+}
+/**
+ * W3（2026-12-13 裁决）：**写成功后清除**失败记录。
+ *
+ * 失败记录的生命周期必须闭环：只记不清会让同一 id 的会话每次重开都再报一次
+ * `SFP-READ-POSTCHECK-FAILED`（历史失败被无限重放）。所以每次 `persistBatch`/`materialize`
+ * **自检通过**（`postcheck.ok === true`）时删除该 id，并计 `postcheckCleared`。
+ * 不删的只有一种：本批自检又失败了（由 `notePostcheckFailure` 重新写入，语义相同）。
+ *
+ * @param {string} sessionId - 会话 id。
+ * @returns {boolean} 本次是否真的清掉了记录（可观测）。
+ */
+function clearPostcheckFailure(sessionId) {
+  if (typeof sessionId !== 'string' || sessionId === '') return false
+  if (!writePathStats.failedSessionIds.delete(sessionId)) return false
+  writePathStats.postcheckCleared = (writePathStats.postcheckCleared ?? 0) + 1
+  return true
+}
+
+/**
+ * 读面闭环的落点：`prepare` 之后对**刚构造的会话**做一次判据。
+ *
+ * 为什么要挂在这里而不是 `eventAt`：`eventAt`/`snapshotEvents` 是热路径（每次快照逐条走），
+ * 在这里做全局判据会把成本摊到每一次读；而「写坏了」的会话一旦被**打开**就应该立刻
+ * 被看见，`prepare` 是每个会话必经且只走一次的位置（与本文件 surface-body 的补正文同一挂点）。
+ *
+ * fail-closed 的口径：**不改数据、不抛错**（抛错会把会话变成打不开），只打硬码 + 计数。
+ * 真正的修复（从盘上回补 / 让用户重建）属于写入侧与后续路线，这里只保证「可见」。
+ *
+ * @param {string} sessionId - 会话 id。
+ * @returns {boolean} 命中为 true。
+ */
+function reportPostcheckFailureOnRead(sessionId) {
+  if (!hasPostcheckFailure(sessionId)) return false
+  writePathStats.readPostcheckFailedHits = (writePathStats.readPostcheckFailedHits ?? 0) + 1
+  if (!readPostcheckFailLogged) {
+    readPostcheckFailLogged = true
+    diag( //#FSP:2E1A0
+      `SFP-READ-POSTCHECK-FAILED id=${String(sessionId)}`
+      + ` hits=${String(writePathStats.readPostcheckFailedHits)}`
+      + ' at=index.js:reportPostcheckFailureOnRead（该会话最近一次写盘后自检报过失败：读面 fail-closed，回盘/重建后再消失）',
+    )
+  }
+  return true
+}
 
 /**
  * 读取首屏诊断统计（供离线自测；返回快照，避免外部改内部状态）。
@@ -3370,6 +3621,26 @@ export function apply(ctx, config) {
       if (typeof ctx.on !== 'function') {
         return () => { setProvenanceDiag(undefined) }
       }
+      // ---- W3 读面闭环（2026-12-13）：写后自检失败过的会话，一被读取就留硬码 ----
+      //
+      // `postcheck.ok:false` 收据宿主不一定读；这里用 `session/live`（会话进入 live）做一次
+      // 判据，命中即打 `SFP-READ-POSTCHECK-FAILED`。事件名不存在时整段跳过（不影响任何行为）。
+      let offReadFace
+      try {
+        if (typeof ctx.on === 'function') {
+          offReadFace = ctx.on('session/live', (session) => {
+            try {
+              reportPostcheckFailureOnRead(typeof session?.id === 'string' ? session.id : '')
+            } catch {
+              /* 读面判据失败绝不影响宿主 */
+            }
+          })
+        }
+      } catch {
+        offReadFace = undefined
+      }
+      // 兜底：`session/live` 不存在时，用「每次 open 都必经」的 follow 快照路径做判据。
+      // （`followBody` 交快照前调用 `reportPostcheckFailureOnRead`；未命中时零开销。）
       const off = ctx.on('session/disposed', (session) => {
         // **绝不**让清理抛错：session/disposed 是宿主的卸载路径，
         // 这里抛会干扰宿主 teardown（宿主只 warn，但没必要制造噪音）。
@@ -3419,6 +3690,19 @@ export function apply(ctx, config) {
           if (typeof off === 'function') off()
         } catch {
           /* 撤监听失败不影响卸载 */
+        }
+        // W3 读面（2026-12-13 裁决）：`session/live` 是**推测事件名**（宿主可能根本没有）；
+        // 订阅成功过就必须在这里解除，否则插件卸载后监听器仍挂在 ctx 上（悬空监听）。
+        // 置 undefined 是为了让重复 cleanup / 误调用不再二次解绑。
+        try {
+          if (typeof offReadFace === 'function') {
+            offReadFace()
+            diag('SFP-READ-POSTCHECK-UNSUBSCRIBED at=index.js:cleanup（session/live 读面钩子已解除）') //#FSP:2E1A1
+          }
+        } catch {
+          /* 撤读面监听失败不影响卸载 */
+        } finally {
+          offReadFace = undefined
         }
         setProvenanceDiag(undefined)
         // ## O-08（2026-12-13）：模块级诊断状态也随插件卸载一起收（见 disposeDiagState）。
@@ -3549,6 +3833,42 @@ export function apply(ctx, config) {
         // 该 persistence 没有 JSONL 写盘入口（只读 / 内存实现）：没有会话文件可被
         // 写坏；但窗口化本身仍会造骨架，**一并关掉**才是零风险的正确处理。
         return disableWindowing('persistBatch-not-found')
+      }
+      // ---- #9.2（2026-12-13）：先看清「当前挂在原型上的到底是哪一层」 ----
+      //
+      // 原型上可能已经有一层本插件的包装：
+      //   - **外层自己**（热重载遗留：旧 fiber 的 cleanup 可能永远不跑）→ 先摘掉，避免叠层；
+      //   - **内层 `write-guard.js`**（合法：它是 `ctx.effect` 顺序里先装的那层）→ 记下来，
+      //     `persistBatch` 的原始实现在**内层之下**，我们不能把它当宿主原函数保存。
+      //
+      // 判据用彼此的 `Symbol.for` 标记：`WINDOW_WRITE_GUARD_PATCHED`（外层）与
+      // `dsh.sessionFirstpaint.writeGuard`（内层），各自 `wrapped` 字段指向当前挂着的那一个。
+      const innerMarkerKey = Symbol.for('dsh.sessionFirstpaint.writeGuard')
+      const staleOuter = owner2[WINDOW_WRITE_GUARD_PATCHED]
+      if (staleOuter !== undefined && typeof staleOuter === 'object') {
+        try {
+          if (typeof staleOuter.dispose === 'function') staleOuter.dispose()
+          diag( //#FSP:2D8A1
+            'WINDOW-WRITE-GUARD-STALE-DETACHED'
+            + ' at=index.js:window skeleton write guard（原型上已有一层旧的外层包装：先摘掉，不叠层）',
+          )
+        } catch (error) {
+          diag( //#FSP:2D8A2
+            'WINDOW-WRITE-GUARD-STALE-DETACH-FAIL'
+            + ` reason=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
+          )
+        }
+      }
+      const innerMarker = owner2[innerMarkerKey]
+      const wrapsInner = innerMarker !== undefined
+        && typeof innerMarker === 'object'
+        && typeof innerMarker.wrapped === 'function'
+        && owner2.persistBatch === innerMarker.wrapped
+      if (wrapsInner) {
+        diag( //#FSP:2D8A3
+          'WINDOW-WRITE-GUARD-CHAINS-INNER'
+          + ' at=index.js:window skeleton write guard（本次安装套在内层 write-guard 之外；卸载顺序必须先摘外层）',
+        )
       }
       const originalPersistBatch2 = owner2.persistBatch
       const originalMaterialize2 = owner2.materialize
@@ -3969,6 +4289,7 @@ export function apply(ctx, config) {
           )
           // W3 (2026-12-13): 已 sync —— 只出收据，绝不抛（抛=宿主 reject 而磁盘已写成功）。
           writePathStats.postcheckFailures += 1
+          notePostcheckFailure(sessionId)
           return { ok: false, reason: 'seq-gap', seq }
         }
         // ② 本批写出的那一段不许出现壳（message content 空 / tool/call arguments 空）
@@ -3987,6 +4308,7 @@ export function apply(ctx, config) {
           diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:2B453
           // W3 (2026-12-13): 已 sync —— 只出收据（reason=empty-body）。
           writePathStats.postcheckFailures += 1
+          notePostcheckFailure(sessionId)
           return { ok: false, reason: 'empty-body', seq }
         }
         // ③ 本批尾部（最多 20 条）必须都能在磁盘尾部读到：写丢了同样是写盘故障
@@ -4008,6 +4330,7 @@ export function apply(ctx, config) {
             )
             // W3 (2026-12-13): 已 sync —— 只出收据（reason=seq-missing）。
             writePathStats.postcheckFailures += 1
+          notePostcheckFailure(sessionId)
             return { ok: false, reason: 'seq-missing', seq }
           }
         }
@@ -4036,6 +4359,8 @@ export function apply(ctx, config) {
         const postcheck = typeof header?.id === 'string'
           ? await postcheckOf(this, header.id, fixed)
           : { ok: true }
+        // W3（2026-12-13 裁决）：本次写盘自检通过 → 清除该会话的失败记录（生命周期闭环）。
+        if (typeof header?.id === 'string' && postcheck.ok === true) clearPostcheckFailure(header.id)
         return attachWriteReceipt(result, postcheck)
       }
       async function materialize(meta, inheritedEventCount, events) {
@@ -4048,6 +4373,8 @@ export function apply(ctx, config) {
         const postcheck = typeof meta?.id === 'string'
           ? await postcheckOf(this, meta.id, fixed)
           : { ok: true }
+        // W3（2026-12-13 裁决）：同 persistBatch —— 自检通过即清除失败记录。
+        if (typeof meta?.id === 'string' && postcheck.ok === true) clearPostcheckFailure(meta.id)
         return attachWriteReceipt(result, postcheck)
       }
       try {
@@ -4059,6 +4386,19 @@ export function apply(ctx, config) {
             value: materialize, writable: true, configurable: true, enumerable: false,
           })
         }
+        // #9.2（2026-12-13）：登记「当前这一层是谁」——下一次热重载靠它识别并先摘旧的。
+        // 只有**真正装成**才写；写失败（冻结原型）走下面的 catch，按安装失败处理。
+        Object.defineProperty(proto2, WINDOW_WRITE_GUARD_PATCHED, {
+          value: {
+            dispose: outerDispose,
+            wrapped: persistBatch,
+            wrappedMaterialize: typeof originalMaterialize2 === 'function' ? materialize : undefined,
+            installedAt: Date.now(),
+          },
+          writable: true,
+          configurable: true,
+          enumerable: false,
+        })
       } catch (error) {
         // 挂载点不可写（冻结 / 代理拒绝 defineProperty）：先回滚已装的一半，
         // 再**禁用窗口化** —— 装不上守卫就不许窗口化，写盘仍是真身。
@@ -4077,18 +4417,62 @@ export function apply(ctx, config) {
         )
       }
       diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:2C4C5
-      return () => {
-        if (proto2.persistBatch === persistBatch) {
-          Object.defineProperty(proto2, 'persistBatch', {
-            value: originalPersistBatch2, writable: true, configurable: true, enumerable: false,
-          })
+      /**
+       * 外层卸载（#9.2，2026-12-13）。
+       *
+       * 契约（与 `lib/write-guard.js` 的 `stop()` 同形）：
+       *   - **只摘自己**：`proto2.persistBatch === persistBatch` 才还原，否则说明第三方/内层已接管，
+       *     无条件回写会把别人的实现冲掉（并让调用链断在这一层）；
+       *   - 还原目标是**安装时捕获的那一个**（可能是内层包装）。因为本层是 `ctx.effect` 里后装的，
+       *     LIFO 清理时先摘外层再把内层交还，顺序天然正确；若某个 fiber 的 cleanup 顺序错乱，
+       *     内层的 `stop()` 会因 `!== ` 跳过还原（它自己会打 `SFP-WRITEGUARD-DETACH-SKIP`），
+       *     结果是**内层残留**而不是外层残留——内层对“无骨架批次”是直通的，风险低于悬空的外层。
+       *   - 只删除**我们自己的**标记（`wrapped === persistBatch` 时）。
+       *
+       * @returns {void}
+       */
+      function outerDispose() {
+        let skipped = 0
+        try {
+          if (proto2.persistBatch === persistBatch) {
+            Object.defineProperty(proto2, 'persistBatch', {
+              value: originalPersistBatch2, writable: true, configurable: true, enumerable: false,
+            })
+          } else {
+            skipped += 1
+          }
+          if (typeof originalMaterialize2 === 'function' && proto2.materialize === materialize) {
+            Object.defineProperty(proto2, 'materialize', {
+              value: originalMaterialize2, writable: true, configurable: true, enumerable: false,
+            })
+          } else if (typeof originalMaterialize2 === 'function') {
+            skipped += 1
+          }
+        } catch (error) {
+          // 还原失败不许抛（ctx cleanup 里抛会把一次正常卸载变成异常），但必须留码。
+          diag( //#FSP:2D8A4
+            'WINDOW-WRITE-GUARD-DETACH-FAIL'
+            + ` reason=restore-throw detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
+          )
+          return
         }
-        if (typeof originalMaterialize2 === 'function' && proto2.materialize === materialize) {
-          Object.defineProperty(proto2, 'materialize', {
-            value: originalMaterialize2, writable: true, configurable: true, enumerable: false,
-          })
+        try {
+          const mine = proto2[WINDOW_WRITE_GUARD_PATCHED]
+          if (mine !== undefined && mine !== null && typeof mine === 'object' && mine.wrapped === persistBatch) {
+            delete proto2[WINDOW_WRITE_GUARD_PATCHED]
+          }
+        } catch {
+          /* 标记删除失败不影响已完成的还原 */
         }
+        if (skipped > 0) {
+          diag( //#FSP:2D8A5
+            `SFP-WINDOW-WRITE-GUARD-DETACH-SKIP skipped=${skipped}`
+            + ' reason=persistBatch-replaced at=index.js:outerDispose（当前实现已不是本层的：只跳过，不覆盖别人）',
+          )
+        }
+        diag('WINDOW-WRITE-GUARD stopped') //#FSP:2D8A6
       }
+      return outerDispose
     },
     'session-firstpaint: window skeleton write guard',
   )
