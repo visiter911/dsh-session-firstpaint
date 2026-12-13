@@ -3490,12 +3490,16 @@ export function apply(ctx, config) {
     () => installFastLoad({
       sessionQuery: ctx.sessionQuery,
       persistence: ctx.sessionPersistence,
-      // #12：**只读声明**。接线方式是「报告谁在调 load」，不是「猜谁只要 header」。
-      // `makeLoadCallerProbe` 只在 `load` 时抓一次栈并归因（只认 `node_modules/…/dsh-*` 宿主帧）；它**绝不**返回
-      // `headerOnly` —— 白名单为空。原因见 `lib/fast-load.js` 的 `eventsFreeRequested`：
-      // 宿主 `dsh-session-query` 的 6 处 `_corpus.load` 全部要 events（readSession 建 Session、
-      // listEvents/filterEvents 读 events、readSurface 读 events+at(-1)、traceEvent→analyzeEventLog、
-      // readEvent 读 events），不存在「已证明只要 header」的生产调用方。
+      // #12（更正轮）：`makeLoadCallerProbe` 现在返回 **`'signature'`** 而不是恒 `'full'`。
+      //
+      // 上一轮的错误前提：我把 `SessionCorpus.load` 的调用面当成了全部调用面。实际上
+      // `PROFILE-OPEN` 计时的入口是 **`persistence.open(...)`**，消费方集合不同（远端实扫 9 处，
+      // 见 `_review/fp-final-wire2.md` 的调用方表）。其中确证「只要 header」的只有
+      // `dsh-message-feedback` 的前缀持久性核对（只比 header 三字段）。
+      //
+      // 所以接线方式是：**声明 `'signature'`**，由 `lib/fast-load.js` 的
+      // `HEADER_ONLY_SIGNATURES` 白名单在**栈上**核对（文件 + 方法名 + 锚点指纹**三样同时命中**）；
+      // 没命中就拒绝（`headerOnlyDenied`）并完整解码 —— 拿不准一律 `full`。
       loadCaller: makeLoadCallerProbe({ diag }),
       diag,
     }),
