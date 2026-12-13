@@ -392,6 +392,8 @@ const promptReceiptStats = {
   promptReceiptBgRetries: 0,
   /** 显式声明 need=tail 的收据扫描次数（2026-14 need-checkpoint：与 consumerNeedUnknown 区分开）。 */
   scansTailNeed: 0,
+  /** R4-08：视图取值（sparse 读）抛错导致本段扫描作废的次数（`clean=false`，下次重扫）。 */
+  receiptScanAborted: 0,
 }
 
 /**
@@ -401,7 +403,7 @@ const promptReceiptStats = {
  *   backgroundScans: number, lateHits: number, bgFailures: number, unmaterializedPayloads: number,
  *   materializeThrows: number,
  *   promptReceiptFullScans: number, promptReceiptFastHits: number, promptReceiptBgRetries: number,
- *   scansTailNeed: number,
+ *   scansTailNeed: number, receiptScanAborted: number,
  * }} 计数器快照。
  */
 export function promptReceiptStatsOf() {
@@ -437,69 +439,89 @@ function scanPromptReceipts(session, receipts, from, track) {
   // 显式传 tail 的理由是**可观测性**：不传会落进 consumerNeedUnknown（判不出），
   // 与「真的判不出」同形；传了就明确记录「这里要载荷，按 tail 处理」。
   promptReceiptStats.scansTailNeed += 1
-  for (const event of session.snapshotEvents(from, undefined, { need: 'tail' })) {
-    if (event.type !== 'agent/inbox/spliced' && event.type !== 'user/message') continue
-    // ## 防御：这两类事件的 payload 必须已物化，否则就是「穿透壳读 payload」
-    //
-    // `agent/inbox/spliced` 属 `shell-contract` class B（宿主读整份 `data.inserted`），
-    // 理论上永远是真身；`user/message` 的壳也保留 `id`/`source`。但**这里没有任何断言**
-    // 保护那个假设：一旦 `spliced` 将来被归到可壳化类型，或惰性事件物化失败，
-    // `event.data.inserted` 会是 `undefined` → 下面的 `for...of` 直接抛 `TypeError`
-    //（而且抛在我们自己的代码里，不是宿主）。
-    //
-    // 处置：形状不合格就**跳过该事件**并打唯一码。方向是安全的——跳过 = 少一条收据，
-    // 最坏后果是"把已接受的 prompt 判成没接受"，绝不会误判成"已接受"。
-    //
-    // ## 惰性 getter 会直接 throw（A-4）
-    //
-    // 惰性载荷模式下 `event.data` 是 **getter**，未物化时抛错。这个 throw 绝不能冒泡到
-    // `hasPromptRequest` 的调用方（`commands.js:305/332/344/366` 的提交路径会直接报错，
-    // 比"假 false"更严重）。这里就地兜住：计 `materializeThrows`、打一次性码、
-    // 该事件按「无收据」跳过，并让本次扫描返回 `clean = false`（调用方据此保持
-    // `complete !== true`，下次查询重扫）。
-    let eventData
-    try {
-      eventData = event.data
-    } catch (error) {
-      clean = false
-      promptReceiptStats.materializeThrows += 1
-      if (!materializeThrowLogged) {
-        materializeThrowLogged = true
-        const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
-        const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
-        diag(`[I052E5]  ${PROMPT_RECEIPT_MATERIALIZE_THROW} seq=${String(event?.seq)} id=${sessionId}` //#FSP:052E5
-          + ` reason=${msg} at=index.js:scanPromptReceipts（跳过该事件，不抛给提交路径）`)
+
+  // ## R4-08（2026-12-14）：遍历必须包进 try
+  //
+  // `session.snapshotEvents(...)` 返回的是**惰性视图**；`for...of` 每取一条都走视图的 `get`，
+  // 而 `get` 内部会做 sparse 读（`lib/windowed-log.js` 的 `sparseSeqAt` → 可能抛
+  // `SHELL-DATA-UNMATERIALIZED` / 读盘异常）。早先把 `for` 写在 try **之外**，视图抛错时
+  // 整条路径直接崩 —— 与下方注释声称的「就地兜住」自相矛盾。
+  //
+  // 现在整段遍历包进 try：任何一条读失败都不再冒泡，按既有降级语义处理
+  // （`clean = false` ⇒ 调用方保持 `complete !== true` ⇒ 下次整段重扫；绝不把
+  // 「读不到」误记成「没有收据」）。失败留唯一码 + `receiptScanAborted` 计数。
+  try {
+    for (const event of session.snapshotEvents(from, undefined, { need: 'tail' })) {
+      if (event.type !== 'agent/inbox/spliced' && event.type !== 'user/message') continue
+      // ## 防御：这两类事件的 payload 必须已物化，否则就是「穿透壳读 payload」
+      //
+      // `agent/inbox/spliced` 属 `shell-contract` class B（宿主读整份 `data.inserted`），
+      // 理论上永远是真身；`user/message` 的壳也保留 `id`/`source`。但**这里没有任何断言**
+      // 保护那个假设：一旦 `spliced` 将来被归到可壳化类型，或惰性事件物化失败，
+      // `event.data.inserted` 会是 `undefined` → 下面的 `for...of` 直接抛 `TypeError`
+      //（而且抛在我们自己的代码里，不是宿主）。
+      //
+      // 处置：形状不合格就**跳过该事件**并打唯一码。方向是安全的——跳过 = 少一条收据，
+      // 最坏后果是"把已接受的 prompt 判成没接受"，绝不会误判成"已接受"。
+      //
+      // ## 惰性 getter 会直接 throw（A-4）
+      //
+      // 惰性载荷模式下 `event.data` 是 **getter**，未物化时抛错。这个 throw 绝不能冒泡到
+      // `hasPromptRequest` 的调用方（`commands.js:305/332/344/366` 的提交路径会直接报错，
+      // 比"假 false"更严重）。这里就地兜住：计 `materializeThrows`、打一次性码、
+      // 该事件按「无收据」跳过，并让本次扫描返回 `clean = false`（调用方据此保持
+      // `complete !== true`，下次查询重扫）。
+      let eventData
+      try {
+        eventData = event.data
+      } catch (error) {
+        clean = false
+        promptReceiptStats.materializeThrows += 1
+        if (!materializeThrowLogged) {
+          materializeThrowLogged = true
+          const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+          const msg = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 200)
+          diag(`[I052E5]  ${PROMPT_RECEIPT_MATERIALIZE_THROW} seq=${String(event?.seq)} id=${sessionId}` //#FSP:052E5
+            + ` reason=${msg} at=index.js:scanPromptReceipts（跳过该事件，不抛给提交路径）`)
+        }
+        continue
       }
-      continue
-    }
-    const inserted = event.type === 'agent/inbox/spliced' ? eventData?.inserted : undefined
-    const payloadUsable = event.type === 'agent/inbox/spliced'
-      ? Array.isArray(inserted)
-      : eventData !== null && typeof eventData === 'object'
-    if (!payloadUsable) {
-      promptReceiptStats.unmaterializedPayloads += 1
-      if (promptReceiptStats.unmaterializedPayloads === 1) {
-        const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
-        diag(`SFP-PROMPT-RECEIPT-UNMATERIALIZED id=${sessionId} seq=${event.seq} type=${event.type}` //#FSP:055BE
-          + ' at=index.js:scanPromptReceipts（payload 未物化 → 跳过该事件，不会误判"已接受"）')
+      const inserted = event.type === 'agent/inbox/spliced' ? eventData?.inserted : undefined
+      const payloadUsable = event.type === 'agent/inbox/spliced'
+        ? Array.isArray(inserted)
+        : eventData !== null && typeof eventData === 'object'
+      if (!payloadUsable) {
+        promptReceiptStats.unmaterializedPayloads += 1
+        if (promptReceiptStats.unmaterializedPayloads === 1) {
+          const sessionId = typeof session.id === 'string' ? session.id : String(session.id)
+          diag(`SFP-PROMPT-RECEIPT-UNMATERIALIZED id=${sessionId} seq=${event.seq} type=${event.type}` //#FSP:055BE
+            + ' at=index.js:scanPromptReceipts（payload 未物化 → 跳过该事件，不会误判"已接受"）')
+        }
+        continue
       }
-      continue
-    }
-    const messages = event.type === 'agent/inbox/spliced' ? inserted : [eventData]
-    for (const message of messages) {
-      if (receipts.messages.has(message.id)) continue
-      receipts.messages.add(message.id)
-      if (event.seq < session.inheritedEventCount) continue
-      const source = message.source
-      if ((source.kind === 'user' || source.kind === 'retry') && 'rpcId' in source) {
-        receipts.requests.add(source.rpcId)
-        if (track !== undefined && track.seq === undefined && track.requestId === source.rpcId) {
-          track.seq = event.seq
+      const messages = event.type === 'agent/inbox/spliced' ? inserted : [eventData]
+      for (const message of messages) {
+        if (receipts.messages.has(message.id)) continue
+        receipts.messages.add(message.id)
+        if (event.seq < session.inheritedEventCount) continue
+        const source = message.source
+        if ((source.kind === 'user' || source.kind === 'retry') && 'rpcId' in source) {
+          receipts.requests.add(source.rpcId)
+          if (track !== undefined && track.seq === undefined && track.requestId === source.rpcId) {
+            track.seq = event.seq
+          }
         }
       }
     }
+  } catch (error) {
+    clean = false
+    promptReceiptStats.receiptScanAborted += 1
+    diag('SFP-PROMPT-RECEIPT-SCAN-ABORTED'
+      + ` id=${typeof session.id === 'string' ? session.id : String(session.id)}`
+      + ` reason=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`
+      + ' at=index.js:scanPromptReceipts（视图取值抛错 → 本段作废、保持 clean=false 让下次重扫，绝不把读不到当成没收到）') //#FSP:PROMPTSCANABORT
+    return clean
   }
-  return clean
 }
 
 /**
@@ -738,7 +760,105 @@ export function installPromptReceiptFastPath({ commands, controller, logger, dia
   }
 }
 
-import { installWindowedLog } from './lib/windowed-log.js'
+import { installWindowedLog, registerSessionDataClasses } from './lib/windowed-log.js'
+/** 数据面类注册的**唯一原因码**（取不到类时只打一行，绝不抛）。 */
+const DATA_CLASSES_UNAVAILABLE = 'SFP-DATA-CLASSES-UNAVAILABLE'
+
+/** 数据面类注册状态（**只跑一次**；热重载后由 Symbol 表沿用同一份判断）。 */
+const DATA_CLASSES_KEY = Symbol.for('dsh.sessionFirstpaint.dataClassesReg')
+
+function dataClassesState() {
+  let state = globalThis[DATA_CLASSES_KEY]
+  if (state === undefined || state === null || typeof state !== 'object') {
+    state = { attempts: 0, registered: false, reason: 'not-attempted' }
+    globalThis[DATA_CLASSES_KEY] = state
+  }
+  return state;
+}
+
+/**
+ * B1（2026-12-14）：把宿主 `dsh-session-data` 的 `ArraySessionData` / `ReadonlyArraySessionData`
+ * 交给 `lib/windowed-log.js` 的 `registerSessionDataClasses`（数据面惰性视图补丁）。
+ *
+ * ## 为什么必须在载体侧接线
+ *
+ * 该补丁按**类身份**判定「这个对象是不是我该接管的数组数据面」。类只在宿主包里，
+ * 插件不持有它们 —— 不注入则补丁只能 fail-open（形同没装）。
+ *
+ * ## 取源：与 {@link probeHostSymbols030} 同一条已真机验证的 asar-require 通道
+ *
+ * 0.3.0 是 `app.asar` 打包形态（裸 `<resources>/app/dsh/node_modules` 已不存在），
+ * 唯一可行写法是 base 指向 **asar 内的 `dsh/package.json`**，再由 Electron 的 asar
+ * 加载器解析。未打包形态补一条 `<resources>/app/dsh/package.json`。
+ *
+ * ## 取不到只留码、绝不抛
+ *
+ * 安装期抛会把整个插件装载变成异常（连首屏都不装）。取不到类只是「数据面补丁不生效」，
+ * 属可降级：打一行 `SFP-DATA-CLASSES-UNAVAILABLE`（带原因）后继续。
+ *
+ * ## 只跑一次、不进热路径
+ *
+ * 只在 `apply()` 的安装段调用一次；`registerSessionDataClasses` 内部只存引用，
+ * 之后每次判定都是常数时间比较。
+ *
+ * @param {(line: string) => void} diagFn - 诊断出口。
+ * @returns {boolean} 是否注册成功。
+ */
+function registerDataClassesOnce(diagFn) {
+  const state = dataClassesState();
+  if (state.attempts > 0) return state.registered;
+  state.attempts += 1;
+  if (typeof registerSessionDataClasses !== 'function') {
+    state.reason = 'windowed-log-exports-no-registerSessionDataClasses';
+    diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason=' + state.reason
+      + ' at=index.js:registerDataClassesOnce（插件侧无注册入口 → 数据面补丁 fail-open）');
+    return false;
+  }
+  const anchors = [];
+  if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
+    // 0.3.0 打包形态：宿主在 app.asar 内（裸 <resources>/app/dsh/node_modules 已不存在）。
+    anchors.push(process.resourcesPath + '/app.asar/dsh/package.json');
+    // 未打包形态（部分部署 / 开发态）。
+    anchors.push(process.resourcesPath + '/app/dsh/package.json');
+  }
+  // `resourcesPath` 是 Electron 专有字段；纯 Node（离线自测/非 Electron 部署）下为空，
+  // 这里补一条 execPath 推导，保证两条通道都有机会命中（取不到仍然只留码）。
+  try {
+    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '');
+    anchors.push(exeDir + '/resources/app.asar/dsh/package.json');
+    anchors.push(exeDir + '/resources/app/dsh/package.json');
+  } catch {
+    // execPath 不可用：只剩 resourcesPath 那批候选。
+  }
+  for (const anchor of anchors) {
+    let mod;
+    try {
+      const req = createRequire(anchor);
+      mod = req('@deepseek-ai/dsh-session-data');
+    } catch {
+      continue;
+    }
+    const ArraySessionData = mod?.ArraySessionData;
+    const ReadonlyArraySessionData = mod?.ReadonlyArraySessionData;
+    if (typeof ArraySessionData !== 'function' || typeof ReadonlyArraySessionData !== 'function') {
+      state.reason = 'dsh-session-data-lacks-classes';
+      continue;
+    }
+    try {
+      registerSessionDataClasses({ ArraySessionData, ReadonlyArraySessionData });
+      state.registered = true;
+      state.reason = 'ok';
+      diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=yes at=index.js:registerDataClassesOnce');
+      return true;
+    } catch (error) {
+      state.reason = 'register-threw:' + String(error?.message ?? error).slice(0, 120);
+    }
+  }
+  diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason=' + (state.reason === 'not-attempted' ? 'no-anchor-matched' : state.reason)
+    + ' at=index.js:registerDataClassesOnce（取不到 dsh-session-data 的类 → 数据面补丁 fail-open）');
+  return false;
+}
+
 import { createRangeReader } from './lib/range-reader.js'
 
 
@@ -3256,7 +3376,7 @@ function shellReasonOf(event) {
       diag( //#FSP:22E29
         `[I22E29]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
         + ` seq=${String(event?.seq)} type=${String(event?.type)}`
-        + ` detail=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 160)}`
+        + ` detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`
         + ' at=index.js:shellReasonOf（证据收集抛错 → 判壳拒写，不冒泡）',
       )
     }
@@ -3893,6 +4013,11 @@ export function apply(ctx, config) {
   } else {
     diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:A3046
   }
+  // 数据面惰性视图补丁（B1，2026-12-14）：**安装期一次**把宿主 `dsh-session-data` 的两个类
+  // 注入 `lib/windowed-log.js`。必须**先于** `installWindowedLog` 生效（补丁要在首次 prepare
+  // 之前具备类身份），否则只能 fail-open。只跑一次、不进热路径；取不到只留码、绝不抛。
+  registerDataClassesOnce(diag)
+
   ctx.effect(
     () => {
       // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
