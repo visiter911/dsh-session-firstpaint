@@ -3683,6 +3683,9 @@ export function apply(ctx, config) {
         sessions: ctx.sessions,
         loader: surfaceLoader,
         diag,
+        // C6（2026-12-14）：数据面类注册**只在首次 prepare 时尝试一次**（幂等、不挂定时器）。
+        // 这个时机比「窗口化装上后补一次」可靠：Session 构造成功 ⇒ `dsh-session-data` 必然已就绪。
+        registerDataClasses: () => registerDataClassesOnce(diag),
       })
       return () => {
         surfaceBody()
