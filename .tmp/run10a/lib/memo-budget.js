@@ -1,0 +1,642 @@
+/**
+ * 解码结果缓存扩容：把宿主的「固定 2 条」换成「字节预算 + LRU」。
+ *
+ * 动机（实测数据，2026-11-20）：
+ *   宿主 `dsh-session-persistence-jsonl` 用 `coldLogMemo` 缓存已解码的会话，
+ *   容量写死为 `COLD_LOG_MEMO_MAX_ENTRIES = 2`。缓存命中时重复打开只要 7 ms，
+ *   未命中要重新走「解压 + 逐行 JSON.parse + 格式解码 + 深冻结」：
+ *
+ *     A=61.4MB  B=57.8MB  C=43.5MB
+ *     1st A = 4374ms    1st B = 3555ms    2nd A = 7ms(命中)
+ *     1st C = 2687ms    3rd A = 7ms       2nd B = 3329ms(被挤出)
+ *
+ *   两个位置在实际使用中不够：用户在 3~4 个长会话之间来回切换时，
+ *   每切回来一次就要重新解码 2~4 秒。这是「打开会话要等 2 秒」的直接来源。
+ *
+ * CPU profile（开 4 个最大会话，采样 19219 ms）说明这段开销花在哪里：
+ *   consumeEventLine 7726ms(40.2%) / decodeFrame 2957ms(15.4%)
+ *   GC 1464ms(7.6%) / freezeStoredEvent 1144ms(6.0%) / utf8Slice 1049ms(5.5%)
+ *   —— 全都是命中缓存时被完全省掉的。
+ *
+ * 每条缓存的内存代价（实测 heapUsed 差值）：
+ *   61.4 MB / 78557 事件 → +356.7 MB
+ *   57.8 MB / 66203 事件 → +293.3 MB
+ *   约 4.6 KB/事件。
+ *
+ * 安全边界：
+ *   - 只替换 `memoizeStoredLog` 的淘汰策略，不改任何事件内容、不做额外校验；
+ *   - 缓存值仍是宿主自己产出的冻结对象，驱逐只是丢弃引用，消费者手上
+ *     已有的引用不受影响（最多损失一次命中，不会读到旧内容）；
+ *   - 键仍是会话 id，值仍带 `revision`，宿主的 `readStoredLog` 命中前
+ *     照旧比对文件身份，文件一变就不复用；
+ *   - 堆压力兜底（与 `lib/heap-guard.js` 是**两级不同性质**的手段）：heap-guard 的
+ *     `collectGarbage` 只能收**垃圾**，收不掉 `coldLogMemo` 仍持有引用的解码结果；
+ *     所以堆超过高水位时由本模块主动 `evictTo(budget/2)` 放弃缓存引用，
+ *     让这些对象在下一次 GC 里变成可回收的。详见 {@link relievePressure}。
+ */
+
+import { callerOf } from './profile.js'
+
+/** 打补丁标记，避免热重载重复包装。 */
+const PATCHED = Symbol.for('dsh.sessionFirstpaint.memoBudget')
+
+/** 默认预算：900 MB。约可容纳 4 个 40 MB 会话，或几十个中等会话。 */
+const DEFAULT_BUDGET_BYTES = 900 * 1024 * 1024
+
+/**
+ * 默认堆压力高水位：2600 MB。
+ *
+ * 这是**兜底阀**，不是常规淘汰手段：正常淘汰靠 `budgetBytes`（默认 900 MB，
+ * 本机 profile 配 500 MB）。只有当「缓存贪吃 + 运行期分配」一起把堆推上来，
+ * 字节预算已经救不了场时才由它出手。
+ *
+ * 取值依据：
+ *   - V8 上限 4192 MB（`heap_size_limit`），留 1592 MB 运行期余量；
+ *   - 与默认预算 900 MB 相称：堆里除缓存外还有会话对象与临时解码对象，
+ *     实测空闲态 982 MB，缓存填满到 900 MB 时约 1.9 GB，仍在水位之下；
+ *     也就是说「缓存自身把堆顶穿」这件事它兜得住，正常态它永不触发；
+ *   - 原实现写死在 `memoizeStoredLog` 里的就是 2600 MB，沿用以免同时改两件事。
+ */
+const DEFAULT_HEAP_HIGH_WATER_BYTES = 2600 * 1024 * 1024
+
+/**
+ * 两次堆压力泄压的最小间隔。
+ *
+ * 泄压要遍历 Map 并读一次 `memoryUsage()`，但更主要的目的**不是省开销，而是防抖动**：
+ * 堆在临界点附近来回时，每次插入都砍一次缓存，会把命中率打成碎片 —— 刚填满就被
+ * 砍回半预算，下一次访问又 MISS，重新解码（实测 11.7 MB 会话要产生 342 MB 瞬时对象）
+ * 又把堆顶回去，形成「越泄压越慢、越慢越占内存」的负反馈。
+ *
+ * 取 10 秒：比 {@link IDLE_SWEEP_MS}（30 s）短，保证持续高压下 10 秒内必然动作一次；
+ * 又远大于单次解码（秒级），不会在一次突发里连续触发。
+ */
+const PRESSURE_COOLDOWN_MS = 10000
+
+/**
+ * 缓存最多驻留几条解码结果。
+ *
+ * 历史：这个值原本是 3，理由是「单条大会话 100~300 MB，两条就能把 used 顶到
+ * 1755 MB，所以要按条数封顶」。但字节预算（{@link DEFAULT_BUDGET_BYTES}，
+ * 配置里是 500 MB）**本来就是**用来管这件事的，条数封顶反而把它架空了。
+ *
+ * 2026-12-04 实测后果（重启前最后一个进程）：
+ *
+ *   MEMO-MISS ... entries=4 used=14MB misses=3912
+ *
+ * 500 MB 预算实际只用了 14 MB，缓存恒定只有 4 条（3 条上限 + 1 条在途）。
+ * 于是每个请求都 MEMO-MISS，重新解码 11.7 MB 会话会瞬时产生 **342 MB** 临时
+ * 对象（实测 perEvent 4,600 B × 数千事件），堆一路被推到 3.1 GB，而真正的
+ * 净缓存占用始终只有 14 MB。
+ *
+ * 为了省 14 MB 常驻，制造了 342 MB 峰值 —— 这是彻底算反的账。
+ *
+ * 现在改成 64：让「字节预算」成为唯一约束。500 MB / 11.7 MB ≈ 42 条中等会话，
+ * 64 只是防止「无数个极小条目把 Map 撑大」的兜底，不再限制大会话。
+ */
+const MAX_ENTRIES = 64
+
+/**
+ * 空闲多久之后整批释放缓存。
+ *
+ * 实测「老数据赖在内存里」的根源是：条目只在超预算时被挤出，没有「不用了就放」
+ * 的语义。日志里两条大会话常驻 1755 MB 达数小时。
+ *
+ * 取 30 秒的依据是突发窗口的实测长度：同一个 `ea31eafb`（36,040 事件）在
+ * 11 秒内被三路请求各解一次（1854 + 6136 + 6136 ms）。30 秒足以覆盖这种
+ * 短时重复，过后立刻释放。
+ */
+const IDLE_SWEEP_MS = 30000
+
+/** 每个事件驻留堆的实测估值（字节）。 */
+const PER_EVENT_BYTES = 4600
+
+/**
+ * 在原型链上找到「自己拥有」指定方法的原型。
+ * @param {object} target - 服务实例。
+ * @param {string} method - 方法名。
+ * @returns {object | undefined} 拥有该方法的原型对象。
+ */
+function prototypeWith(target, method) {
+  if (target === null || target === undefined) return undefined
+  for (let proto = Object.getPrototypeOf(target); proto !== null; proto = Object.getPrototypeOf(proto)) {
+    if (typeof Object.getOwnPropertyDescriptor(proto, method)?.value === 'function') return proto
+  }
+  return undefined
+}
+
+/**
+ * 收集原型链上每一层的「自有方法名」，用于诊断定位失败。
+ * @param {object} target - 服务实例。
+ * @returns {string[]} 每层一行描述。
+ */
+function describeChain(target) {
+  const out = []
+  let depth = 0
+  for (let proto = Object.getPrototypeOf(target); proto !== null && depth < 8; proto = Object.getPrototypeOf(proto)) {
+    const ctor = proto?.constructor?.name ?? '(anon)'
+    const names = Object.getOwnPropertyNames(proto)
+      .filter(name => typeof Object.getOwnPropertyDescriptor(proto, name)?.value === 'function')
+      .slice(0, 40)
+    out.push(`${depth}:${ctor}[${names.join(',')}]`)
+    depth += 1
+  }
+  return out
+}
+
+/**
+ * 找到可以安全定义 `memoizeStoredLog` 的宿主对象。
+ *
+ * 热重载后实测出现过一次 `MEMOBUDGET-SKIP`，说明静态猜测原型链不够稳。
+ * 这里按四档依次尝试，并且**以 `open` 所在的原型为主锚点**——`profile.js`
+ * 用同一条 `prototypeWith(persistence, 'open')` 稳定命中，说明这个锚点是可靠的：
+ *
+ *   1. `open` 所在原型自己拥有 `memoizeStoredLog`（正常情况）
+ *   2. 从 `open` 所在原型继续向上找 `memoizeStoredLog`
+ *   3. 全链搜索 `memoizeStoredLog`
+ *   4. 实例自身属性（宿主可能用箭头函数字段）
+ *
+ * @param {object} persistence - `ctx.sessionPersistence`。
+ * @returns {{ host: object, how: string } | undefined} 可定义方法的对象与命中方式。
+ */
+function resolveHost(persistence) {
+  if (persistence === null || persistence === undefined) return undefined
+
+  const own = (obj, name) => typeof Object.getOwnPropertyDescriptor(obj, name)?.value === 'function'
+
+  const openProto = prototypeWith(persistence, 'open')
+  if (openProto !== undefined) {
+    if (own(openProto, 'memoizeStoredLog')) return { host: openProto, how: 'open-proto' }
+    for (let proto = Object.getPrototypeOf(openProto); proto !== null; proto = Object.getPrototypeOf(proto)) {
+      if (own(proto, 'memoizeStoredLog')) return { host: proto, how: 'open-proto-up' }
+    }
+  }
+
+  const anywhere = prototypeWith(persistence, 'memoizeStoredLog')
+  if (anywhere !== undefined) return { host: anywhere, how: 'chain' }
+
+  if (own(persistence, 'memoizeStoredLog')) return { host: persistence, how: 'own' }
+
+  return undefined
+}
+
+/**
+ * 瘦身事件的每事件字节数。
+ *
+ * 由 `lib/slim-memo.js` 标记为 `slim: true` 的条目按这个估算。
+ * 实测 63.6 MB / 73,186 条会话：全量 196 MB → 瘦身 13.6 MB，
+ * 每条平均约 190 字节（vs 全量 2,670 字节）。
+ */
+const SLIM_PER_EVENT_BYTES = 200
+
+/**
+ * 闲置淘汰时保留多大的条目。
+ *
+ * 大于等于这个估算体积的条目在 `sweepIdle()` 里**不清**。
+ *
+ * 依据：瘦身后 13.6 MB 的会话重解码要 5.4 秒；而小会话重解码只要几百毫秒。
+ * 用户打开大会话看一会儿（31 秒内没开新的）就把缓存整批清掉，切回去又要
+ * 5.4 秒——这个代价远大于省下的内存。
+ *
+ * 取 8 MB：实测大会话瘦身后多在 13–27 MB，小会话多在 1–8 MB。
+ */
+const KEEP_ON_IDLE_BYTES = 8 * 1024 * 1024
+
+/**
+ * 估算一条缓存条目的驻留堆。
+ *
+ * 必须区分瘦身条目：`slim-memo` 会把 `stored.events` 换成只保留 fold 语义的
+ * 版本（体积约 7%）。若仍按 {@link PER_EVENT_BYTES}（4600）估算，
+ * 一个大会话会被记成 321 MB 而实际只有 13.6 MB，预算提前打满、
+ * 把还能用的小会话挤出去。
+ *
+ * @param {object} stored - 宿主的已解码对象。
+ * @returns {number} 估算字节数。
+ */
+function estimateBytes(stored) {
+  const events = stored?.events
+  const count = Array.isArray(events) ? events.length : 0
+  const perEvent = stored?.slim === true ? SLIM_PER_EVENT_BYTES : PER_EVENT_BYTES
+  return count * perEvent
+}
+
+/**
+ * 安装解码缓存扩容。
+ * @param {object} options - 安装参数。
+ * @param {object} options.persistence - `ctx.sessionPersistence`。
+ * @param {(line: string) => void} options.diag - 输出。
+ * @param {number | undefined} options.budgetBytes - 缓存字节预算。
+ * @param {number | undefined} options.heapHighWaterBytes - 堆压力高水位（兜底阀；
+ *   超过就把缓存砍到半预算）。不传用 {@link DEFAULT_HEAP_HIGH_WATER_BYTES}。
+ * @returns {{ stop: Function, stats: Function }} 卸载与统计接口。
+ */
+export function installMemoBudget({
+  persistence,
+  diag,
+  budgetBytes,
+  heapHighWaterBytes,
+}) {
+  const resolved = resolveHost(persistence)
+  if (resolved === undefined) {
+    // 定位失败时把整条原型链打出来，下次不用再猜。
+    const chain = persistence === null || persistence === undefined
+      ? 'none'
+      : describeChain(persistence).join(' | ')
+    diag(`MEMOBUDGET-SKIP memoizeStoredLog-not-found chain=${chain}`) //#FSP:02C4D
+    return { stop() {}, stats() { return {} } }
+  }
+  const proto = resolved.host
+
+  // 热重载时先摘掉上一次实例装的包装，否则会形成 proto → 新包装 → 旧包装 → 原实现
+  // 的链条：旧实例的账本被冻结在那一刻，`usedBytes` 永远偏小，预算逐渐失效。
+  if (typeof proto[PATCHED] === 'function') {
+    try {
+      proto[PATCHED]()
+    } catch {
+      // 旧补丁摘除失败不阻止新补丁安装。
+    }
+  }
+
+  const original = proto.memoizeStoredLog
+  const budget = typeof budgetBytes === 'number' && budgetBytes > 0
+    ? budgetBytes
+    : DEFAULT_BUDGET_BYTES
+  const highWater = typeof heapHighWaterBytes === 'number' && heapHighWaterBytes > 0
+    ? heapHighWaterBytes
+    : DEFAULT_HEAP_HIGH_WATER_BYTES
+
+  /** id → 估算字节，与宿主 Map 同步维护。 */
+  const sizes = new Map()
+  let usedBytes = 0
+  let evicted = 0
+  let stored = 0
+  let misses = 0
+  let idleSweeps = 0
+  /** 最近一次写入时间；0 表示当前没有缓存条目。 */
+  let lastWriteAt = 0
+  /** 堆压力泄压的触发次数与累计回收量（诊断口径）。 */
+  let pressureHits = 0
+  let pressureReclaimedBytes = 0
+  /** 最近一次泄压时间；0 表示从未泄压。 */
+  let lastPressureAt = 0
+
+  /**
+   * 接管宿主里**已经存在**的 memo 条目。
+   *
+   * 热重载不会清空宿主的 `coldLogMemo`，但新装的实例账本是空的：那些条目的
+   * 字节数没人记，`usedBytes` 就恒为偏小，预算永远管不到它们——实测重载后
+   * 宿主里还留着约 1.3 GB 上一次实例的解码结果，而且不会再被淘汰。
+   *
+   * 所以安装时先盘点一次，再立刻按当前预算收缩。
+   *
+   * @param {object} owner - 持有 `coldLogMemo` 的宿主对象。
+   */
+  function adoptExisting(owner) {
+    try {
+      const memo = owner?.coldLogMemo
+      if (!(memo instanceof Map) || memo.size === 0) return
+      let adopted = 0
+      for (const [id, value] of memo) {
+        const size = estimateBytes(value)
+        sizes.set(id, size)
+        usedBytes += size
+        adopted += 1
+      }
+      const before = usedBytes
+      const evictedBefore = evicted
+      currentId = undefined
+      evictTo(memo, budget)
+      diag( //#FSP:035AB
+        `MEMOBUDGET-ADOPT entries=${adopted} used=${(before / 1048576).toFixed(0)}MB`
+        + ` evicted=${evicted - evictedBefore} after=${(usedBytes / 1048576).toFixed(0)}MB`,
+      )
+    } catch {
+      // 盘点失败时按空账本运行，不影响正确性。
+    }
+  }
+
+  /**
+   * 从队首按 LRU 淘汰，直到满足目标预算。
+   * @param {Map} memo - 宿主的 coldLogMemo。
+   * @param {number} target - 目标预算（字节）。
+   */
+  function evictTo(memo, target) {
+    while (usedBytes > target && memo.size > 1) {
+      const oldest = memo.keys().next().value
+      if (oldest === undefined) break
+      // 跳过刚插入的那一条（它在队尾，正常情况下不会被选到）。
+      if (oldest === currentId) break
+      const size = sizes.get(oldest) ?? 0
+      memo.delete(oldest)
+      sizes.delete(oldest)
+      usedBytes -= size
+      evicted += 1
+    }
+  }
+
+  /**
+   * 按「条数上限」把队首淘汰到不超过 `maxEntries` 条。
+   *
+   * 与 {@link evictTo} 的区别：这里不看字节，只看条数，且**允许淘汰到 0 条**。
+   * 用于给突发期封顶——连续打开几个大会话时，最多只驻留 {@link MAX_ENTRIES} 份。
+   *
+   * @param {Map} memo - 宿主的 coldLogMemo。
+   */
+  function evictToCount(memo) {
+    while (memo.size > MAX_ENTRIES) {
+      const oldest = memo.keys().next().value
+      if (oldest === undefined) break
+      const size = sizes.get(oldest) ?? 0
+      memo.delete(oldest)
+      sizes.delete(oldest)
+      usedBytes -= size
+      evicted += 1
+    }
+  }
+
+  /**
+   * 堆压力兜底阀：堆超过高水位就把缓存主动砍到半预算。
+   *
+   * ## 为什么它和 `heapGuardMb` 是**两级不同性质**的手段，且允许水位更高
+   *
+   * 不要在 code review 里再判一次「高水位 3000 > heapGuardMb 2800，所以这级永远不会先触发，
+   * 是死代码」——**这是把 GC 当成了回收**：
+   *
+   *   - `heapGuardMb`（默认 2800 MB，`lib/heap-guard.js`）触发的是
+   *     `HeapProfiler.collectGarbage`，即一次 mark-compact。它只能收回**垃圾**；
+   *     当堆里那 500~900 MB 是 `coldLogMemo` **仍持有引用**的解码结果时，
+   *     它们全都可达，GC 一个字节也收不掉（实测：`HEAPGUARD gc before=2804MB
+   *     after=2767MB reclaimed=37MB`，那是活跃会话对象被回收的部分，缓存纹丝不动）。
+   *   - 本兜底阀触发的是 `evictTo(memo, budget/2)`，即**主动放弃缓存引用**。
+   *     引用一断，那些对象立刻变成垃圾，下一次 GC（顺序的或下一次 heap-guard）就能收。
+   *
+   * 所以「先便宜的（顺序 GC，不改行为）→ 还不行再贵的（主动驱逐，牺牲命中率）」
+   * 才是正确的叠加方式；兜底阀的水位**高于** GC 水位是设计，不是笔误。
+   * 反过来说，如果把它压到 2800 以下，就变成了「堆一紧张就牺牲缓存」——
+   * 那正是 2026-12-04 之前的表现：反复 MISS、重复解码、堆反而被瞬时对象推得更高。
+   *
+   * ## 关于那次「泄压是纯负收益」的实测（2026-12-04）
+   *
+   * 当时的日志是 `MEMOBUDGET-PRESSURE heap=3122MB used=10MB after=10MB`：
+   * `used=10MB` 说明缓存几乎空着，`evictTo` 又有「至少留 1 条」的守卫，
+   * 砍到半预算当然一个字节都省不出来。**那不是机制无效，是场景退化**——
+   * 缓存离 `budgetBytes`（本机 500 MB）很远时，这条路径本来就不该有收益。
+   * 现在补上 `reclaimed=` 字段：`reclaimed=0MB` 与 `reclaimed=250MB` 一眼可辨，
+   * 不会再被当成「机制没用」。
+   *
+   * @param {Map} memo - 宿主的 coldLogMemo。
+   */
+  function relievePressure(memo) {
+    // 先判冷却：省掉热路径上不必要的 memoryUsage()，也避免临界点抖动。
+    const now = Date.now()
+    if (lastPressureAt !== 0 && now - lastPressureAt < PRESSURE_COOLDOWN_MS) return
+    const heapUsed = process.memoryUsage().heapUsed
+    if (heapUsed <= highWater) return
+    lastPressureAt = now
+    const before = usedBytes
+    evictTo(memo, Math.floor(budget / 2))
+    const after = usedBytes
+    const reclaimed = before - after
+    pressureHits += 1
+    pressureReclaimedBytes += reclaimed
+    diag( //#FSP:046EA
+      `MEMOBUDGET-PRESSURE heap=${(heapUsed / 1048576).toFixed(0)}MB`
+      + ` used=${(before / 1048576).toFixed(0)}MB`
+      + ` after=${(after / 1048576).toFixed(0)}MB`
+      + ` reclaimed=${(reclaimed / 1048576).toFixed(0)}MB`
+      + ` highWater=${(highWater / 1048576).toFixed(0)}MB`
+      + ` entries=${memo.size} hits=${pressureHits}`,
+    )
+  }
+
+  let currentId
+
+  /**
+   * 与宿主的 `coldLogMemo` 被动对账。
+   *
+   * 宿主的写盘路径（`persistBatch` / `persistHeader` / `truncateTornTail`）以及它
+   * 自己的条数封顶，都会**直接** `coldLogMemo.delete(id)`，不经过
+   * `memoizeStoredLog`。那些条目在 `sizes` / `usedBytes` 里留下僵尸账目：账本虚高
+   * 会让 {@link evictTo} 误以为超预算而挤掉有效缓存，`stats()` 也会报大。
+   * 所以这里按「宿主里还在不在」清账，扣回字节数。
+   *
+   * 只读观察：不包装、不替换、不改动宿主的 Map 实例或它的方法。
+   *
+   * @param {Map | undefined} memo - 宿主的 `coldLogMemo`。
+   */
+  function reconcile(memo) {
+    if (!(memo instanceof Map)) return
+    for (const [id, size] of sizes) {
+      if (memo.has(id)) continue
+      sizes.delete(id)
+      usedBytes -= size
+    }
+    if (usedBytes < 0) usedBytes = 0
+  }
+
+  /**
+   * 替换宿主的 memoizeStoredLog：同样的 Map 语义，换成「字节预算 + 条数上限 + 空闲过期」。
+   *
+   * ## 为什么是这三条一起
+   *
+   * 2026-12-02 两次 OOM 与后续实测把三种单一策略都证伪了：
+   *
+   *   - **只按字节预算**：`evictTo` 有「至少留 1 条」的守卫，两条 300MB 级大会话
+   *     就把 `used` 顶到 1755MB，预算 500MB 形同虚设。
+   *   - **按事件数硬拒**（上一版）：超过 2 万事件不入缓存。结果是同一个
+   *     `ea31eafb`（36,040 事件）在 11 秒内被三路请求各解一次
+   *     （1854 + 6136 + 6136 ms，每次 +100~140MB 堆），
+   *     峰值反而比缓存时更高（3042MB vs 2616MB），还额外触发 8 次强 GC。
+   *     ——缓存本来就是用来吸收这种短时重复的，硬拒等于自断。
+   *
+   * 所以改成：**照常缓存**（吸收突发重复），但用「条数上限」给突发封顶，
+   * 用「空闲过期」保证不再使用时自动释放。ids 按最近使用排序由宿主维护：
+   * 命中时它会 `coldLogMemo.delete(id); set(id, value)`，队尾即最近使用。
+   *
+   * @param {string} id - 会话 id。
+   * @param {object} value - 宿主的已解码对象。
+   */
+  function memoizeStoredLog(id, value) {
+    const memo = this.coldLogMemo
+    if (!(memo instanceof Map)) {
+      // 宿主内部结构变了：退回原实现，宁可少缓存也不要写坏。
+      return original.call(this, id, value)
+    }
+    // 宿主可能刚在自己的写盘路径里直接删过条目，先对账再记账。
+    reconcile(memo)
+    const size = estimateBytes(value)
+    const eventCount = Array.isArray(value?.events) ? value.events.length : 0
+
+    const previous = sizes.get(id)
+    if (previous !== undefined) usedBytes -= previous
+    memo.delete(id)
+    memo.set(id, value)
+    sizes.set(id, size)
+    usedBytes += size
+    stored += 1
+    // 观测：memoizeStoredLog 只在「宿主解完一份日志」时被调用，
+    // 所以每一次写入就等价于一次 memo 未命中。用它来判断那条 3.4 s 的
+    // PROFILE-READ 到底是命中了 memo、还是又把整份日志解了一遍。
+    misses += 1
+    if (size >= 1048576) {
+      diag( //#FSP:05529
+        `MEMO-MISS ${id} size=${(size / 1048576).toFixed(1)}MB events=${eventCount}`
+        + ` misses=${misses} entries=${memo.size} used=${(usedBytes / 1048576).toFixed(0)}MB`
+        + ` by=${callerOf()}`,
+      )
+    }
+    currentId = id
+    lastWriteAt = Date.now()
+
+    // 先按条数封顶（突发期用），再按字节预算收缩，最后才跑兜底阀。
+    //
+    // 兜底阀（{@link relievePressure}）放最后：它要判堆、要写 diag，而且**只在
+    // 前两步都收不住时才有意义**——缓存还没到预算就被砍是白牺牲命中率。
+    //
+    // 历史上这里曾经是 `if (heapUsed > 2600MB) evictTo(memo, budget/2)`，2026-12-04
+    // 因为「每次都回收 0 MB」被删除；那次日志里 `used=10MB`，是缓存几乎空着的
+    // 退化场景，不能用来判机制无效。现在补了 `reclaimed=` 字段，收益多少一眼可见，
+    // 并加了 {@link PRESSURE_COOLDOWN_MS} 防抖动。
+    evictToCount(memo)
+    evictTo(memo, budget)
+    relievePressure(memo)
+  }
+
+  /**
+   * 空闲过期：连续 {@link IDLE_SWEEP_MS} 毫秒没有被写入/命中，就释放缓存。
+   *
+   * ## 判据
+   *
+   * 用「距上次写入的时间」而不是逐条时间戳。原因是宿主命中时会自己
+   * `delete + set` 把条目移到队尾，**不经过 `memoizeStoredLog`**，逐条时间戳
+   * 无法反映真实命中时刻；而「最近有没有人在写」这个信号是可靠的：
+   * 只要有人在开/切会话，`memoizeStoredLog` 就会被调用。
+   *
+   * ## 为什么只清小条目（2026-12-06 修正）
+   *
+   * 早先这里**无条件 `memo.clear()`**。与 `lib/slim-memo.js` 配合后暴露了危害：
+   * 一个 63.6 MB 会话瘦身后只有 13.6 MB，但重解码要 **5.4 秒**。
+   * 用户打开它、看了一会儿（31 秒内没再开新会话），缓存就被整批清掉，
+   * 切回去又要 5.4 秒。线上实测 `MEMOBUDGET-IDLE-SWEEP idle=31s entries=1
+   * used=11MB after=0MB` 紧接着就是一次 5,449 ms 的 `PROFILE-OPEN`。
+   *
+   * 闲置淘汰的初衷是「别让老数据赖在内存里不走」，不是「把用户正在用的
+   * 大会话也扔掉」。所以现在按 `KEEP_ON_IDLE_BYTES` 分界：
+   *
+   *   - 小于该阈值的条目照旧清掉（重解码便宜，清了省内存）
+   *   - 大于该阈值的保留（重解码昂贵，留着更划算）
+   *
+   * 大条目仍受**预算淘汰**约束（超 `budget` 时按 LRU 挤掉最旧的），
+   * 所以不会无限驻留。
+   */
+  function sweepIdle() {
+    try {
+      if (lastWriteAt === 0) return
+      const idle = Date.now() - lastWriteAt
+      if (idle < IDLE_SWEEP_MS) return
+      // 宿主当前实例的 coldLogMemo（persistence 是本函数外层参数）。
+      const memo = persistence?.coldLogMemo
+      if (!(memo instanceof Map)) {
+        lastWriteAt = 0
+        return
+      }
+      // 先对账再判空：宿主直接删光了 memo 时账本仍虚高，早退会让残留账目永远不归零。
+      reconcile(memo)
+      if (memo.size === 0) {
+        lastWriteAt = 0
+        return
+      }
+      const before = usedBytes
+      const entriesBefore = memo.size
+      let released = 0
+      let kept = 0
+      for (const [id, row] of [...sizes.entries()]) {
+        if (row >= KEEP_ON_IDLE_BYTES) { kept += 1; continue }
+        if (memo.get(id) !== undefined) memo.delete(id)
+        sizes.delete(id)
+        usedBytes -= row
+        released += 1
+      }
+      lastWriteAt = 0
+      idleSweeps += 1
+      // 只在大条目也清掉时才沿用旧的 after=0MB 表述
+      const after = kept === 0 ? 0 : usedBytes
+      diag( //#FSP:063DA
+        `MEMOBUDGET-IDLE-SWEEP idle=${Math.round(idle / 1000)}s`
+        + ` entries=${entriesBefore} used=${(before / 1048576).toFixed(0)}MB`
+        + ` released=${released} keptBig=${kept}`
+        + ` after=${(after / 1048576).toFixed(0)}MB`,
+      )
+    } catch {
+      // 清理想失败不影响正确性，下一轮再试。
+    }
+  }
+
+  Object.defineProperty(proto, 'memoizeStoredLog', {
+    value: memoizeStoredLog,
+    writable: true,
+    configurable: true,
+    enumerable: false,
+  })
+
+  diag( //#FSP:065F4
+    `MEMOBUDGET-ARMED budget=${(budget / 1048576).toFixed(0)}MB`
+    + ` maxEntries=${MAX_ENTRIES} idleSweep=${IDLE_SWEEP_MS / 1000}s`
+    + ` perEvent=${PER_EVENT_BYTES}B`
+    + ` pressureHighWater=${(highWater / 1048576).toFixed(0)}MB`
+    + ` pressureCooldown=${PRESSURE_COOLDOWN_MS / 1000}s`
+    + ` hostCap=2 via=${resolved.how}`,
+  )
+  // 接管上一次实例（或宿主自己）留在 coldLogMemo 里的条目，并立刻收缩到预算内。
+  adoptExisting(persistence)
+
+  // 空闲过期：5 秒扫一次，只有距上次写入超过 30 秒才真的释放。
+  // `unref` 掉，避免这个定时器拖住进程退出。
+  const timer = setInterval(sweepIdle, 5000)
+  if (typeof timer.unref === 'function') timer.unref()
+
+  const stop = () => {
+    clearInterval(timer)
+    if (proto.memoizeStoredLog !== memoizeStoredLog) return
+    Object.defineProperty(proto, 'memoizeStoredLog', {
+      value: original,
+      writable: true,
+      configurable: true,
+      enumerable: false,
+    })
+    delete proto[PATCHED]
+    sizes.clear()
+    usedBytes = 0
+    lastWriteAt = 0
+  }
+  // 登记给下一次热重载：新实例据此先摘掉我们这一层包装。
+  proto[PATCHED] = stop
+
+  return {
+    stop,
+    /** 读取统计，供诊断输出。 */
+    stats() {
+      // 读到就可能已经被宿主直接删过；读之前先对账，报出来的才是真账。
+      reconcile(persistence?.coldLogMemo)
+      return {
+        stored,
+        evicted,
+        idleSweeps,
+        usedBytes,
+        entries: sizes.size,
+        budget,
+        /** 生效的堆压力高水位（字节）：不传 config 时应等于默认 2600 MB。 */
+        heapHighWaterBytes: highWater,
+        /** 兜底阀触发次数与累计回收量（字节）。 */
+        pressureHits,
+        pressureReclaimedBytes,
+      }
+    },
+  }
+}
+
+/** 供外部读取的默认值。 */
+export const MEMO_BUDGET_DEFAULTS = {
+  budgetBytes: DEFAULT_BUDGET_BYTES,
+  perEventBytes: PER_EVENT_BYTES,
+  heapHighWaterBytes: DEFAULT_HEAP_HIGH_WATER_BYTES,
+}
