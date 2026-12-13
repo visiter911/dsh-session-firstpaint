@@ -56,6 +56,8 @@ import { installWriteGuard } from './lib/write-guard.js'
 import {
   isStrongShellEvidence,
   isWeakShellEvidence,
+  PAYLOAD_SURFACE_KNOWN_EMPTY,
+  payloadSurfaceOf,
   shellEvidenceOf,
 } from './lib/shell-shape.js'
 import { SurfaceBodyLoader } from './lib/surface-body.js'
@@ -2859,29 +2861,58 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
   // 若拿"任何证据"当否决，真机那条合法空消息仍然会被拒（验收 ① 就永远红）。
   if (Array.isArray(evidence) && evidence.some(isStrongShellEvidence)) return false
   if (event.data !== null && typeof event.data === 'object' && event.data.__sfpShell === true) return false
-  // ## 弱证据 + 落在「可能被壳化」的前缀区间 ⇒ **不能**算合法空正文
+  // ## 弱证据：**只有**「确知落在壳化区间」或「载荷面判不了」才判壳
   //
-  // 否则：只带弱证据的历史壳 / slim 产物（没有强证据、也不在前缀之外）会被判"合法空"
-  // 放行 → 壳被写进盘，违反 `write-path-never-persists-shell`。
-  // `prefixLength` 来自克隆安全的 `compactWriteHint`（按 sessionId 查列存记录）；
-  // **拿不到就保守判壳**（宁可多拒，也不许放行壳）。
+  // 否则：只带弱证据的历史壳 / slim 产物会被判"合法空"放行 → 壳进盘，
+  // 违反 `write-path-never-persists-shell`。
+  //
+  // ## P0-empty-content（2026-12-14）：删掉「拿不到 prefixLength ⇒ 判壳」
+  //
+  // 旧代码末尾有一行 `if (!(prefixLength > 0)) return false`，把「**拿不到列存记录**」
+  // 等同于「**落在壳化区间**」—— 这是以偏概全。真机事故：fork 的父会话做**整份物化**时
+  // 根本没有列存记录（`compactWriteHint` 返回 undefined）→ `prefixLength = 0` → 那条
+  // `developer/message`（`content: []`，合法空正文）被判 `empty-content` → 整批拒写。
+  // 而 `shell-shape.js:488-492` 的裁定明写：`developer/message` 的 `data:{}` 是**弱证据**
+  // `message-shape-suspect`，盘上还是 `{}` 就按合法空正文放行、绝不用强证据打死整批。
+  //
+  // 现在：
+  //   1. `hint` 存在且 `seq < hint.prefixLength` → **真在前缀区间** → 判壳（硬否决，不变）；
+  //   2. `hint` 缺失 = 无列存前缀 = **不在**壳化区间 → 再看 `payloadSurfaceOf` 三态：
+  //      - `known-empty` → 合法空正文 → **放行**（计 `emptyContentAllowed`）；
+  //      - `known-real` / `unknown` → 仍判壳（计 `emptyContentRejected`）；
+  //   3. `unknown` 一律保守判壳（判不了的绝不冒充空正文）。
   const weak = Array.isArray(evidence) ? evidence.filter(isWeakShellEvidence) : []
   if (weak.length > 0) {
     const hint = typeof compactWriteHint === 'function' ? compactWriteHint(sessionId) : undefined
-    const prefixLength = typeof hint?.prefixLength === 'number' ? hint.prefixLength : 0
-    if (prefixLength > 0 && typeof event.seq === 'number' && event.seq < prefixLength) {
+    const inPrefix = hint !== undefined
+      && Number.isSafeInteger(hint.prefixLength) && hint.prefixLength > 0
+      && typeof event.seq === 'number' && event.seq < hint.prefixLength
+    if (inPrefix) {
       if (!weakShellGuardLogged) {
         weakShellGuardLogged = true
         diag( //#FSP:208EE
           `SFP-WRITE-WEAK-SHELL-GUARD id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
-          + ` weak=[${weak.slice(0, 4).join(',')}] prefixLength=${prefixLength}`
+          + ` weak=[${weak.slice(0, 4).join(',')}] prefixLength=${hint.prefixLength}`
           + ' at=index.js:isLegitEmptyWithoutShellEvidence（弱证据落在前缀区间 → 仍判壳，不许当合法空正文放行）',
+        )
+      }
+      shellReasonStats.emptyContentRejected += 1
+      return false
+    }
+    // 不在壳化区间：只有**三态判定为确定空正文**才放行，其余（known-real / unknown）仍判壳。
+    if (payloadSurfaceOf(event) !== PAYLOAD_SURFACE_KNOWN_EMPTY) {
+      shellReasonStats.emptyContentRejected += 1
+      if (!weakShellGuardLogged) {
+        weakShellGuardLogged = true
+        diag( //#FSP:208EF
+          `SFP-WRITE-WEAK-NOT-KNOWN-EMPTY id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
+          + ` type=${String(event.type)} surface=${String(payloadSurfaceOf(event))}`
+          + ' at=index.js:isLegitEmptyWithoutShellEvidence（不在前缀区间但载荷面判不了 → 仍判壳）',
         )
       }
       return false
     }
-    // 拿不到 prefixLength（root/记录缺失）→ 保守：不许当合法空正文
-    if (!(prefixLength > 0)) return false
+    shellReasonStats.emptyContentAllowed += 1
   }
   const type = event.type
   if (GUARD_MESSAGE_TYPES.has(type)) return messageBodyEmpty(event)
@@ -3290,12 +3321,19 @@ function attachWriteReceipt(result, postcheck) {
  * `evidenceThrew`：`shellEvidenceOf` 抛错（判据不可用）的次数 —— 此时 `shellReasonOf`
  * 返回 `'evidence-threw'`（判壳），所以它是「拒写」而不是「放行」，单独计数便于区分。
  */
-const shellReasonStats = { suspectPayload: 0, evidenceThrew: 0 }
+const shellReasonStats = {
+  suspectPayload: 0,
+  evidenceThrew: 0,
+  /** P0-empty-content（2026-12-14）：弱证据但是**确定为空正文**且不在壳化区间 → 放行。 */
+  emptyContentAllowed: 0,
+  /** 同场景但 `known-real` / `unknown`（判不了） → 仍判壳。 */
+  emptyContentRejected: 0,
+}
 
 /**
  * 读取壳原因诊断统计（供离线自测；返回快照，避免外部改内部状态）。
  *
- * @returns {{suspectPayload: number}} 计数器快照。
+ * @returns {{suspectPayload: number, evidenceThrew: number, emptyContentAllowed: number, emptyContentRejected: number}} 计数器快照。
  */
 export function shellReasonStatsOf() {
   return { ...shellReasonStats }
