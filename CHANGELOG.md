@@ -1,5 +1,56 @@
 # Changelog
 
+## 2026-12-14（0.3.0-rc.1 适配与性能处理，本地主线，未发布）
+
+**Not released.** `package.json` 仍是 `0.5.9`。本节只记「改了什么 + 证据等级」。
+
+**证据等级（严格区分，不可互换）**：
+- **真机已验证** = 真实 0.3.0 桌面版进程 + 真实会话副本上跑出来的结果；
+- **已改未验** = 代码改了、五方静态审查 0，但**没有**真机证据；
+- **未验证** = 至今没有一次真机通过。
+
+本节覆盖 `7dd024f` … `542d98a`（约 80 个提交）。只列关键项，**不逐条穷举**。
+
+| # | commit(s) | 改了什么 | 证据等级 |
+|---|---|---|---|
+| 1 | `7dd024f` | 十路并行修复合并：窗口边界、信封标记 `__sfpShell` 全量撤销、写守卫分层、`tail-read`、`prefetch` 键、`history-cap`、`title-fast`、`fast-load` 栅栏、`query-fast` 归账、`slim` 指纹 | **已改未验** |
+| 2 | `3576a0d` `202e69d` | 码表 `diag-codes` 重生成（730 → 785 槽位），`--check PASS` | **已改未验**（`--check` 是静态校验，非真机） |
+| 3 | `8deac74` `a29db7b` | `headerOnly` 两段式/三条件闸门（signature/栈帧/白名单），无已证调用方时恒 `full`；冷路径 `stat → coldLogMemo` 复用（零解码） | **已改未验** |
+| 4 | `9374242` | 读面无载荷事件（`command/run.args=""`）取不到时按原样放行；**有载荷仍 fail-closed** | **已改未验**（注释引 `session-86cab85f`，本轮未复测） |
+| 5 | `e10bafe` | 写盘/fork：父文件探测兜底 + `degrade` 逐 seq 判 | **已改未验**（提交标题自述未真机验证） |
+| 6 | `db97127` `aafa0b7` `be4757b` | **性能回滚**：EXTEND 前段复用恢复、slim 指纹表删除、title-fast O(prefix) 扫描删除、W6 尾区间回盘删除；`fast-load` 删抓栈归因与 headerOnly 死闸门、`refreshWindowState` 挪到写钩子、删全量 freeze/slice 拷贝 | **已改未验** |
+| 7 | `79dede1` `2536f89` `15cbbbc` `d393a6d` `e0a8730` `4f51e8a` `c324589` `90a0192` `32125c8` `0c7b47f` | **视图化**：惰性事件视图原语（类数组视图/壳视图/区间物化/非枚举 `toJSON`）、tail 视图化、写穿覆盖层、`packed-shell` 接受类数组 tail、`snapshotEvents` 全范围惰性视图 | **已改未验** |
+| 8 | `fc1759d` `2d1f186` `c892526` `563a91f` `5ef1995` `7fecbc2` `5ce3aab` `53449ad` `4c82fa4` | **分配清理**：历史页只读缺失 run、`frame-split` 生成器化、`compact-container` 分窗、`memo-budget`/`tail-read` 删整表数组、`fast-load`/`query-fast` 去整份复制、`profile` 不再全量 copy | **已改未验** |
+| 9 | `0d4cac1` | **删除块读**：`PACKED_FETCH_BLOCK` 整块读去掉，`fetchOne` 只 `rangeRead(seq, seq+1)` + 单点 LRU64；`blockReads` 无自增点 | **真机已验证**：`blockReads=0` √ |
+| 10 | `4b61195` | **20k 次正文读消除**：节点断言与 need 扫描改用元数据（不取事件体）；`surface-body` 按严格连续 run(gap=0) 只读被请求 seq | **真机已验证**：`prepareNodeBodyReads=0` √ |
+| 11 | `79ce3ef` `05a5b32` `4118473` | **三条 P0**：`scanDetail` TDZ（`RANGE-ERROR` 根因）、`readEventsV030` 提升为外层 `let`、empty-content 去以偏概全（改 `payloadSurfaceOf` 三态，仅合法空放行） | **真机已验证**（三轮累计）：`SFP-PACKED-FAILED-NO-FALLBACK=0`、`RANGE-ERROR=0`、`WRITEGUARD-REJECT empty-content=0` √ |
+| 12 | `542d98a` | **计数口径**：16 个新增计数补入 WINDOW 周期清零块（统一 delta），修 `sparseReqs=8540` 与 `packedFetchBlocks=0` 同框矛盾。**`sparseReqs=8540` 本身是历史累计口径读数（清零块漏归零所致），不是当前 delta** | **已改未验**（真机尚未复测 delta 是否一致） |
+| 13 | `865267e` `1677196` `78c6b5f` `0ce42bc` `7b06138` `e907934` `83907d9` `2090738` | **0.3.0 适配**：应用适配层补丁 01-06（Session 入口三探、`fromData` 适配、prepare 形状、宿主符号 `asar-require`）、`readEvents`(async) 包进同一出口、`hostSymbols` 发布 + `resolveFoldSurface` 注入 | **真机已验证**：`SFP-HOSTSYM-SOURCE=asar-require` √、`readEvents` 已接入 √、`fromData` 通道已落地（`WINDOW-FAST-RESTORE-ARMED` 可见）√ |
+| 14 | `9d9e737` `c324589` `90a0192` `01f2c00` `444b9e5` `0c7b47f` `1fab636` | 三态判据收口（`unknown` 不冒充空载荷）、出口按消费者分级、`boundary` 只在长度变化时重算、`A1-A8` 批量修复 | **已改未验** |
+| 15 | `ed8ead7` `3d5751c` `dd3c138` | `S-06` `time-zero` 收口：契约确认 `time:0` 合法，新增 `isValidEventTime` 单一判据；`R-3` 完整类型归类（64=空24+载荷35+unknown6，unaccounted=0） | **已改未验** |
+| 16 | `a9db884` `da1d484` `0cc9014` `0806128` `2630cc4` `1284fa7` `4ea2960` `a917c04` `984ba53` `2f06c23` `dcc6532` `40f9cdd` `216113a` `f374274` `584c162` `76087af` `579dd20` `c4378e5` `774e8ba` `423c725` `44827de` `3d5751c` `2090738` | 写守卫 W6/W12/W10/W15 + 契约 C-01/C-02/C-06/R-3；其余分配/缓存/诊断细化（`list-artifacts-cache` 改 12 标量 digest、`vendor` 冷日志双上限、`compact-log` 分块测量、`seq-view` 增补等） | **已改未验** |
+
+### 本轮仍未验证的功能（**不得**当作已通过）
+
+| 项 | 状态 |
+|---|---|
+| **B 发消息** | **未验证** —— 至今没有一次真机通过 |
+| **C fork** | **未验证** —— 至今没有一次真机通过 |
+| **D 切模型** | **未验证** —— 至今没有一次真机通过 |
+| 内存 / 性能双宿主对比 | **未测**（用户要求不跑 24 次进程启动） |
+
+B/C/D 的自动化驱动被宿主鉴权链阻断（HTTP/WS 需配对客户端，`headless` 需真实 provider 凭据），已转人工取证。
+
+### 真机读数（原样记录，不扩写）
+
+- 冷开 57 MB 会话：`PROFILE-OPEN open=2079ms decode=2079ms io+verify=0ms` √
+- 热开第二轮：`HIT … total=56ms`、`firstpaint=58ms` —— ⚠ **单次观测，未稳定复现**（第三轮未命中，走整份解码 `2079ms`）。**不得当作稳定收益**。
+
+### 关于旧样本
+
+`c6fe563f`（100,975 事件 / 259.52 MB JSON）**已被 DSH 轮转删除，不可复现**；
+所有以它为分母/分子的历史数字（574.82 MB、`boundary ≈ 94,765` 等）仅作留档，**不是当前基线**。
+
 ## Unreleased (2026-12-08)
 
 **Not released, and deliberately not versioned yet.** `package.json` still says `0.5.9`;

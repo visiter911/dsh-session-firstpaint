@@ -10,6 +10,11 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 > 单会话常驻 = **常数 × 事件数**，不是 O(1)（`DECISIONS.md` §3）；
 > 真实大会话（`c6fe563f`，100,975 事件 / 259.52 MB JSON）的**生产首屏峰值是 574.82 MB**（含解码缓存 memo）；
 > 一次「不用缓存、整份读一遍」是 **5,816–5,932 ms**，比 `Session.create` 慢 **2.7 倍**。
+>
+> ⚠ **样本失效**：`c6fe563f` **已被 DSH 轮转删除，不可复现**。本文所有以它为分母/分子的数字
+> （574.82 MB / 259.52 MB / 100,975 条 / `boundary ≈ 94,765` 等）都是**历史留档**，不是当前基线。
+> ⚠ **本文数字≠当前验证状态**：下方「支持的宿主版本与验证状态」按**真机已验证 / 代码已改+静态审查 0 / 未验证**三类分列；
+> 旧编号第四节那些离线探针结果**不算真机验收**。
 
 ---
 
@@ -31,18 +36,53 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 
 ---
 
-## 支持的宿主版本（已核实，不是「兼容所有版本」）
+## 支持的宿主版本与验证状态
+
+**当前实际宿主是 0.3.0-rc.1**（宿主整体打进 `resources\app.asar`，`resources\app\dsh\node_modules` 已不存在）。
+下面这张表区分**证据等级**——**「静态审查 0」不等于「真机通过」**，两者不可互相替代。
+
+### A. 真机已验证
+
+在真实 0.3.0 桌面版进程 + 真实会话副本上跑出来的结果。
+
+| 项 | 真机证据 |
+|---|---|
+| **打开 57 MB 会话** | 冷开 `PROFILE-OPEN open=2079ms decode=2079ms io+verify=0ms` √ |
+| 热开第二轮 | `HIT … total=56ms`、`firstpaint=58ms` —— ⚠ **单次观测，未稳定复现**（第三轮未命中，走整份解码 `2079ms`）。**不得当作稳定收益引用** |
+| 三条 P0 归零 | 三轮累计：`SFP-PACKED-FAILED-NO-FALLBACK=0`、`RANGE-ERROR=0`、`WRITEGUARD-REJECT empty-content=0` √ |
+| 计数器 | `blockReads=0`、`prepareNodeBodyReads=0`（真机）√ |
+| 0.3.0 适配 | `asar-require` 取宿主符号走通（`SFP-HOSTSYM-SOURCE=asar-require`）、`readEvents` 已接入、`fromData` 通道已落地（`WINDOW-FAST-RESTORE-ARMED` 可见）√ |
+
+### B. 代码已改 + 五方静态审查 0（**不是**真机通过）
+
+- `blockReads` / `prepareNodeBodyReads` 相关块读删除与 20k 次正文读消除。
+- `542d98a`：16 个新增计数补入 WINDOW 周期清零块（统一 delta 口径），修掉 `sparseReqs=8540`
+  与 `packedFetchBlocks=0` 同框矛盾。**注意：`sparseReqs=8540` 本身是历史累计口径的读数
+  （清零块漏归零所致），不是当前 delta；delta 是否一致真机尚未复测 → 本条按「已改未验」记。**
+
+### C. 未验证
+
+| 项 | 状态 |
+|---|---|
+| **B 发消息** | **未验证** —— 至今没有一次真机通过 |
+| **C fork** | **未验证** —— 至今没有一次真机通过 |
+| **D 切模型** | **未验证** —— 至今没有一次真机通过 |
+| 内存 / 性能双宿主对比 | **未测**（用户要求不跑 24 次进程启动） |
+
+> 上述 B/C/D 的自动化驱动被宿主鉴权链阻断（HTTP/WS 需配对客户端，`headless` 需真实 provider 凭据），已转人工取证。
+
+### D. 旧基线（0.2.2-rc.5，仅历史留档）
 
 | 项 | 值 |
 |---|---|
-| DSH 桌面版 | **0.2.2-rc.5**（`resources\app\package.json` 的 `version`；`resources\app\dsh\package.json` 同为 `0.2.2-rc.5`，其 `@deepseek-ai/dsh-session` 依赖也是该版本） |
-| Electron | **44.7.0**（安装根目录的 `version` 文件；`resources\app\package.json` 里**没有** `electronVersion`、也没有 `devDependencies`，只能取这个标记） |
-| Node（跑探针的那个） | **v26.7.0**（`node --version` 实跑，`C:\Program Files\nodejs\node.exe`） |
-| V8 堆上限 | **4192 MB**（`node -e "console.log(require('v8').getHeapStatistics().heap_size_limit/1048576)"` 实跑） |
+| DSH 桌面版 | **0.2.2-rc.5**（`resources\app\dsh\package.json`；`@deepseek-ai/dsh-session` 同为该版本） |
+| Electron | **44.7.0**（安装根目录 `version` 文件） |
+| Node（跑探针的那个） | **v26.7.0** |
+| V8 堆上限 | **4192 MB** |
 
-**本仓库 `package.json` 里的宿主声明：未声明。** 只有一个 `engines.node = ">=22"`；没有 `peerDependencies`、没有 `dependencies`、没有任何指向 DSH 版本的字段（`dsh` 字段只写了 `bundle.patch`）。「支持哪个宿主」不是靠声明约束出来的，见下面这句。
-
-**适用范围**：本版本在 **DSH 桌面版 0.2.2-rc.5 / Electron 44.7.0 / Node v26.7.0** 上做过离线探针验证（命令见第七节）。插件依赖宿主内部模块与结构——解析到的 `@deepseek-ai/dsh-session`（`<安装目录>\resources\app\dsh\node_modules\@deepseek-ai\dsh-session`）的 `Session` / `SessionStore` / 事件形状——**宿主升级导致内部结构变化时可能失效**，届时需重跑第七节回归。
+**本仓库 `package.json` 里的宿主声明：未声明**（只有 `engines.node = ">=22"`，无 `peerDependencies`/DSH 版本字段）。
+插件依赖宿主内部结构（`Session` / `SessionStore` / 事件形状）——**宿主升级导致内部结构变化时可能失效**；
+0.3.0 已去掉 `Session.create` / `Session.fromRestore` 并改为 `app.asar` 打包，本条风险已实际发生。
 
 **运行时口径（重要，别混）**：生产侧实际跑的不是系统 `node`，而探针又没跑在生产那个运行时上。
 
@@ -118,6 +158,8 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 **任何「O(1)」「零成本」的说法都是错的**：完整推导与磁盘回填被否决的实测数据见 **[DECISIONS.md](DECISIONS.md)**。
 
 ### 3.1 各口径分开列，不可混比（真实会话实测）
+
+> ⚠ `c6fe563f` 已被 DSH 轮转删除，本小节全部数字为**历史留档、不可复现**，引用时请连同此注一并引。
 
 会话 `c6fe563f`：**100,975 事件 / 259.52 MB JSON**。**不要跨口径做倍数推理。**
 
@@ -291,7 +333,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 | (b) 真 heap B/event 斜率 | 独立子进程，**不设上限阈值**（Θ(n) 只能压不能消） | **278.8–278.9 B/ev**（连跑两次）——**合成数据的真 heap**，不代表真实会话 |
 | (c) 3 轮 GC 收敛 | 第 3 轮增量 ≈ 0 | **7.75 → 2.01 → 0.08 MB**；E2E 另一会话 16.85 / 0.13 / 0.07 MB |
 
-**真实会话实测（`c6fe563f`，100,975 事件 / 259.52 MB JSON，真 heap）**：
+**真实会话实测（`c6fe563f`，100,975 事件 / 259.52 MB JSON，真 heap）** —— **该会话已被轮转删除，本表不可复现，仅留档**：
 
 | 口径 | 窗口骨架 | 列存 | 差 |
 |---|---|---|---|
@@ -498,7 +540,10 @@ keep 规则（见 5.5）；**16,209,532 B（5,907 条真身）** 是 **packed / 
 
 ---
 
-## 七、回归命令（本机实测状态，2026-12-08）
+## 七、回归命令（**离线探针，不算真机验收**；2026-12-08 记录）
+
+> ⚠ 本节全部是 `test.mjs` / 自写探针的离线结果，**按上方 A/B/C 分级一律不构成真机证据**。
+> 带 `c6fe563f` 的命令**已无法复现**（会话被轮转删除）。`141 √` 是 2026-12-08 那棵树的数字，非当前树。
 
 | 命令 | 结果 | 备注 |
 |---|---|---|
