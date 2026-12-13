@@ -390,6 +390,8 @@ const promptReceiptStats = {
   promptReceiptFullScans: 0,
   promptReceiptFastHits: 0,
   promptReceiptBgRetries: 0,
+  /** 显式声明 need=tail 的收据扫描次数（2026-14 need-checkpoint：与 consumerNeedUnknown 区分开）。 */
+  scansTailNeed: 0,
 }
 
 /**
@@ -399,6 +401,7 @@ const promptReceiptStats = {
  *   backgroundScans: number, lateHits: number, bgFailures: number, unmaterializedPayloads: number,
  *   materializeThrows: number,
  *   promptReceiptFullScans: number, promptReceiptFastHits: number, promptReceiptBgRetries: number,
+ *   scansTailNeed: number,
  * }} 计数器快照。
  */
 export function promptReceiptStatsOf() {
@@ -422,7 +425,19 @@ export function promptReceiptStatsOf() {
  */
 function scanPromptReceipts(session, receipts, from, track) {
   let clean = true
-  for (const event of session.snapshotEvents(from)) {
+  // ## 消费者意图显式声明（2026-14 need-checkpoint）
+  //
+  // `windowed-log` 按第三参 options.need 分 checkpoint / tail，**判不出按 tail**。
+  // 本处**必须**是 tail，不能是 checkpoint：
+  //   - 断言用的是 event.data.inserted / message.source.kind / source.rpcId（**载荷**）；
+  //   - checkpointEventsView 对非 FULL 类型返回 data: Object.freeze({})
+  //     （lib/windowed-log.js:110），而 user/message **不在** FULL_EVENT_TYPES ——
+  //     一旦传 checkpoint，source/id 全空，收据扫描会**静默判「没收到」**。
+  //
+  // 显式传 tail 的理由是**可观测性**：不传会落进 consumerNeedUnknown（判不出），
+  // 与「真的判不出」同形；传了就明确记录「这里要载荷，按 tail 处理」。
+  promptReceiptStats.scansTailNeed += 1
+  for (const event of session.snapshotEvents(from, undefined, { need: 'tail' })) {
     if (event.type !== 'agent/inbox/spliced' && event.type !== 'user/message') continue
     // ## 防御：这两类事件的 payload 必须已物化，否则就是「穿透壳读 payload」
     //
