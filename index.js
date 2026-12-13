@@ -790,6 +790,43 @@ const PATCHED = Symbol.for('dsh.sessionFirstpaint.patched')
 const WINDOW_WRITE_GUARD_PATCHED = Symbol.for('dsh.sessionFirstpaint.windowWriteGuard')
 
 /**
+ * W16（2026-12-14）：**层标记**，挂在**包装函数自己**身上（不是原型的 Symbol 上）。
+ *
+ * 原型上的 `WINDOW_WRITE_GUARD_PATCHED` 只有一个槽，新一层装上就把旧一层的记录覆盖掉，
+ * 于是旧层的 `outerDispose` 看到 `proto.persistBatch !== 本层包装` 只能记
+ * `skipped++` —— 「被新外层正常包住」（LIFO 清理时必然发生）与「真的掉链」
+ * （别人替换/flush 掉了本层却没有再包）**完全同形**，热重载排查时分不出是哪一种。
+ *
+ * 现在每层把自己的身份写到**它自己的包装函数**上：dispose 时顺着
+ * `proto.persistBatch[LAYER].inner` 往下走，只要在链条里找到自己，就判定
+ * 「被包住」（正常）；找不到才是「掉链」（真异常）。两条都各有唯一码。
+ */
+const LAYER = Symbol.for('dsh.sessionFirstpaint.writeGuardLayer')
+
+/** 安装序号（**仅诊断用**：区分「哪一层」时不必看时间戳）。 */
+let installSeq = 0
+
+/**
+ * W16：某个实现在**当前链条**里吗？（从 `live` 起沿 `LAYER.inner` 往下走）。
+ *
+ * @param {unknown} live - `proto.persistBatch` / `proto.materialize` 的当前值。
+ * @param {Function} target - 要找的自己那一层。
+ * @returns {boolean} 是否在链条里。
+ */
+function layerChainContains(live, target) {
+  if (typeof live !== 'function') return false
+  const seen = new Set()
+  let cursor = live
+  while (typeof cursor === 'function' && !seen.has(cursor)) {
+    if (cursor === target) return true
+    seen.add(cursor)
+    const mark = Object.getOwnPropertyDescriptor(cursor, LAYER)?.value
+    cursor = typeof mark === 'object' && mark !== null ? mark.inner : undefined
+  }
+  return false
+}
+
+/**
  * 首屏目标宽度（消息条数 / 轮数）的**唯一来源**已下移到 `lib/prefetch.js` 的
  * `coldOpenWindowOf` —— 预取与冷开必须同一口径，否则「先预热再冷开」会静默少消息
  * （2026-12-13，R3）。这里只保留给爆发汇总行用的**初始展示**值，不再参与任何窗口计算。
@@ -1369,7 +1406,35 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
     //     `lookup()` 已经丢过一次旧版本条目，这里再守一道（条目可能被人手工塞过）。
     //   - 宽度/轮次与本次冷开目标不兼容 ⇒ 窄窗口直出会静默少消息（R3），必须退回现场读。
     const wants = coldOpenWindowOf(config)
-    const verdict = prefetchDeliverableOf(cached, { strict: true, ...wants })
+    /**
+     * R-4（2026-12-14）：把宿主 opening 的 `assistantStream.revision` 一并交给判据。
+     *
+     * ## 为什么早先是死判据
+     *
+     * `prefetchDeliverableOf` 的 `assistantRevision` 分支只在**消费方传了这个数**时才生效
+     * （`prefetch.js:298`，不传则跳过）。这里原本只传了宽度，于是
+     * `assistant-revision-mismatch` **永远不可达** —— 判据存在、日志里永远看不到。
+     *
+     * ## 基线为什么是 0
+     *
+     * 预取件构建时把 `assistantStream` 硬写成 `{ revision: PREFETCH_ASSISTANT_REVISION }`
+     * = `{ revision: 0 }`（`lib/prefetch.js:631`），依据是宿主
+     * `SessionAssistantStreamAccumulator.snapshot()`：**无实时 attempt 的冷会话**恒为
+     * `{ revision: 0 }`（`assistant-stream.ts:39`）；冷开快照同样发 `{ revision: 0 }`
+     * （本文件 `:1500`）。所以「宿主同一 opening 的 revision」在冷会话上就是 0，
+     * 这里显式传入才让这条判据**真的可执行**：一旦宿主将来对冷会话给出非 0 基线
+     * （或该会话确实有实时 attempt），预取件与现场 opening 的起点会差 1，
+     * 直出就会让客户端的「严格 +1」增量校验整条流判失败 —— 此时判据应拒绝直出、
+     * 退回现场读，由宿主自己的 opening 决定 revision。
+     *
+     * **代价**：零（同一个数字的比较，不新增任何读盘/拷贝）。
+     */
+    const COLD_OPEN_ASSISTANT_REVISION = 0
+    const verdict = prefetchDeliverableOf(cached, {
+      strict: true,
+      ...wants,
+      assistantRevision: COLD_OPEN_ASSISTANT_REVISION,
+    })
     // 旧判据（首事件必须是 turn/start）只有在「对齐模式**且**窗口真的从轮首切」时才成立。
     // `alignToTurnStart` 在最近几轮里没有 `turn/start` 时会返回 undefined（窗口保持按条数截断），
     // 所以该门由 `alignsToTurnStart()` 打头：非对齐模式下它不再拦截（交付宽度仍由
@@ -4242,7 +4307,11 @@ export function apply(ctx, config) {
         // 整帧再一次性解压 —— 那会在写盘路径上制造一次大内存峰值。宁可跳过自检。
         let tailBytes = 0
         const TAIL_BYTES_BUDGET = 3 * 1024 * 1024
-        for (const event of written.slice(-TAIL_POSTCHECK_EVENTS)) {
+        // 红线（2026-12-14）：**不做 `slice()` 拷贝** —— 即使只是尾部 20 条，也按索引直接遍历
+        // 原数组。语义完全相同（只看最后 TAIL_POSTCHECK_EVENTS 条），零额外分配。
+        const from = Math.max(0, written.length - TAIL_POSTCHECK_EVENTS)
+        for (let index = from; index < written.length; index += 1) {
+          const event = written[index]
           try {
             tailBytes += JSON.stringify(event)?.length ?? 0
           } catch {
@@ -4403,6 +4472,22 @@ export function apply(ctx, config) {
         }
         // #9.2（2026-12-13）：登记「当前这一层是谁」——下一次热重载靠它识别并先摘旧的。
         // 只有**真正装成**才写；写失败（冻结原型）走下面的 catch，按安装失败处理。
+        // W16：把自己的层身份写到包装函数上（见 LAYER 注释）。
+        // `inner` = 本层安装时下面那一层（可能 undefined），dispose 时用来判「我还在链条里吗」。
+        Object.defineProperty(persistBatch, LAYER, {
+          value: { id: installSeq += 1, inner: originalPersistBatch2, installedAt: Date.now() },
+          writable: false,
+          configurable: true,
+          enumerable: false,
+        })
+        if (typeof originalMaterialize2 === 'function') {
+          Object.defineProperty(materialize, LAYER, {
+            value: { id: installSeq, inner: originalMaterialize2, installedAt: Date.now() },
+            writable: false,
+            configurable: true,
+            enumerable: false,
+          })
+        }
         Object.defineProperty(proto2, WINDOW_WRITE_GUARD_PATCHED, {
           value: {
             dispose: outerDispose,
@@ -4447,21 +4532,40 @@ export function apply(ctx, config) {
        * @returns {void}
        */
       function outerDispose() {
-        let skipped = 0
+        /**
+         * W16（2026-12-14）：`skipped` 现在**必须区分两种形态**，不再一个计数混用：
+         *
+         *   - `buried`：本层仍在链条里，只是**被更新的外层正常包住**（LIFO 清理时必然发生）。
+         *     这是正常形态 —— 不再回写（回写会冲掉新层），只留一行可查的码。
+         *   - `dropped`：链条里**找不到本层**，说明它被人替换/摘掉且没再包 —— 真异常，
+         *     此时 `originalPersistBatch2` 那层也没人接，必须显式报出来。
+         *
+         * 判据来自 {@link layerChainContains}（沿包装函数自身的 `LAYER.inner` 走），
+         * 不依赖原型上那个**只有一个槽**的 `WINDOW_WRITE_GUARD_PATCHED`（早先正是它
+         * 让「被包住」与「掉链」同形）。
+         */
+        let buried = 0
+        let dropped = 0
         try {
           if (proto2.persistBatch === persistBatch) {
             Object.defineProperty(proto2, 'persistBatch', {
               value: originalPersistBatch2, writable: true, configurable: true, enumerable: false,
             })
+          } else if (layerChainContains(proto2.persistBatch, persistBatch)) {
+            buried += 1
           } else {
-            skipped += 1
+            dropped += 1
           }
-          if (typeof originalMaterialize2 === 'function' && proto2.materialize === materialize) {
-            Object.defineProperty(proto2, 'materialize', {
-              value: originalMaterialize2, writable: true, configurable: true, enumerable: false,
-            })
-          } else if (typeof originalMaterialize2 === 'function') {
-            skipped += 1
+          if (typeof originalMaterialize2 === 'function') {
+            if (proto2.materialize === materialize) {
+              Object.defineProperty(proto2, 'materialize', {
+                value: originalMaterialize2, writable: true, configurable: true, enumerable: false,
+              })
+            } else if (layerChainContains(proto2.materialize, materialize)) {
+              buried += 1
+            } else {
+              dropped += 1
+            }
           }
         } catch (error) {
           // 还原失败不许抛（ctx cleanup 里抛会把一次正常卸载变成异常），但必须留码。
@@ -4479,10 +4583,19 @@ export function apply(ctx, config) {
         } catch {
           /* 标记删除失败不影响已完成的还原 */
         }
-        if (skipped > 0) {
+        // W16：两种形态各有唯一码。`buried` 只打一行可查（正常），`dropped` 必须显眼。
+        if (buried > 0) {
           diag( //#FSP:35157
-            `SFP-WINDOW-WRITE-GUARD-DETACH-SKIP skipped=${skipped}`
-            + ' reason=persistBatch-replaced at=index.js:outerDispose（当前实现已不是本层的：只跳过，不覆盖别人）',
+            `SFP-WINDOW-WRITE-GUARD-DETACH-SKIP skipped=${buried}`
+            + ' reason=buried-by-newer-layer at=index.js:outerDispose'
+            + '（本层仍在链条里、被更新的外层正常包住：不回写，避免冲掉新层）',
+          )
+        }
+        if (dropped > 0) {
+          diag( //#FSP:3A1F2
+            `SFP-WINDOW-WRITE-GUARD-DETACH-LOST lost=${dropped}`
+            + ' reason=not-in-chain at=index.js:outerDispose'
+            + '（链条里找不到本层：被替换或摘掉却没再包 —— 写盘守卫在本层到内层之间出现缺口，需排查）',
           )
         }
         diag('WINDOW-WRITE-GUARD stopped') //#FSP:35256
