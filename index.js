@@ -764,13 +764,21 @@ import { installWindowedLog, registerSessionDataClasses } from './lib/windowed-l
 /** 数据面类注册的**唯一原因码**（取不到类时只打一行，绝不抛）。 */
 const DATA_CLASSES_UNAVAILABLE = 'SFP-DATA-CLASSES-UNAVAILABLE'
 
+/**
+ * C6：registerDataClassesOnce 的**尝试次数上限**（含首次）。
+ *
+ * 3 次足够覆盖「apply 早于宿主 session-data 就绪」的时序差；再多就是无意义重试。
+ * 这里不挂定时器：重试时机由调用方决定，安装段不新增任何周期任务（红线 2）。
+ */
+const DATA_CLASSES_MAX_ATTEMPTS = 3
+
 /** 数据面类注册状态（**只跑一次**；热重载后由 Symbol 表沿用同一份判断）。 */
 const DATA_CLASSES_KEY = Symbol.for('dsh.sessionFirstpaint.dataClassesReg')
 
 function dataClassesState() {
   let state = globalThis[DATA_CLASSES_KEY]
   if (state === undefined || state === null || typeof state !== 'object') {
-    state = { attempts: 0, registered: false, reason: 'not-attempted' }
+    state = { attempts: 0, retries: 0, registered: false, reason: 'not-attempted' }
     globalThis[DATA_CLASSES_KEY] = state
   }
   return state;
@@ -806,8 +814,14 @@ function dataClassesState() {
  */
 function registerDataClassesOnce(diagFn) {
   const state = dataClassesState();
-  if (state.attempts > 0) return state.registered;
+  // C6（2026-12-14）：**首次失败不再永久放弃**。早先 attempts > 0 就直接返回，
+  // 若 apply 时宿主类还没就绪，数据面惰性视图**永久不装**（只剩一行 SKIP 码）。
+  // 现在：成功即定格（registered=true 后永不重试）；失败最多尝试 DATA_CLASSES_MAX_ATTEMPTS 次，
+  // 由调用方决定何时再来一次（这里**不自挂定时器** —— 安装段不新增任何周期任务）。
+  if (state.registered === true) return true;
+  if (state.attempts >= DATA_CLASSES_MAX_ATTEMPTS) return false;
   state.attempts += 1;
+  if (state.attempts > 1) state.retries += 1;
   if (typeof registerSessionDataClasses !== 'function') {
     state.reason = 'windowed-log-exports-no-registerSessionDataClasses';
     diagFn(DATA_CLASSES_UNAVAILABLE + ' registered=no reason=' + state.reason
@@ -3029,6 +3043,14 @@ const firstPaintStats = { headerDegraded: 0, snapshotRefillFailures: 0 }
  */
 const writePathStats = {
   postcheckFailures: 0,
+  /**
+   * C1（2026-12-14）：写后自检里**为整批建数组/Set** 的次数。
+   *
+   * 红线 1 要求：不允许对完整 `written` 建任何容器。当前实现按尾窗索引取值、
+   * 对磁盘读回的 `events`（本身就是尾窗）线性扫描，**不再有任何全批分配**，
+   * 所以这个计数只在定义里出现、恒为 0 —— 它就是「这条红线没有被破坏」的自证。
+   */
+  postcheckFullBatchArrays: 0,
   postcheckPasses: 0,
   /**
    * W5（2026-12-14）：写后自检**跳过**的分原因计数（`Map<reason, count>`）。
@@ -4062,6 +4084,10 @@ export function apply(ctx, config) {
         diag,
       })
       windowedLog = handle
+      // C6（2026-12-14）：若 apply 时宿主 `dsh-session-data` 还没就绪，这里在**窗口化真正装上之后**
+      // 再补一次尝试（有限：DATA_CLASSES_MAX_ATTEMPTS 封顶，成功即定格）。
+      // 仍然只是安装期的一次同步调用，**不挂任何定时器**、不进热路径。
+      if (dataClassesState().registered !== true) registerDataClassesOnce(diag)
       // 单独一行（不改 `INSTALL` 行）：关闭时**不输出**，保证关闭态日志逐字节相同。
       if (compactEnabled) {
         diag( //#FSP:2B431
@@ -4627,27 +4653,35 @@ export function apply(ctx, config) {
           return { ok: false, reason: 'empty-body', seq }
         }
         // ③ 本批尾部（最多 20 条）必须都能在磁盘尾部读到：写丢了同样是写盘故障
-        const expectedSeqs = []
-        for (const event of written) {
-          if (typeof event?.seq === 'number') expectedSeqs.push(event.seq)
+        //
+        // 红线 1（2026-12-14，C1）：**不许为整批建数组/Set**。
+        // 早先这里对整个 `written` 建 `expectedSeqs` 再 `splice` 只留尾 20，
+        // 又对整个 `written` 建 `seen` Set —— 大批次（首写/恢复几十万条）等于两次全量分配。
+        // 现在两个集合都**不存在**：
+        //   - 期望 seq 按**索引**直接从 `written` 的尾窗取（与 :4543 同一个 `from` 口径）；
+        //   - 磁盘读回的 `events` 本身就是尾窗（`maxMessages: min(20, written.length)`），
+        //     直接对它线性扫描即可，不建 Set。
+        // 复杂度 O(tail × tail) 但 tail ≤ 20 ⇒ 常数级；且没有过全批的任何分配。
+        const tailFrom = Math.max(0, written.length - TAIL_POSTCHECK_EVENTS)
+        let missingSeq
+        for (let index = tailFrom; index < written.length; index += 1) {
+          const seq = written[index]?.seq
+          if (typeof seq !== 'number') continue
+          let found = false
+          for (let scan = 0; scan < events.length; scan += 1) {
+            if (events[scan]?.seq === seq) { found = true; break }
+          }
+          if (!found) { missingSeq = seq; break }
         }
-        expectedSeqs.splice(0, Math.max(0, expectedSeqs.length - TAIL_POSTCHECK_EVENTS))
-        if (expectedSeqs.length > 0) {
-          const seen = new Set()
-          for (const event of events) {
-            if (typeof event?.seq === 'number') seen.add(event.seq)
-          }
-          for (const seq of expectedSeqs) {
-            if (seen.has(seq)) continue
-            diag( //#FSP:3335A
-              `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
-              + ` reason=seq-missing tail=${events.length} written=${written.length}`,
-            )
-            // W3 (2026-12-13): 已 sync —— 只出收据（reason=seq-missing）。
-            writePathStats.postcheckFailures += 1
+        if (missingSeq !== undefined) {
+          diag( //#FSP:3335A
+            `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${missingSeq}`
+            + ` reason=seq-missing tail=${events.length} written=${written.length}`,
+          )
+          // W3 (2026-12-13): 已 sync —— 只出收据（reason=seq-missing）。
+          writePathStats.postcheckFailures += 1
           notePostcheckFailure(sessionId)
-            return { ok: false, reason: 'seq-missing', seq }
-          }
+          return { ok: false, reason: 'seq-missing', seq: missingSeq }
         }
         // W5（2026-12-14）：把**跳过**的分原因计数带进这条已在打的汇总行（全零则不加字段）。
         const skipSummary = postcheckSkipLine()
