@@ -1946,6 +1946,52 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   }
 }
 
+// ---- 纯函数回归（不依赖宿主模块；与 tools/probe-audit-fixes.mjs 同批断言）----
+{
+  const { validateDataEvents, dataEventShellReason, snapshotDataDelegateOf } = await import('./lib/windowed-log.js')
+  const { makeLazyEventsView, isMemoryBackedEventsView } = await import('./lib/seq-view.js')
+  const { markSkeleton } = await import('./lib/slim-events.js')
+  const ev = (i, extra = {}) => Object.freeze({ type: 'turn/start', seq: i, time: 100 + i, data: { turn: i }, ...extra })
+  const valid = (n) => Array.from({ length: n }, (_, i) => ev(i))
+  check('dataEventShellReason: valid 通过', dataEventShellReason(ev(0), 0), undefined)
+  check('dataEventShellReason: seq 不齐拒绝', dataEventShellReason(ev(2), 1), 'entry-seq-mismatch')
+  check('dataEventShellReason: 非法 time 拒绝', dataEventShellReason({ ...ev(0), time: NaN }, 0), 'entry-time-invalid')
+  check('dataEventShellReason: 骨架拒绝', dataEventShellReason(markSkeleton({ ...ev(0) }), 0), 'entry-skeleton')
+  check('dataEventShellReason: shell-mark 拒绝', dataEventShellReason(ev(0, { data: { turn: 0, __sfpShell: true } }), 0), 'entry-shell-marker')
+  {
+    const { findFirstShellSkippingLegitEmpty } = await import('./index.js')
+    const legitEmpty = Object.freeze({ type: 'user/message', seq: 0, time: 1, data: { id: 'u-empty', role: 'user', source: { kind: 'user' }, content: [] } })
+    check('P0-1 无证据空 user/message 不判壳', findFirstShellSkippingLegitEmpty([legitEmpty]).shell, undefined)
+    check('P0-1 骨架仍判壳', findFirstShellSkippingLegitEmpty([markSkeleton({ ...legitEmpty })]).shell !== undefined, true)
+  }
+  {
+    const cache = new WeakMap()
+    const arr = valid(3)
+    const first = validateDataEvents(arr, cache)
+    arr.push(ev(3))
+    const second = validateDataEvents(arr, cache)
+    check('validateDataEvents: 首轮全量', [first.full, first.checked], [true, 3])
+    check('validateDataEvents: 增量只校新增', [second.full, second.checked], [false, 1])
+    const bad = valid(3); bad[1] = { ...bad[1], seq: 9 }
+    const fail = validateDataEvents(bad, new WeakMap())
+    check('validateDataEvents: 失败下标/原因', [fail.failure.index, fail.failure.reason], [1, 'entry-seq-mismatch'])
+  }
+  check('seq-view: 默认 disk backing', isMemoryBackedEventsView(makeLazyEventsView({ length: 1, get: () => ev(0) })), false)
+  check('seq-view: memory backing 判定', isMemoryBackedEventsView(makeLazyEventsView({ length: 1, backing: 'memory', get: () => ev(0) })), true)
+  {
+    const proto = { snapshotEvents() { return this.events } }
+    const events = valid(3)
+    const data = Object.create(proto); data.events = events
+    const session = { data, log: events, seq: 3 }
+    const record = { switched: false, store: { isPayload() {} } }
+    const hit = snapshotDataDelegateOf(session, record, { stateOf: () => undefined })
+    check('snapshotDataDelegateOf: hit', [hit.verdict, hit.data === data, hit.snapshot === proto.snapshotEvents], ['hit', true, true])
+    check('snapshotDataDelegateOf: switched miss', snapshotDataDelegateOf(session, { ...record, switched: true }).reason, 'switched')
+    check('snapshotDataDelegateOf: windowed miss', snapshotDataDelegateOf(session, record, { stateOf: () => 1 }).reason, 'windowed')
+    check('snapshotDataDelegateOf: length mismatch', snapshotDataDelegateOf({ ...session, log: valid(2) }, record, { stateOf: () => undefined }).reason, 'length-mismatch')
+  }
+}
+
 console.log(failures === 0
   ? `\n全部通过（跳过 ${skipped} 项）`
   : `\n${failures} 项失败（跳过 ${skipped} 项）`)
