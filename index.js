@@ -2255,6 +2255,9 @@ function flushBurst() {
     `WARM-BURST switches=${total} opened=${burst.warmOpen} cancelled=${burst.cancelled}`
     + ` superseded=${burst.supersededRetries}`
     + ` supersededTimeout=${burst.supersededHoldTimedOut}`
+    // 审计小项（2026-12-14）：被顶掉时**客户端已自行 abort**（= 用户取消）的次数。
+    // 与 `superseded` / `supersededTimeout` 同族，口径一致：都是本窗口内累计、打印后归零。
+    + ` supersededClientAborted=${burst.supersededClientAborted}`
     + ` ${seconds.toFixed(1)}s (${(total / seconds).toFixed(1)}/s)`
     + ` first avg=${avg.toFixed(0)}ms max=${burst.firstMsMax}ms`
     + (last === undefined ? '' : ` last=${last.sessionId} ${last.firstMs}ms`)
