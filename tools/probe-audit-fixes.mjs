@@ -391,9 +391,9 @@ async function testMemoHandoff() {
 
 // ---- 9. window data shell seam（批 1/2/3 离线夹具） ----
 async function testWindowDataShell() {
-  let installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells
+  let installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange
   try {
-    ({ installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells } = await import('../lib/windowed-log.js'))
+    ({ installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange } = await import('../lib/windowed-log.js'))
   } catch (error) {
     console.log(`SKIP window data shell: import failed: ${String(error?.message ?? error).slice(0, 120)}`)
     return
@@ -467,9 +467,17 @@ async function testWindowDataShell() {
   const badPushLength = f.data.events.length
   f.data.events.push({ type: 'turn/start', seq: 0, time: 1, data: {} })
   check('window data events.push rejects non-tail', f.data.events.length, badPushLength)
-  restoreDataShell(f.data, real)
-  check('window data restore removes shell Array', Array.isArray(f.data.events), true)
-  check('window data restore restores methods', [f.data.snapshotEvents() === real, f.data.eventAt(0) === real[0]], [true, true])
+  const bulk = materializeDataShellRange(f.session, { from: 0, to: f.session.log.length })
+  check('window data materialize bulk includes unpersisted tail',
+    [bulk.ok, bulk.events.length, bulk.events[0] === real[0], bulk.events[5] === real[5], bulk.events[6] === appended],
+    [true, 7, true, true, true])
+  const restored = restoreDataShell(f.data, real)
+  check('window data restore recovers current true events',
+    [restored, Array.isArray(f.data.events), f.data.events.length, f.data.events[0] === real[0], f.data.events[5] === real[5], f.data.events[6] === appended],
+    [true, true, 7, true, true, true])
+  check('window data restore restores methods',
+    [Object.prototype.hasOwnProperty.call(f.data, 'snapshotEvents'), f.data.snapshotEvents() === f.data.events, f.data.eventAt(0) === f.data.events[0], f.data.eventAt(6) === appended],
+    [false, true, true, true])
   stop.stop()
   {
     const g = makeFixture()
