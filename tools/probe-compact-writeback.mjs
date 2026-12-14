@@ -32,15 +32,19 @@
  */
 
 import { mkdtempSync, readFileSync, rmSync, existsSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
 
 // ==================== 环境 ====================
 
+/** 用户主目录（Windows 上 `homedir()` 即 `USERPROFILE`）。 */
+const USER_HOME = process.env.USERPROFILE ?? homedir()
 /** 宿主 @deepseek-ai 包根。 */
-const HOST = 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/'
+const HOST = process.env.DSH_HOST_MODULES
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 
 /** 本插件 lib 根。 */
 const LIB = new URL('../lib/', import.meta.url).href
@@ -80,7 +84,7 @@ function tmpRoot(tag) {
 }
 
 const mod = {}
-const HOST_URL = pathToFileURL(HOST).href
+const HOST_URL = pathToFileURL(HOST.endsWith('/') ? HOST : `${HOST}/`).href
 mod.cordis = await import(`${HOST_URL}cordis/lib/index.js`)
 mod.backend = await import(`${HOST_URL}dsh-session-persistence-jsonl/lib/index.js`)
 mod.session = await import(`${HOST_URL}dsh-session/lib/index.js`)

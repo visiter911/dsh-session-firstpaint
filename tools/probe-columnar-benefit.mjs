@@ -81,7 +81,7 @@
  */
 
 import { cpSync, mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -116,8 +116,12 @@ const SESSION_ID_RAW = String(opt('session', 'c6fe563f-a659-4555-9486-9f7152bb13
 const SESSION_ID = SESSION_ID_RAW.startsWith('session-') ? SESSION_ID_RAW : `session-${SESSION_ID_RAW}`
 /** 会话所在的 project 目录名（真实会话根下的一级目录）。 */
 const PROJECT = String(opt('project', '--G-deepseek~0020harness--'))
+/** 用户主目录（Windows 上 `homedir()` 即 `USERPROFILE`；保留环境变量覆盖）。 */
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+/** DSH 数据根（与宿主 `DSH_HOME` 约定一致）。 */
+const DSH_HOME = process.env.DSH_HOME ?? join(USER_HOME, '.dsh')
 /** 真实会话根（只读；可用 `DSH_SESSIONS_ROOT` 覆盖）。 */
-const REAL_ROOT = process.env.DSH_SESSIONS_ROOT ?? 'C:/Users/cheny/.dsh/sessions'
+const REAL_ROOT = process.env.DSH_SESSIONS_ROOT ?? join(DSH_HOME, 'sessions')
 /** 尾窗事件数（与部署默认一致）。 */
 const WINDOW_EVENTS = Number(opt('window', 2000))
 /** 列存最小事件数（`compactMinEvents` 默认 3000）。 */
@@ -129,7 +133,8 @@ const KEEP_TEMP = argv.includes('--keep-temp')
 
 /** 宿主 `@deepseek-ai` 包根（与 test.mjs / 其它探针同一口径）。 */
 const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 const HOST_URL = pathToFileURL(HOST_ROOT.endsWith('/') ? HOST_ROOT : `${HOST_ROOT}/`).href
 const LIB_URL = new URL('../lib/', import.meta.url).href
 

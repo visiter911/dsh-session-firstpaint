@@ -77,7 +77,7 @@
  */
 
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
@@ -85,8 +85,10 @@ import { isDeepStrictEqual } from 'node:util'
 // ==================== 环境 ====================
 
 /** 宿主 `@deepseek-ai` 包根（与 test.mjs / 其它探针同一口径，可用 DSH_HOST_MODULES 覆盖）。 */
+const USER_HOME = process.env.USERPROFILE ?? homedir()
 const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 const HOST_URL = pathToFileURL(HOST_ROOT.endsWith('/') ? HOST_ROOT : `${HOST_ROOT}/`).href
 const LIB_URL = new URL('../lib/', import.meta.url).href
 

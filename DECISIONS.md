@@ -556,7 +556,7 @@ GC 一个字节也收不回来。本阀触发的是 `evictTo(budget / 2)`，即*
 | 观测 | 结果 |
 |---|---|
 | `liveBefore` → `liveAfter` | `true` → `false`（会话确实被销毁，不是空跑） |
-| 日志行 | `VERIFY-DISPOSED id=session-d15c0de0-0001-4000-8000-00000000d15c` |
+| 日志行 | `VERIFY-DISPOSED id=session-<redacted>-0001-4000-8000-00000000d15c` |
 | 该行出现次数 | **1 条**（全日志唯一，id 完整无截断） |
 
 **结论**：`session/disposed` **确实抵达插件 fiber**。此前「未验到」的原因是**测试里根本没有发生过 dispose**，

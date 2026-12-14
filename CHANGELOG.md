@@ -16,7 +16,7 @@
 | 1 | `7dd024f` | 十路并行修复合并：窗口边界、信封标记 `__sfpShell` 全量撤销、写守卫分层、`tail-read`、`prefetch` 键、`history-cap`、`title-fast`、`fast-load` 栅栏、`query-fast` 归账、`slim` 指纹 | **已改未验** |
 | 2 | `3576a0d` `202e69d` | 码表 `diag-codes` 重生成（730 → **791 槽位**，`--check PASS`（2026-12-14 重建）） | **已改未验**（`--check` 是静态校验，非真机） |
 | 3 | `8deac74` `a29db7b` | `headerOnly` 两段式/三条件闸门（signature/栈帧/白名单），无已证调用方时恒 `full`；冷路径 `stat → coldLogMemo` 复用（零解码） | **已改未验** |
-| 4 | `9374242` | 读面无载荷事件（`command/run.args=""`）取不到时按原样放行；**有载荷仍 fail-closed** | **已改未验**（注释引 `session-86cab85f`，本轮未复测） |
+| 4 | `9374242` | 读面无载荷事件（`command/run.args=""`）取不到时按原样放行；**有载荷仍 fail-closed** | **已改未验**（注释引 `session-<redacted>`，本轮未复测） |
 | 5 | `e10bafe` | 写盘/fork：父文件探测兜底 + `degrade` 逐 seq 判 | **已改未验**（提交标题自述未真机验证） |
 | 6 | `db97127` `aafa0b7` `be4757b` | **性能回滚**：EXTEND 前段复用恢复、slim 指纹表删除、title-fast O(prefix) 扫描删除、W6 尾区间回盘删除；`fast-load` 删抓栈归因与 headerOnly 死闸门、`refreshWindowState` 挪到写钩子、删全量 freeze/slice 拷贝 | **已改未验** |
 | 7 | `79dede1` `2536f89` `15cbbbc` `d393a6d` `e0a8730` `4f51e8a` `c324589` `90a0192` `32125c8` `0c7b47f` | **视图化**：惰性事件视图原语（类数组视图/壳视图/区间物化/非枚举 `toJSON`）、tail 视图化、写穿覆盖层、`packed-shell` 接受类数组 tail、`snapshotEvents` 全范围惰性视图 | **已改未验** |
@@ -62,7 +62,7 @@ B/C/D 的自动化驱动被宿主鉴权链阻断（HTTP/WS 需配对客户端，
 | 2 | `0816f60` | `surface-body` 补回 `lo`/`hi`/`slices` 与 `hit === undefined` 判空（issue #13 第 1 条） | **已改未验** |
 | 3 | `4118473` `19eb41b` | empty-content 三态判定；`repair` skipped 死分支；空 `user/message` 拒写 | **已改未验** |
 | 4 | `5af7eb1` | `profile` 默认配置下 read 也采样调用方（8 帧上限）+ `route=`/`reason=` 标注 | **已改未验** |
-| 5 | `ee71823` | `test.mjs` memo 夹具同步视图 API（`dev-107` 上 105 通过 / 0 失败 / 跳过 1） | **已改未验**（探针结果，非真机） |
+| 5 | `ee71823` | `test.mjs` memo 夹具同步视图 API（`远端测试机` 上 105 通过 / 0 失败 / 跳过 1） | **已改未验**（探针结果，非真机） |
 | 6 | `9a4ad7a` | #14 第 1 条：`source-self-shelled` 八条件放行 | **已改未验** |
 | 7 | `94f8e1c` | 甲：0.3.0 packed 接管前窗口 precheck（fail-open + `windowSkippedBy`） | **已改未验** |
 | 8 | `9f114ad` | #14 第 2 条：失败收据终态拒写并透传 `reason`/`seqs` | **已改未验** |
@@ -1241,7 +1241,7 @@ false so `dsh-mnemon` `memory-snapshot-retired` events keep being dropped by
 This is the "switch away and back and loading fails" half:
 
 ```
-failed to project session "session-c6fe563f-…":
+failed to project session "session-<redacted>-…":
 Cannot read properties of undefined (reading 'find')
 ```
 
@@ -1381,7 +1381,7 @@ Which seqs need bodies is not guessable, so `surface-body` runs the fold and rea
 Measured live after the fix:
 
 ```
-SURFACEBODY id=session-a84d0598 nodes=791 need=787 replaced=787 span=[37672,40223) cost=272ms
+SURFACEBODY id=session-<redacted> nodes=791 need=787 replaced=787 span=[37672,40223) cost=272ms
 ```
 
 `replaced` equals `need`, and the span is 6.3% of the file.
@@ -1531,7 +1531,7 @@ rejects the 23 unrelated calls seen during a session, including
 
 - **Filename assumption.** The cache file is named after the session id verbatim
   (`<table>/<key>.json` from storage-domain). DSH session ids come in two forms —
-  `0048592f-…` (1,888 files) and `session-0045f28f-…` (184 files) — so hardcoding
+  `0048592f-…` (1,888 files) and `session-<redacted>-…` (184 files) — so hardcoding
   `session-${id}` missed 93% of them. Both forms are tried now.
 - **Allowlist matched the wrong module.** The first version only matched
   `list-children.js`, but the runtime uses the copy inlined in `index.js`, so the

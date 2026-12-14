@@ -36,6 +36,9 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { zstdDecompressSync } from 'node:zlib'
 
 import { CompactLog, COLD_THRESHOLD, FULL_TYPES, expectedMaterializedData, planRetention } from '../lib/compact-log.js'
@@ -44,11 +47,15 @@ import { skeletonizeEvent } from '../lib/slim-events.js'
 /** zstd 帧魔数。 */
 const ZSTD_MAGIC = 0xfd2fb528
 
+/** 用户主目录（Windows 上 `homedir()` 即 `USERPROFILE`；保留环境变量覆盖）。 */
+const USER_HOME = process.env.USERPROFILE ?? homedir()
 /** 真实会话根目录（**只读**，绝不写入）。 */
-const SESSIONS_ROOT = 'C:/Users/cheny/.dsh/sessions'
+const SESSIONS_ROOT = process.env.DSH_SESSIONS_ROOT ?? join(process.env.DSH_HOME ?? join(USER_HOME, '.dsh'), 'sessions')
 
 /** 宿主模块路径（与运行中的 DSH 同一份安装）。 */
-const HOST_ROOT = 'file:///C:/Users/cheny/AppData/Local/Programs/DeepSeek%20Harness/resources/app/dsh/node_modules/@deepseek-ai'
+const HOST_ROOT = pathToFileURL(process.env.DSH_HOST_MODULES
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')).href
 const HOST_SESSION = `${HOST_ROOT}/dsh-session/lib/index.js`
 const HOST_SURFACE = `${HOST_ROOT}/dsh-session/lib/types/surface.js`
 const HOST_TITLE = `${HOST_ROOT}/dsh-session-title/lib/index.js`

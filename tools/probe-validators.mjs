@@ -29,14 +29,18 @@
  * 退出码：0 = 候选最小骨架在所有类型 × 所有链上全部 OK；1 = 有失败。
  */
 
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 // ---------------------------------------------------------------------------
 // 宿主模块装载（file:// + %20，路径含空格）
 // ---------------------------------------------------------------------------
 
+const USER_HOME = process.env.USERPROFILE ?? homedir()
 const DEFAULT_HOST =
-  'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+  join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 
 const args = process.argv.slice(2)
 const argOf = (name) => {

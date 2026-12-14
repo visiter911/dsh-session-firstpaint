@@ -442,7 +442,7 @@ function buildView(module, events) {
 /**
  * 宿主对 `session.log` / `snapshotEvents()` 返回值的访问位置。
  *
- * 来源：`C:\Users\cheny\AppData\Local\Programs\DeepSeek Harness\resources\app\dsh\node_modules\@deepseek-ai\`
+ * 来源：`%LOCALAPPDATA%\Programs\DeepSeek Harness\resources\app\dsh\node_modules\@deepseek-ai\`
  * 全量 grep（排除 `typert.host.js` 类型声明）。
  */
 const HOST_SITES = {

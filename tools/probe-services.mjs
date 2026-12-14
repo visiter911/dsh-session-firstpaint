@@ -34,9 +34,14 @@
 
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const HOST = 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+const HOST = (process.env.DSH_HOST_MODULES
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')).replace(/\\/gu, '/')
 const hostUrl = spec => pathToFileURL(`${HOST}/${spec}`).href
 const pluginUrl = rel => new URL(rel, import.meta.url).href
 

@@ -1160,7 +1160,7 @@ if (host === undefined) {
       // 于是候选只剩 `[session]` → 它发的单条 `rangeRead` 与 `holeRead` 的精确单条路线
       // **完全同源**。能拿到的一起拿到，拿不到的一起拿不到 ⇒ 冗余兜底。
       //
-      // 远端实测（dev-107，夹具同 T-03，4,007 条）三种触发方式 `stagedFallbacks` 增量全为 0：
+      // 远端实测（远端测试机，夹具同 T-03，4,007 条）三种触发方式 `stagedFallbacks` 增量全为 0：
       //   - 槽位换成**像真身**的普通对象 → 宿主 `eventAt` 当真身直接返回（它根本不是壳），旧断言因此红；
       //   - 槽位置 `undefined` → 走 `holeRead`（`reloads=1 holes=1`）；
       //   - 槽位换成**真壳** `markSkeleton(prefixShell(真身))` → 仍走 `holeRead`（`reloads=0`）。

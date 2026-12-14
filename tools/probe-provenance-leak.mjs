@@ -48,15 +48,17 @@
  */
 
 import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 // ==================== 环境 ====================
 
 /** 宿主 @deepseek-ai 包根（与 test.mjs 同一套解析）。 */
+const USER_HOME = process.env.USERPROFILE ?? homedir()
 const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 
 const argv = process.argv.slice(2)
 const AS_JSON = argv.includes('--json')

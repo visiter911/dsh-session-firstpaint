@@ -34,7 +34,7 @@
  *
  * ## 边界
  *
- * - `C:\Users\cheny\.dsh\sessions\` **只读**：只 `readFileSync`，不写、不建、不删。
+ * - `%USERPROFILE%\.dsh\sessions\`（可用 `DSH_SESSIONS_ROOT` 覆盖）**只读**：只 `readFileSync`，不写、不建、不删。
  * - 合成会话全部在内存里，不落盘（本探针不涉及 persistence）。
  * - import **真宿主模块**（`@deepseek-ai/dsh-session` + `@deepseek-ai/cordis`）
  *   与**真插件实现**（`installWindowedLog`），`SessionStore` 是真的：
@@ -42,7 +42,7 @@
  */
 
 import { readFileSync, readdirSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { zstdDecompressSync } from 'node:zlib'
@@ -50,11 +50,14 @@ import { zstdDecompressSync } from 'node:zlib'
 // ==================== 环境 ====================
 
 /** 宿主 @deepseek-ai 包根（与 test.mjs 同一套解析）。 */
-const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+const HOST_ROOT = (process.env.DSH_HOST_MODULES
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')).replace(/\\/gu, '/')
 
 /** 真实会话目录（**只读**）。 */
-const SESSIONS_ROOT = process.env.DSH_SESSIONS_ROOT ?? 'C:/Users/cheny/.dsh/sessions'
+const SESSIONS_ROOT = process.env.DSH_SESSIONS_ROOT
+  ?? join(process.env.DSH_HOME ?? join(USER_HOME, '.dsh'), 'sessions')
 
 /** 本探针要跑的真实会话前缀。 */
 const REAL_SESSION_PREFIX = 'c6fe563f'
@@ -355,7 +358,7 @@ function scanFrames(buffer) {
  * 找到某会话的日志文件（**只读**遍历）。
  *
  * 注意目录名带 `session-` 前缀：
- * `<root>/<编码后的cwd>/session-c6fe563f-a659-.../session.v4.jsonl.zstd`。
+ * `<root>/<编码后的cwd>/session-<redacted>-a659-.../session.v4.jsonl.zstd`。
  * 所以**不能**对整条路径 `startsWith(prefix)`（永远匹配不到），必须剥掉
  * `session-` 再按目录名严格前缀匹配（也不用 `path.includes(prefix)`：前缀可能
  * 恰好出现在编码后的 cwd 段里，会误命中别的会话）。

@@ -31,7 +31,7 @@
  *
  * ## 硬约束
  *
- * - **绝不写真实会话目录** `C:/Users/cheny/.dsh/sessions/`（本探针根本不打开它）。
+ * - **绝不写真实会话目录** `%USERPROFILE%/.dsh/sessions/`（本探针根本不打开它）。
  * - 所有写测试在 `os.tmpdir()` 下新建临时目录，结束即删（`--keep` 可留）。
  * - import 真宿主模块，不 mock：cordis / session / persistence-jsonl /
  *   session-query / session-log-export / util-values / mnemon。
@@ -48,7 +48,7 @@
  */
 
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { pathToFileURL } from 'node:url'
@@ -56,16 +56,20 @@ import { pathToFileURL } from 'node:url'
 // ==================== 环境 ====================
 
 /** 宿主 @deepseek-ai 包根。 */
-const HOST = 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai/'
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+const DSH_HOME = process.env.DSH_HOME ?? join(USER_HOME, '.dsh')
+const HOST = `${process.env.DSH_HOST_MODULES
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')}/`
 
 /** 本插件 lib 根。 */
 const PLUGIN_LIB = new URL('../lib/', import.meta.url).href
 
 /** mnemon 安装位置（profile）。 */
-const MNEMON = 'C:/Users/cheny/.dsh/profiles/desktop/node_modules/dsh-mnemon/lib/index.js'
+const MNEMON = join(DSH_HOME, 'profiles', 'desktop', 'node_modules', 'dsh-mnemon', 'lib', 'index.js')
 
 /** 真实会话根：本探针**只声明不使用**，用于自证未越界。 */
-const REAL_SESSIONS = 'C:/Users/cheny/.dsh/sessions/'
+const REAL_SESSIONS = `${join(DSH_HOME, 'sessions')}/`
 
 /**
  * 瘦身标记 Symbol（`lib/slim-events.js` 的 `SLIMMED_EVENT`，仍在用 Symbol）。

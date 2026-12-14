@@ -14,11 +14,14 @@
  *   node --expose-gc tools/probe-frame-io.mjs [sessionIdPrefix]
  */
 import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 
 const ZSTD_MAGIC = 0xfd2fb528
-const SESSIONS_ROOT = 'C:/Users/cheny/.dsh/sessions'
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+const SESSIONS_ROOT = process.env.DSH_SESSIONS_ROOT
+  ?? join(process.env.DSH_HOME ?? join(USER_HOME, '.dsh'), 'sessions')
 const MAX_READBACK_SPAN = 13468
 
 /**

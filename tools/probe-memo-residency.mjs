@@ -31,7 +31,7 @@
  */
 
 import { cpSync, mkdirSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -48,14 +48,17 @@ const ORDER = String(opt('order', 'log-first'))
 const SESSION_ID_RAW = String(opt('session', 'c6fe563f-a659-4555-9486-9f7152bb1307'))
 const SESSION_ID = SESSION_ID_RAW.startsWith('session-') ? SESSION_ID_RAW : `session-${SESSION_ID_RAW}`
 const PROJECT = String(opt('project', '--G-deepseek~0020harness--'))
-const REAL_ROOT = process.env.DSH_SESSIONS_ROOT ?? 'C:/Users/cheny/.dsh/sessions'
+const USER_HOME = process.env.USERPROFILE ?? homedir()
+const REAL_ROOT = process.env.DSH_SESSIONS_ROOT
+  ?? join(process.env.DSH_HOME ?? join(USER_HOME, '.dsh'), 'sessions')
 const WINDOW_EVENTS = Number(opt('window', 2000))
 const COMPACT_MIN_EVENTS = Number(opt('min', 3000))
 const COMPACT_LRU = Number(opt('lru', 2000))
 const KEEP_TEMP = argv.includes('--keep-temp')
 
 const HOST_ROOT = process.env.DSH_HOST_MODULES
-  ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app/dsh/node_modules/@deepseek-ai'
+  ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
+    'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')
 const HOST_URL = pathToFileURL(HOST_ROOT.endsWith('/') ? HOST_ROOT : `${HOST_ROOT}/`).href
 const LIB_URL = new URL('../lib/', import.meta.url).href
 
