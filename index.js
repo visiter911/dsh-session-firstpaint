@@ -2355,7 +2355,7 @@ function refillSnapshotBodies(frame, sessionId) {
     const reasonText = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)
     firstPaintStats.snapshotRefillFailures += 1
     diag( //#FSP:1A267
-      `[I1A142]  ${SNAPSHOT_REFILL_FAIL} id=${String(sessionId)} events=${need}`
+      `[I1A267]  ${SNAPSHOT_REFILL_FAIL} id=${String(sessionId)} events=${need}`
       + ` reason=${reasonText} at=index.js:refillSnapshotBodies`,
     )
     return { ...frame, refillFailed: true }
@@ -3333,7 +3333,7 @@ function validateFirstPaintHeader(sessionId, header) {
   if (soft.length > 0) {
     firstPaintStats.headerDegraded += 1
     diag( //#FSP:264F3
-      `[I263CE]  ${FIRSTPAINT_HEADER_DEGRADED} id=${String(sessionId)}`
+      `[I264F3]  ${FIRSTPAINT_HEADER_DEGRADED} id=${String(sessionId)}`
       + ` bad=[${soft.join(',')}] at=index.js:tryTailFirst`,
     )
   }
@@ -3508,7 +3508,7 @@ function shellReasonOf(event) {
     shellReasonStats.evidenceThrew += 1
     if (shellReasonStats.evidenceThrew === 1) {
       diag( //#FSP:285DB
-        `[I284B6]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
+        `[I285DB]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
         + ` seq=${String(event?.seq)} type=${String(event?.type)}`
         + ` detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`
         + ' at=index.js:shellReasonOf（证据收集抛错 → 判壳拒写，不冒泡）',
