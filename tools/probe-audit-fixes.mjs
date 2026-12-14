@@ -391,9 +391,9 @@ async function testMemoHandoff() {
 
 // ---- 9. window data shell seam（批 1/2/3 离线夹具） ----
 async function testWindowDataShell() {
-  let installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange
+  let installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange, installDataShellState
   try {
-    ({ installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange } = await import('../lib/windowed-log.js'))
+    ({ installWindowedLog, __sfpWindowDataShellSeam, restoreDataShell, restoreAllDataShells, materializeDataShellRange, installDataShellState } = await import('../lib/windowed-log.js'))
   } catch (error) {
     console.log(`SKIP window data shell: import failed: ${String(error?.message ?? error).slice(0, 120)}`)
     return
@@ -492,6 +492,49 @@ async function testWindowDataShell() {
     check('window data stop restores all shells', restoreAllDataShells(g.real) >= 1, true)
     check('window data stop leaves Array', Array.isArray(g.data.events), true)
     stop2.stop()
+  }
+  // ---- packed data shell 批量 API（packed seam，不冒充 window） ----
+  {
+    const prefix = Array.from({ length: 3 }, (_, i) => Object.freeze({ type: 'user/message', seq: i, time: 10 + i, data: { id: 'p' + i, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: 'prefix-' + i }] } }))
+    const tail = Array.from({ length: 3 }, (_, i) => Object.freeze({ type: 'assistant/message', seq: 3 + i, time: 20 + i, data: { turn: 1, step: i, message: { id: 't' + i, role: 'assistant', source: { kind: 'assistant', provider: 'p', model: 'm' }, content: [{ type: 'text', text: 'tail-' + i }] } } }))
+    let rangeCalls = []
+    const record = { prefixLength: 3, store: {}, container: [null, null, null, tail[0], tail[1], tail[2]] }
+    class FakeStorePacked { prepare() {} list() { return [] } }
+    const packedStore = new FakeStorePacked()
+    packedStore.ctx = { get: () => undefined }
+    const packedStop = installWindowedLog({
+      sessions: packedStore, enabled: false,
+      rangeRead: (_session, from, to) => { rangeCalls.push([from, to]); return prefix.slice(from, to) },
+      diag: () => {},
+    })
+    const pdata = {}
+    const psession = { id: 'packed-bulk-test', data: pdata, log: [], seq: 6, header: { version: 4 }, __sfpRecordForTest: record }
+    const all = materializeDataShellRange(psession, { from: 0, to: 6 })
+    check('packed data bulk ok prefix range + tail container',
+      [all.ok, all.events.length, all.events[0] === prefix[0], all.events[2] === prefix[2], all.events[3] === tail[0], all.events[5] === tail[2], JSON.stringify(rangeCalls)],
+      [true, 6, true, true, true, true, '[[0,3]]'])
+    rangeCalls = []
+    const mixed = materializeDataShellRange(psession, { from: 2, to: 6 })
+    check('packed data bulk from>0 mixed range',
+      [mixed.ok, mixed.events.length, mixed.events[0] === prefix[2], mixed.events[1] === tail[0], mixed.events[3] === tail[2], JSON.stringify(rangeCalls)],
+      [true, 4, true, true, true, '[[2,3]]'])
+    const missingTail = { ...record, container: [null, null, null, tail[0], undefined, tail[2]] }
+    const missingSession = { ...psession, id: 'packed-bulk-missing', __sfpRecordForTest: missingTail }
+    const missing = materializeDataShellRange(missingSession, { from: 3, to: 6 })
+    check('packed data bulk missing tail fail-closed',
+      [missing.ok, missing.events.length, missing.reason],
+      [false, 0, 'tail-unavailable:4'])
+    // 反向：dataShell 状态是 packed 时，owner.start 不得被当成 window start。
+    const ownerData = {}
+    const ownerSession = { id: 'packed-owner-test', data: ownerData, log: [], seq: 6, header: { version: 4 }, __sfpRecordForTest: record }
+    installDataShellState(ownerData, [], 'packed', { start: 1, total: 6 }, undefined)
+    rangeCalls = []
+    const ownerBulk = materializeDataShellRange(ownerSession, { from: 0, to: 6 })
+    check('packed owner does not leak into window branch',
+      [ownerBulk.ok, ownerBulk.events.length, ownerBulk.events[0] === prefix[0], ownerBulk.events[5] === tail[2], JSON.stringify(rangeCalls)],
+      [true, 6, true, true, '[[0,3]]'])
+    restoreDataShell(ownerData, [])
+    packedStop.stop()
   }
 }
 
