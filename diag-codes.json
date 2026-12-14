@@ -24,8 +24,8 @@
       "sha256": "27842c78ec5eb8dd5b8701ecbc3b8a2d72a553713e22b8c907ea83a6bd571f79"
     },
     "lib/compact-container.js": {
-      "bytes": 130037,
-      "sha256": "183a2b755535139ee2f39d81aacbf956e32b23adee3c36c39a2e5252dfc45b73"
+      "bytes": 130929,
+      "sha256": "16963b445a9375311d0291a84f75c9a1ca3e564455797eafaa5d2a26fafcb45a"
     },
     "lib/compact-log.js": {
       "bytes": 159828,
@@ -306,45 +306,45 @@
       "callee": "diag",
       "source": "diag( //#FSP:146ED"
     },
-    "C1896C": {
+    "C18CE8": {
       "file": "lib/compact-container.js",
-      "byteOffset": 100716,
-      "line": 1869,
-      "slotLine": 1869,
+      "byteOffset": 101608,
+      "line": 1881,
+      "slotLine": 1881,
       "column": 7,
       "function": "pinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:1896C"
+      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:18CE8"
     },
-    "C19137": {
+    "C194B3": {
       "file": "lib/compact-container.js",
-      "byteOffset": 102711,
-      "line": 1921,
-      "slotLine": 1921,
+      "byteOffset": 103603,
+      "line": 1933,
+      "slotLine": 1933,
       "column": 7,
       "function": "unpinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:19137"
+      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:194B3"
     },
-    "C1BE98": {
+    "C1C214": {
       "file": "lib/compact-container.js",
-      "byteOffset": 114328,
-      "line": 2186,
-      "slotLine": 2186,
+      "byteOffset": 115220,
+      "line": 2198,
+      "slotLine": 2198,
       "column": 45,
       "function": "reduce",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1BE98"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1C214"
     },
-    "C1C039": {
+    "C1C3B5": {
       "file": "lib/compact-container.js",
-      "byteOffset": 114745,
-      "line": 2194,
-      "slotLine": 2194,
+      "byteOffset": 115637,
+      "line": 2206,
+      "slotLine": 2206,
       "column": 45,
       "function": "reduceRight",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1C039"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1C3B5"
     },
     "CA02672": {
       "file": "lib/catalog-fast.js",
@@ -8789,7 +8789,7 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/compact-container.js:1674",
+        "lib/compact-container.js:1686",
         "lib/windowed-log.js:6633"
       ]
     },
@@ -8891,8 +8891,8 @@
       "count": 3,
       "sites": [
         "lib/compact-container.js:500",
-        "lib/compact-container.js:1791",
-        "lib/compact-container.js:1803"
+        "lib/compact-container.js:1803",
+        "lib/compact-container.js:1815"
       ]
     },
     "SFP-COMPACT-DECOMPACT-REQUESTED": {
@@ -8928,8 +8928,8 @@
         "lib/compact-container.js:730",
         "lib/compact-container.js:750",
         "lib/compact-container.js:943",
-        "lib/compact-container.js:2029",
-        "lib/compact-container.js:2034"
+        "lib/compact-container.js:2041",
+        "lib/compact-container.js:2046"
       ]
     },
     "SFP-COMPACT-MODE-UPGRADED": {
@@ -8966,7 +8966,7 @@
         "index.js:4891",
         "lib/compact-container.js:116",
         "lib/compact-container.js:453",
-        "lib/compact-container.js:2032",
+        "lib/compact-container.js:2044",
         "lib/write-guard.js:92",
         "lib/write-guard.js:2326"
       ]
@@ -8984,8 +8984,8 @@
       "sites": [
         "lib/compact-container.js:122",
         "lib/compact-container.js:494",
-        "lib/compact-container.js:1686",
-        "lib/compact-container.js:1769",
+        "lib/compact-container.js:1698",
+        "lib/compact-container.js:1781",
         "lib/windowed-log.js:6566",
         "lib/windowed-log.js:6741",
         "lib/windowed-log.js:6744"
@@ -9021,7 +9021,7 @@
       "sites": [
         "lib/compact-container.js:124",
         "lib/compact-container.js:510",
-        "lib/compact-container.js:1952"
+        "lib/compact-container.js:1964"
       ]
     },
     "SFP-COMPACTION-HOLE-MISS": {
@@ -9362,7 +9362,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:1885"
+        "lib/compact-container.js:1897"
       ]
     },
     "SFP-KEEP-EVENTS-PINNED-ONLY": {
@@ -10414,7 +10414,7 @@
       "declared": false,
       "count": 10,
       "sites": [
-        "lib/compact-container.js:2307",
+        "lib/compact-container.js:2319",
         "lib/windowed-log.js:2208",
         "lib/windowed-log.js:2579",
         "lib/windowed-log.js:2625",
