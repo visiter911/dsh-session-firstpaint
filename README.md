@@ -50,12 +50,12 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 | **打开 57 MB 会话** | 冷开 `PROFILE-OPEN open=2079ms decode=2079ms io+verify=0ms` √ |
 | 热开第二轮 | `HIT … total=56ms`、`firstpaint=58ms` —— ⚠ **单次观测，未稳定复现**（第三轮未命中，走整份解码 `2079ms`）。**不得当作稳定收益引用** |
 | 三条 P0 归零 | 三轮累计：`SFP-PACKED-FAILED-NO-FALLBACK=0`、`RANGE-ERROR=0`、`WRITEGUARD-REJECT empty-content=0` √ |
-| 计数器 | `blockReads=0`、`prepareNodeBodyReads=0`（真机）√ |
+| 计数器 | `prepareNodeBodyReads=0`（真机）√；`blockReads` **已删除**（说明见 `CHANGELOG.md`：`c2534b8` 删死计数；当时真机读数为 0） |
 | 0.3.0 适配 | `asar-require` 取宿主符号走通（`SFP-HOSTSYM-SOURCE=asar-require`）、`readEvents` 已接入、`fromData` 通道已落地（`WINDOW-FAST-RESTORE-ARMED` 可见）√ |
 
 ### B. 代码已改 + 五方静态审查 0（**不是**真机通过）
 
-- `blockReads` / `prepareNodeBodyReads` 相关块读删除与 20k 次正文读消除。
+- 块读删除与 20k 次正文读消除（`blockReads` 计数本身**已删除**，说明见 `CHANGELOG.md`）。
 - `542d98a`：16 个新增计数补入 WINDOW 周期清零块（统一 delta 口径），修掉 `sparseReqs=8540`
   与 `packedFetchBlocks=0` 同框矛盾。**注意：`sparseReqs=8540` 本身是历史累计口径的读数
   （清零块漏归零所致），不是当前 delta；delta 是否一致真机尚未复测 → 本条按「已改未验」记。**

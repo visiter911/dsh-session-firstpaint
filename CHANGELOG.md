@@ -14,7 +14,7 @@
 | # | commit(s) | 改了什么 | 证据等级 |
 |---|---|---|---|
 | 1 | `7dd024f` | 十路并行修复合并：窗口边界、信封标记 `__sfpShell` 全量撤销、写守卫分层、`tail-read`、`prefetch` 键、`history-cap`、`title-fast`、`fast-load` 栅栏、`query-fast` 归账、`slim` 指纹 | **已改未验** |
-| 2 | `3576a0d` `202e69d` | 码表 `diag-codes` 重生成（730 → 785 槽位），`--check PASS` | **已改未验**（`--check` 是静态校验，非真机） |
+| 2 | `3576a0d` `202e69d` | 码表 `diag-codes` 重生成（730 → **791 槽位**，`--check PASS`（2026-12-14 重建）） | **已改未验**（`--check` 是静态校验，非真机） |
 | 3 | `8deac74` `a29db7b` | `headerOnly` 两段式/三条件闸门（signature/栈帧/白名单），无已证调用方时恒 `full`；冷路径 `stat → coldLogMemo` 复用（零解码） | **已改未验** |
 | 4 | `9374242` | 读面无载荷事件（`command/run.args=""`）取不到时按原样放行；**有载荷仍 fail-closed** | **已改未验**（注释引 `session-86cab85f`，本轮未复测） |
 | 5 | `e10bafe` | 写盘/fork：父文件探测兜底 + `degrade` 逐 seq 判 | **已改未验**（提交标题自述未真机验证） |
@@ -50,6 +50,34 @@ B/C/D 的自动化驱动被宿主鉴权链阻断（HTTP/WS 需配对客户端，
 
 `c6fe563f`（100,975 事件 / 259.52 MB JSON）**已被 DSH 轮转删除，不可复现**；
 所有以它为分母/分子的历史数字（574.82 MB、`boundary ≈ 94,765` 等）仅作留档，**不是当前基线**。
+
+## 2026-12-14（第二轮审计修复，未发布）
+
+**Not released.** 承接上一节（覆盖到 `542d98a`），本节补记其后的审计修复。
+证据等级沿用上一节定义（**真机已验证 / 已改未验 / 未验证**）。
+
+| # | commit | 改了什么 | 证据等级 |
+|---|---|---|---|
+| 1 | `c2534b8` | 补回 `readEventsV030` 外层 `let`（0.2.2 形态不再 `ReferenceError`）；**删除死计数** `blockReads` / `sparseRunsCoalesced` | **已改未验** |
+| 2 | `0816f60` | `surface-body` 补回 `lo`/`hi`/`slices` 与 `hit === undefined` 判空（issue #13 第 1 条） | **已改未验** |
+| 3 | `4118473` `19eb41b` | empty-content 三态判定；`repair` skipped 死分支；空 `user/message` 拒写 | **已改未验** |
+| 4 | `5af7eb1` | `profile` 默认配置下 read 也采样调用方（8 帧上限）+ `route=`/`reason=` 标注 | **已改未验** |
+| 5 | `ee71823` | `test.mjs` memo 夹具同步视图 API（`dev-107` 上 105 通过 / 0 失败 / 跳过 1） | **已改未验**（探针结果，非真机） |
+| 6 | `9a4ad7a` | #14 第 1 条：`source-self-shelled` 八条件放行 | **已改未验** |
+| 7 | `94f8e1c` | 甲：0.3.0 packed 接管前窗口 precheck（fail-open + `windowSkippedBy`） | **已改未验** |
+| 8 | `9f114ad` | #14 第 2 条：失败收据终态拒写并透传 `reason`/`seqs` | **已改未验** |
+| 9 | `02ea161` | #15 第 3 条：`inheritedEventCount` 透传 | **已改未验** |
+| 10 | `615928f` | #15 第 1/2 条：放行判据只看**显式骨架标记**；元数据空读精确相等；复现三条 `ok:true`、空块 `reads=1` | **已改未验** |
+| 11 | `363691f` | 审计 #3/#5：共享 `normalizeSliceBounds`、`resize` 夹紧 `baseLen`、**删除** `allowShellViolations` | **已改未验** |
+| 12 | `a5a33b5` | 审计 #2/#4：`title-fast` 类数组判定；memo tail 入账 + 失配先淘汰 | **已改未验** |
+| 13 | `9906869` | 审计 #1/#7：`worthEvicting` R2 语义、拆日志闩锁、`emptyMessage` 口径 | **已改未验** |
+| 14 | `459d571` | 码表 `--write` 重建 **791 槽位**（audit 后码表归零）+ `--refresh-codes` 27 枚；`--check PASS` | **已改未验**（`--check` 是静态校验，非真机） |
+
+**注**：
+- 本节 14 条**全部**是「已改未验」——审计修复尚无真机复测；上一节 A 段的真机结论（三条 P0 归零、
+  `prepareNodeBodyReads=0` 等）**保持不变**，不被本节取代。
+- `blockReads` 与 `allowShellViolations` 两个计数/开关已在 `c2534b8` / `363691f` **删除**；
+  早前文档里对它们的表述一律按「已删除」读。
 
 ## Unreleased (2026-12-08)
 
