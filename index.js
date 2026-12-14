@@ -4428,6 +4428,15 @@ export function apply(ctx, config) {
           // 早先这里在「整批复检无壳」时 `return events`，等于把回补失败的批次
           // 直接交给宿主原实现去写 —— 那就是「直通」，而且回补失败本身已经说明
           // 我们拿不到完整真身。现在一律拒绝：先打日志（带 offender 与原因），再抛错。
+          //
+          // ## issue #14 第 2 条（2026-12-14）：`ok:false` **必须在这里就抛**
+          //
+          // 旧实现：`if (fixed.ok === false)` 只打日志、不抛；随后走 `:4431` 的整批复检，
+          // 若原批次里**没有强壳**（`remaining === undefined`）就落到下面「收据成功」段，
+          // 最终在 `:4462` 抛出 **`回补收据 ok:true 但 events 不是数组`** —— 把 `ok:false`
+          // 的失败收据误报成 `ok:true` 缺 events，且 `fixed.reason` / `fixed.seqs` 全丢。
+          // 现在：`!receiptOk` 是**终态**（本批一定拒写），在打完全部诊断后立即抛；
+          // 文案按形态分开（`ok:false` → `rehydrate-failed reason=… seqs=…`；其余 → `no-receipt`）。
           const scanLegit = findFirstShellSkippingLegitEmpty(events, sessionId)
           if (scanLegit.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegit.legitEmptySeqs)
           const remaining = scanLegit.shell
@@ -4446,31 +4455,38 @@ export function apply(ctx, config) {
               + `拒绝写盘（不回落宿主原实现）；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
             )
           }
-          // ## 走到这里 = 收据成功、整批复检无壳 → **按原批次写盘**
+          // ## `!receiptOk` 是**终态**：到这里一定拒写（issue #14 第 2 条）
           //
-          // ⚠️ W1 修复后，这一段**不再**是「`rehydrateForWrite` 没源」的兜底：
-          // 没源 / 没收据 / `ok:false` 都在上面被拒。到这里只有两种情形：
-          //   1. `{ ok:true, skipped:true }`：确实没有需要回补的壳（真身批次）；
-          //   2. `{ ok:true, events }` 但`fixed.events` 与输入相同（无需改写）。
-          // 「content 全是空文本块」的合法真身由 `findFirstShellSkippingLegitEmpty`
-          // 判成 legit → 不进 `remaining`，也不会被上面的拒写拦住。
-          // 判据：只有强证据（合成 id / time=0 / assistant 缺 provider-model /
-          // 标记 / 空 content / 空 arguments / 列存区间）才走到上面的 throw。
-          diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-REPAIR', sessionId, undefined, 'repair')) //#FSP:33D9F
-          // （issue #13 第 2 条：这里原来的 `if (fixed?.skipped === true) return events`
-          //   死代码已上移到 `candidate` 的构造处；本分支现在只处理「真的没有批次」。）
-          if (!Array.isArray(candidate)) {
-            // 收据自称成功却没给数组：与"没有收据"同档，拒绝（不许把 undefined 当批次写）。
-            diag( //#FSP:33EEF
-              `WRITEGUARD-REJECT id=${sessionId} reason=ok-without-events batch=${batch}`
-              + '（收据 ok:true 但 events 不是数组：拒绝写盘）',
+          // 旧实现从 `remaining === undefined` 一路落到这里，还打出
+          // `SFP-WRITE-REHYDRATE-NO-REPAIR` 与 `reason=ok-without-events`：
+          // 对 `ok:false` 的收据来说两条都是**误报**（它既不是「无需回补」，
+          // 也不是「ok:true 缺 events」）。现在按收据形态分开抛，并透传原因。
+          if (fixed.ok === false) {
+            // `ok:false` = **显式失败收据**：透传 `reason` 与受影响 seq（前 8 条）。
+            const failSeqs = Array.isArray(fixed.seqs)
+              ? fixed.seqs.slice(0, 8).map((seq) => String(seq)).join(',')
+              : 'none'
+            const failCount = Array.isArray(fixed.seqs) ? fixed.seqs.length : -1
+            diag( //#FSP:33D9E
+              `WRITEGUARD-REHYDRATE-FAILED id=${sessionId} reason=${String(fixed.reason)}`
+              + ` seqs=[${failSeqs}] seqCount=${failCount}`
+              + ` batch=${batch} offenders=[${offenders.join(',')}]`
+              + '（回补显式失败收据 ok:false：拒绝写盘，不回落宿主原实现）',
             )
-            throw new Error( //#FSP:33FC5
-              `[session-firstpaint index.js persistBatch/materialize · repair] 回补收据 ok:true 但 events 不是数组`
-              + `（session "${sessionId}", batch=${batch}）：拒绝写盘`,
+            throw new Error( //#FSP:33FC6
+              `[session-firstpaint index.js persistBatch/materialize · repair] 回补失败（rehydrate-failed）`
+              + ` for session "${sessionId}" reason=${String(fixed.reason)}`
+              + ` seqs=[${failSeqs}]${failCount > 8 ? '…' : ''}`
+              + ` batch=${batch}：拒绝写盘（不回落宿主原实现）`,
             )
           }
-          return candidate
+          // 非 `ok:false` 的 `!receiptOk`：没有可用收据（`undefined`/非对象/缺 `ok`/
+          // `ok:true` 但既无 `events` 也无 `skipped`）。同样终态拒写，独立文案。
+          diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-RECEIPT', sessionId, undefined, 'repair')) //#FSP:33D9F
+          throw new Error( //#FSP:33FC5
+            `[session-firstpaint index.js persistBatch/materialize · repair] 回补没有返回成功收据`
+            + `（session "${sessionId}", batch=${batch}, receipt=${rawFixed === null ? 'null' : typeof rawFixed}, ok=${String(fixed.ok)}）：拒绝写盘`,
+          )
         }
         // ③ 回补「成功」也要整批复检（写前硬闸门）。
         //
