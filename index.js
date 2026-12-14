@@ -2746,6 +2746,17 @@ const GUARD_MESSAGE_TYPES = new Set([
 ])
 
 /**
+ * issue #13 第 3 条（2026-12-14）：**允许合法空正文**的消息类型（`isLegitEmptyWithoutShellEvidence` 专用）。
+ *
+ * 只有三类：实测源文件里确实存在 `data:{}` / `content: []` 的真身（见 `shell-shape.js:488-492`）。
+ * `user/message` **不在此列** —— 宿主不允许空用户正文（`empty_message_content` 400），
+ * 空 `content: []` 只可能是我们自己的壳化产物。`tool/result` 也不在（它的空正文另有判定）。
+ */
+const LEGIT_EMPTY_ALLOWED_TYPES = new Set([
+  'system/message', 'developer/message', 'assistant/message',
+])
+
+/**
  * 找 `persistBatch` 的挂载点（写盘守卫要包在那个对象上）。
  *
  * **根因修复**：早先只遍历 `Object.getPrototypeOf(target)` 原型链，遇到代理
@@ -2915,7 +2926,27 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
     shellReasonStats.emptyContentAllowed += 1
   }
   const type = event.type
-  if (GUARD_MESSAGE_TYPES.has(type)) return messageBodyEmpty(event)
+  // ## issue #13 第 3 条（2026-12-14）：`user/message` 的**空正文不放行**
+  //
+  // 旧实现用 `GUARD_MESSAGE_TYPES`（`:2745`，含 `'user/message'`）统一放行 —— 于是
+  // `content: []` 的 `user/message` 被当成「合法空正文」写进磁盘。宿主契约**不允许**
+  // 空 user 正文（`deriveMessages` 后请求体必然 `empty_message_content` 400），
+  // 它只可能来自我们自己的壳化/瘦身。
+  // 现在只对**允许合法空**的三类放行（实测源文件里确实存在 `data:{}` 的真身）：
+  //   `system/message` / `developer/message` / `assistant/message`（`shell-shape.js:488-492` 的裁定）。
+  // ⚠ `GUARD_MESSAGE_TYPES` 在其它分支（`:2994`/`:3421`）的用途**保持不变**，只收窄本函数。
+  if (LEGIT_EMPTY_ALLOWED_TYPES.has(type)) return messageBodyEmpty(event)
+  if (type === 'user/message' && messageBodyEmpty(event)) {
+    shellReasonStats.emptyUserMessageRejected += 1
+    if (!emptyUserMessageLogged) {
+      emptyUserMessageLogged = true
+      diag( //#FSP:20900
+        `SFP-WRITE-EMPTY-USER-REJECT id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
+        + ' at=index.js:isLegitEmptyWithoutShellEvidence（空 user/message 不放行：宿主不允许空用户正文，只能是壳）',
+      )
+    }
+    return false
+  }
   // `tool/call` 的**空 `arguments`** 不在本判据内放行：
   // 宿主契约里无参工具的 `arguments` 是 `'{}'`（非空），空串只可能是壳（见 `toolArgumentsEmpty` 注释）。
   return false
@@ -2957,6 +2988,8 @@ export function findFirstShellSkippingLegitEmpty(events, sessionId) {
 let legitEmptyPassed = 0
 /** `SFP-WRITE-LEGIT-EMPTY-INDEX` 只打一次（避免每批刷屏）。 */
 let legitEmptyIndexLogged = false
+/** issue #13 第 3 条：`SFP-WRITE-EMPTY-USER-REJECT` 只打一次。 */
+let emptyUserMessageLogged = false
 
 /**
  * 打一次「合法空正文已放行」的收据（`findFirstShellSkippingLegitEmpty` 的两个消费点共用）。
@@ -3328,6 +3361,8 @@ const shellReasonStats = {
   emptyContentAllowed: 0,
   /** 同场景但 `known-real` / `unknown`（判不了） → 仍判壳。 */
   emptyContentRejected: 0,
+  /** issue #13 第 3 条：空 `user/message` 被拒（宿主不允许空用户正文）。 */
+  emptyUserMessageRejected: 0,
 }
 
 /**
@@ -4310,6 +4345,19 @@ export function apply(ctx, config) {
         // ============================================================
         // 契约 2：`ok:true` 必须带 `events` 数组；契约 3：`ok:true, skipped:true` 表示「确实无壳」。
         const receiptOk = fixed.ok === true && (Array.isArray(fixed.events) || fixed.skipped === true)
+        // ## issue #13 第 2 条（2026-12-14）：`skipped` 分支曾是**死代码**
+        //
+        // 旧代码把 `if (fixed?.skipped === true) return events` 写在下面这个
+        // `if (!receiptOk)` 块里 —— 但 `receiptOk === fixed.ok === true && (Array.isArray
+        // (fixed.events) || fixed.skipped === true)`，能进来说明 `fixed.ok` **不是** `true`；
+        // 而该分支里 `ok === true` 的路径只会走 `return fixed.events` 或 throw，
+        // **永远到不了** `skipped` 那行。于是 `{ok:true, skipped:true}` 落到
+        // `findFirstShellSkippingLegitEmpty(fixed.events === undefined)` → 返回
+        // `{shell:undefined}` → `return fixed.events` = **undefined**（把 undefined 当批次）。
+        //
+        // 现在：**先**统一出 `candidate`（skipped 用原批次，否则用回补后的数组），
+        // 之后所有失败分支与整批复检都只看 `candidate`，不再分叉。
+        const candidate = fixed.ok === true && fixed.skipped === true ? events : fixed.events
         if (!receiptOk) {
           // 显式失败契约（2026-12-08 / 2026-12-13）：`{ ok:false, reason, id, seqs }`
           // 携带精确原因；没有收据（undefined 等）单列为 `no-receipt`，先落日志再拒绝。
@@ -4409,8 +4457,9 @@ export function apply(ctx, config) {
           // 判据：只有强证据（合成 id / time=0 / assistant 缺 provider-model /
           // 标记 / 空 content / 空 arguments / 列存区间）才走到上面的 throw。
           diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-REPAIR', sessionId, undefined, 'repair')) //#FSP:33D9F
-          if (fixed?.skipped === true) return events
-          if (!Array.isArray(fixed.events)) {
+          // （issue #13 第 2 条：这里原来的 `if (fixed?.skipped === true) return events`
+          //   死代码已上移到 `candidate` 的构造处；本分支现在只处理「真的没有批次」。）
+          if (!Array.isArray(candidate)) {
             // 收据自称成功却没给数组：与"没有收据"同档，拒绝（不许把 undefined 当批次写）。
             diag( //#FSP:33EEF
               `WRITEGUARD-REJECT id=${sessionId} reason=ok-without-events batch=${batch}`
@@ -4421,7 +4470,7 @@ export function apply(ctx, config) {
               + `（session "${sessionId}", batch=${batch}）：拒绝写盘`,
             )
           }
-          return fixed.events
+          return candidate
         }
         // ③ 回补「成功」也要整批复检（写前硬闸门）。
         //
@@ -4429,14 +4478,17 @@ export function apply(ctx, config) {
         // `arguments` 被清空的那类骨架不满足它的 `looksMinimalEvent`（判据看
         // `data` 键数，不看 `arguments`），于是根本不会去回补 → 空 arguments
         // 原样落盘。磁盘上永远不许出现壳事件，这里再拦一次才交给底层写。
-        const scanLegitFixed = findFirstShellSkippingLegitEmpty(fixed.events, sessionId)
+        // 整批复检只看 `candidate`（skipped 时即原批次；否则回补后的数组）。
+        // 这是 issue #13 第 2 条的**正确落点**：原来这里写死了 `fixed.events`，
+        // 而 `skipped` 收据没有 `events` → 扫描空数组 → 最终 `return undefined`。
+        const scanLegitFixed = findFirstShellSkippingLegitEmpty(candidate, sessionId)
         if (scanLegitFixed.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegitFixed.legitEmptySeqs)
         const remaining = scanLegitFixed.shell
         if (remaining !== undefined) {
           diag( //#FSP:343F6
             `WRITEGUARD-REJECT id=${sessionId} firstBadSeq=${String(remaining.seq)}`
             + ` firstBadType=${String(remaining.type)} reason=${remaining.reason}`
-            + ` batch=${Array.isArray(fixed.events) ? fixed.events.length : -1}`
+            + ` batch=${Array.isArray(candidate) ? candidate.length : -1}`
             + '（回补后整批复检仍含壳，拒绝写盘）',
           )
           diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:3455D
@@ -4446,7 +4498,7 @@ export function apply(ctx, config) {
             + `；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
           )
         }
-        return fixed.events
+        return candidate
       }
       /**
        * 写前预检：对**即将交给底层写盘的那个数组**统计空正文（不是中间产物）。
