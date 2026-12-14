@@ -2121,6 +2121,8 @@ const burst = {
   supersededRetries: 0,
   /** R2（2026-12-13）：被取代的流待命到 60 s 硬上限、强制 finish 的次数。 */
   supersededHoldTimedOut: 0,
+  /** 审计 #1（2026-12-14）：旧流被顶掉时**客户端已自行 abort**（= 用户取消）的次数。 */
+  supersededClientAborted: 0,
   firstMsSum: 0,
   firstMsMax: 0,
   firstMsCount: 0,
@@ -2264,6 +2266,7 @@ function flushBurst() {
   burst.cancelled = 0
   burst.supersededRetries = 0
   burst.supersededHoldTimedOut = 0
+  burst.supersededClientAborted = 0
   burst.firstMsSum = 0
   burst.firstMsMax = 0
   burst.firstMsCount = 0
@@ -2432,10 +2435,26 @@ function installPatch(ctx, config, prefetch) {
     // 昂贵解码照样被中止。
     if (sessionId !== undefined) {
       const previous = activeOpen
+      // ## 审计 #1（2026-12-14）：条件写反 —— 「被取代」要求客户端**没**放弃
+      //
+      // 旧实现第三条件是 `previous.clientSignal?.aborted === true`，与下面 `:2450-2451`
+      // 的注释**语义相反**：真正「被新会话顶掉、但客户端仍在等」的旧流（`clientSignal`
+      // **没有** abort）**进不来**这个分支，取代信号不生效；而能进来的都是客户端自己
+      // 已放弃的流 —— 那时 `signal.aborted === true`，`holdOpenUntilClientAborts` 首行
+      //（`:2179` `if (… || signal.aborted === true) return`）即返回，于是
+      // `HOLD_OPEN_MAX_MS`(60 s) 与 `supersededHoldTimedOut` **不可达**。
+      //
+      // 现在分三档（按注释意图 R2）：
+      //   - 客户端**已** abort → 普通用户取消：只计数 `cancelled`，**不**计入 superseded、
+      //     **不**调 holdOpen（abort 会让 followBody 在 `aborted()` 处正常结束）；
+      //   - 客户端**没** abort 且（未 settled / 冷开）→ **被取代**：`retry: true` 语义，
+      //     保持流开放并进入待命（60 s 硬上限此刻**可达**）；
+      //   - 其余（同会话 / 已 settled 的热开）→ 不动。
+      const previousAborted = previous !== undefined && previous.clientSignal?.aborted === true
       const worthEvicting = previous !== undefined
         && previous.sessionId !== sessionId
         && previous.controller.signal.aborted === false
-        && previous.clientSignal?.aborted === true
+        && previous.clientSignal?.aborted !== true
         && (previous.settled === false || previous.cold === true)
       if (worthEvicting) {
         // ## R2（2026-12-13）：「被取代」不再折成终态「取消」
@@ -2447,10 +2466,12 @@ function installPatch(ctx, config, prefetch) {
         // 眼里完全同形：用户以为是自己点了取消，其实是被同一控制器的另一条 open 顶掉。
         //
         // 现在把两种原因分开：
-        //   - `previous.clientSignal.aborted === true`（客户端自己放弃）→ abort，即用户取消；
-        //   - 这里的 `worthEvicting` 已经**要求**客户端没 abort，所以「被取代」时改为
-        //     `retry: true` —— 让 followBody 抛`superseded 重试`信号，**不**结束成 done；
-        //     宿主按「可重试失败」处理，客户端重连并拿到新的开放流（符合宿主契约）。
+        //   - `worthEvicting` **要求**客户端没 abort（`clientSignal?.aborted !== true`）
+        //     ⇒ 本分支只处理「**被取代**」，不是用户取消；
+        //   - 于是这里走 `retry: true` 语义：`previous.controller.abort(SupersededError)`，
+        //     下游 `followBody` 识别为 superseded（`stopForSuperseded()`），
+        //     **不**结束成 done，而是进入待命（`holdOpenUntilClientAborts`）；
+        //   - 客户端**自己** abort 的情况在下面 `previousAborted` 分支单列，只计 cancelled。
         //
         // ## 观测面（本机无法证明客户端行为，只能给出可复现的计数/日志）
         // 计数 `burst.supersededRetries` + 行 `SFP-FOLLOW-SUPERSEDED-RETRY`（首条全量、
@@ -2466,6 +2487,16 @@ function installPatch(ctx, config, prefetch) {
           )
         }
         previous.controller.abort(new SupersededError(`superseded by another session open: ${sessionId}`))
+      } else if (previousAborted && previous.controller.signal.aborted === false) {
+        // ## 审计 #1：客户端**已** abort（用户取消）→ 单列为普通 cancelled
+        //
+        // 旧实现把它和「被取代」混在同一分支：既计 `supersededRetries`，又调
+        // `holdOpenUntilClientAborts`（而后者首行就因 `signal.aborted === true` 返回），
+        // 结果 `supersededHoldTimedOut` 永远不可达。现在只计 cancelled，
+        // 并**仍然** abort 旧控制器（让它的后台工作停下，语义与用户取消一致）。
+        noteFire('cancelled')
+        burst.supersededClientAborted = (burst.supersededClientAborted ?? 0) + 1
+        previous.controller.abort()
       }
       const controller = new AbortController()
       const entry = { sessionId, controller, cold, settled: false, clientSignal: signal }
@@ -2899,8 +2930,10 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
       && Number.isSafeInteger(hint.prefixLength) && hint.prefixLength > 0
       && typeof event.seq === 'number' && event.seq < hint.prefixLength
     if (inPrefix) {
-      if (!weakShellGuardLogged) {
-        weakShellGuardLogged = true
+      // 审计 #7.1（2026-12-14）：与 `SFP-WRITE-WEAK-NOT-KNOWN-EMPTY` **各自独立**的只打一次闩锁。
+      // 旧实现共用一个 `weakShellGuardLogged`，先命中哪个就把另一个的日志**永久吞掉**。
+      if (!weakShellInPrefixLogged) {
+        weakShellInPrefixLogged = true
         diag( //#FSP:208EE
           `SFP-WRITE-WEAK-SHELL-GUARD id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
           + ` weak=[${weak.slice(0, 4).join(',')}] prefixLength=${hint.prefixLength}`
@@ -2913,8 +2946,8 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
     // 不在壳化区间：只有**三态判定为确定空正文**才放行，其余（known-real / unknown）仍判壳。
     if (payloadSurfaceOf(event) !== PAYLOAD_SURFACE_KNOWN_EMPTY) {
       shellReasonStats.emptyContentRejected += 1
-      if (!weakShellGuardLogged) {
-        weakShellGuardLogged = true
+      if (!weakShellNotKnownEmptyLogged) {
+        weakShellNotKnownEmptyLogged = true
         diag( //#FSP:208EF
           `SFP-WRITE-WEAK-NOT-KNOWN-EMPTY id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
           + ` type=${String(event.type)} surface=${String(payloadSurfaceOf(event))}`
@@ -2952,8 +2985,10 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
   return false
 }
 
-/** `SFP-WRITE-WEAK-SHELL-GUARD` 只打一次。 */
-let weakShellGuardLogged = false
+/** `SFP-WRITE-WEAK-SHELL-GUARD`（弱证据落在前缀区间）只打一次。 */
+let weakShellInPrefixLogged = false
+/** `SFP-WRITE-WEAK-NOT-KNOWN-EMPTY`（不在前缀但载荷面判不了）只打一次。 */
+let weakShellNotKnownEmptyLogged = false
 
 /**
  * 整批复检：找出第一条**真壳**，同时收集可放行的合法空正文 seq。
@@ -4413,14 +4448,24 @@ export function apply(ctx, config) {
           // `.107` 教训：早先把 permission/preset、sandbox/mode、approval/policy、turn/start、step/start
           // 这些**结构事件**也算成"空正文"（count=36604），于是整批被误判非法、误拒。
           // 结构事件本来就没有正文，必须分开计数、且不参与闸门判定。
+          // ## 审计 #7.2（2026-12-14）：与 `preflightOf` **统一口径**
+          //
+          // 旧实现把 `system/message` / `developer/message` 也算进 `emptyMessage`，
+          // 而 `preflightOf`(`:4567-4575`) 只算 `user` / `assistant` / `tool/result` ——
+          // 于是同一个批次在两行 diag 里给出**不同**的 emptyMessage，对账时必然对不上。
+          // 现在与 preflight 一致：这两类**不计入** `emptyMessage`；它们的空正文另有独立计数
+          // `emptyLegitOptional`（合法允许空、且不参与闸门），并明确**不算** structural。
           let emptyMessage = 0
           let emptyToolCall = 0
+          let emptyLegitOptional = 0
           let structural = 0
           for (const event of events) {
             if (event === null || typeof event !== 'object') continue
             const type = event.type
-            if (type === 'user/message' || type === 'system/message' || type === 'developer/message'
-              || type === 'assistant/message' || type === 'tool/result') {
+            if (type === 'system/message' || type === 'developer/message') {
+              const content = event.data?.message?.content
+              if (!Array.isArray(content) || content.length === 0) emptyLegitOptional += 1
+            } else if (type === 'user/message' || type === 'assistant/message' || type === 'tool/result') {
               const content = type === 'user/message' ? event.data?.content : event.data?.message?.content
               if (!Array.isArray(content) || content.length === 0) emptyMessage += 1
             } else if (type === 'tool/call') {
@@ -4434,7 +4479,8 @@ export function apply(ctx, config) {
           }
           diag( //#FSP:332E6
             `WRITEGUARD-EMPTY-BODY id=${sessionId} emptyMessage=${emptyMessage}`
-            + ` emptyToolCall=${emptyToolCall} structural=${structural} batch=${events.length}`,
+            + ` emptyToolCall=${emptyToolCall} emptyLegitOptional=${emptyLegitOptional}`
+            + ` structural=${structural} batch=${events.length}`,
           )
           // ## 不许回落宿主原实现（规则 ①）
           //
