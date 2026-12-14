@@ -4303,7 +4303,7 @@ export function apply(ctx, config) {
       }
 
       /** 从批次里修掉骨架；补不到就整批复检，仍不行就拒绝（**绝不回落宿主原实现**）。 */
-      const repair = (header, events, isMaterialized) => {
+      const repair = (header, events, isMaterialized, inheritedEventCount) => {
         const sessionId = header?.id
         const batch = Array.isArray(events) ? events.length : -1
         // ① 句柄是**安装期常量**（上面已确认 `rehydrateForWrite` 存在），所以这里
@@ -4322,7 +4322,20 @@ export function apply(ctx, config) {
         // `SessionStore.fork()` 传的 meta 只有 `cwd` 和 `isSeeded`，
         // 不含 `parentSession`（实测 `B.header.parentSession === undefined`）。
         // 所以这里没有可用的父 id，靠骨架自带的 `skeletonSourceOf` 就够了。
-        const rawFixed = handle.rehydrateForWrite(sessionId, events, { isMaterialized: isMaterialized === true })
+        // ## issue #15 第 3 条（2026-12-14）：**透传继承段长度**
+        //
+        // 旧实现只传 `{ isMaterialized }`，而 `windowed-log.rehydrateForWrite` 的新分支
+        // 读 `options.inheritedEventCount`（缺失按 0）→ 继承段判据（`seq < inheritedCount`
+        // 属于父会话、必须按父文件回盘）**整条失效**，继承前缀被当成子会话自有 seq。
+        //
+        // 这里传的 `inheritedEventCount` 就是 `persistBatch`(`:4821`)/`materialize`(`:4841`)
+        // 归一化后的那个值 —— 同一个变量还直接交给宿主 `originalPersistBatch2.call(...)`
+        // (`:4825`) / `originalMaterialize2.call(...)`(`:4844`)，所以它与宿主 `Session.
+        // inheritedEventCount` **同源同值**（宿主 `toHeaderLine` 也是 `?? 0`）。
+        const rawFixed = handle.rehydrateForWrite(sessionId, events, {
+          isMaterialized: isMaterialized === true,
+          inheritedEventCount: typeof inheritedEventCount === 'number' ? inheritedEventCount : 0,
+        })
         // 只读一次收据：fixed 一律是安全对象（undefined/null/非对象都归一成 {}），
         // 这样下面任何一处 fixed.events 都不会自己抛 TypeError（把「拒绝」变成「崩溃」）。
         const fixed = rawFixed !== null && typeof rawFixed === 'object' ? rawFixed : {}
@@ -4819,7 +4832,7 @@ export function apply(ctx, config) {
         // 继承段长度先归一化：宿主合法缺省（undefined/null → 0，与 toHeaderLine 的 `?? 0` 同口径），
         // 只有非法值才会抛（非法值在宿主侧不会报错、只会写错继承段）。
         const inherited = normalizedInheritedEventCount(header?.id, inheritedEventCount, 'persistBatch')
-        const fixed = repair(header, events, isMaterialized)
+        const fixed = repair(header, events, isMaterialized, inherited)
         if (typeof header?.id === 'string') preflightOf(header.id, fixed)
         const result = await originalPersistBatch2.call(
           this, header, fixed, isMaterialized, inherited,
@@ -4839,7 +4852,7 @@ export function apply(ctx, config) {
       async function materialize(meta, inheritedEventCount, events) {
         // 整份首次落盘：不许裁剪（isMaterialized === false）。继承段长度同样先归一化。
         const inherited = normalizedInheritedEventCount(meta?.id, inheritedEventCount, 'materialize')
-        const fixed = repair(meta, events, false)
+        const fixed = repair(meta, events, false, inherited)
         if (typeof meta?.id === 'string') preflightOf(meta.id, fixed)
         const result = await originalMaterialize2.call(this, meta, inherited, fixed)
         // W3 (2026-12-13): 同 persistBatch —— 自检只出收据，绝不抛。
