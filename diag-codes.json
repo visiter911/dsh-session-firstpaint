@@ -4,8 +4,8 @@
   "slotFormat": "//#FSP:XXXXX",
   "files": {
     "index.js": {
-      "bytes": 253539,
-      "sha256": "5d5393b0b9a2fef26f277bcecc31e3aa7d0ac4f41c7a2c08a561113432060b90"
+      "bytes": 253832,
+      "sha256": "70779a78ea2b986197dd1884b7515a401afed846675570f2f42198aef9532eda"
     },
     "lib/base-seq.js": {
       "bytes": 6286,
@@ -161,7 +161,7 @@
     },
     "lib/windowed-log.js": {
       "bytes": 744551,
-      "sha256": "f2375d168c44d04b52bcae0418be3371a261f060ea6983647adffd5a888c3d03"
+      "sha256": "374a2858546f98afc8f714605c02f2aeba2db0b22a2a309d776b2b2b443f747e"
     },
     "lib/write-guard.js": {
       "bytes": 147025,
@@ -2653,677 +2653,677 @@
       "callee": "diag",
       "source": "diag( //#FSP:18FFC"
     },
-    "I1A142": {
+    "I1A267": {
       "file": "index.js",
-      "byteOffset": 106818,
-      "line": 2354,
-      "slotLine": 2354,
+      "byteOffset": 107111,
+      "line": 2357,
+      "slotLine": 2357,
       "column": 5,
       "function": "refillSnapshotBodies",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1A142"
+      "source": "diag( //#FSP:1A267"
     },
-    "I1BE25": {
+    "I1BF4A": {
       "file": "index.js",
-      "byteOffset": 114213,
-      "line": 2483,
-      "slotLine": 2483,
+      "byteOffset": 114506,
+      "line": 2486,
+      "slotLine": 2486,
       "column": 11,
       "function": "installPatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1BE25"
+      "source": "diag( //#FSP:1BF4A"
     },
-    "I1D5C2": {
+    "I1D6E7": {
       "file": "index.js",
-      "byteOffset": 120258,
-      "line": 2597,
-      "slotLine": 2597,
+      "byteOffset": 120551,
+      "line": 2600,
+      "slotLine": 2600,
       "column": 7,
       "function": "stopForSuperseded",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`BEGIN ${sessionId} cold=true cap=${cap}`) //#FSP:1D5C2"
+      "source": "diag(`BEGIN ${sessionId} cold=true cap=${cap}`) //#FSP:1D6E7"
     },
-    "I1DAEB": {
+    "I1DC10": {
       "file": "index.js",
-      "byteOffset": 121579,
-      "line": 2618,
-      "slotLine": 2618,
+      "byteOffset": 121872,
+      "line": 2621,
+      "slotLine": 2621,
       "column": 11,
       "function": "stopForSuperseded",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`MISS tail-threw ${sessionId} ${String(error?.message ?? error)}`) //#FSP:1DAEB"
+      "source": "diag(`MISS tail-threw ${sessionId} ${String(error?.message ?? error)}`) //#FSP:1DC10"
     },
-    "I1DB4A": {
+    "I1DC6F": {
       "file": "index.js",
-      "byteOffset": 121674,
-      "line": 2619,
-      "slotLine": 2619,
+      "byteOffset": 121967,
+      "line": 2622,
+      "slotLine": 2622,
       "column": 11,
       "function": "stopForSuperseded",
       "kind": "throw",
-      "source": "throw error //#FSP:1DB4A"
+      "source": "throw error //#FSP:1DC6F"
     },
-    "I1DBBC": {
+    "I1DCE1": {
       "file": "index.js",
-      "byteOffset": 121788,
-      "line": 2622,
-      "slotLine": 2622,
+      "byteOffset": 122081,
+      "line": 2625,
+      "slotLine": 2625,
       "column": 9,
       "function": "stopForSuperseded",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`MISS tail-threw ${sessionId} ${String(error)}`) //#FSP:1DBBC"
+      "source": "diag(`MISS tail-threw ${sessionId} ${String(error)}`) //#FSP:1DCE1"
     },
-    "I1DF70": {
+    "I1E095": {
       "file": "index.js",
-      "byteOffset": 122736,
-      "line": 2645,
-      "slotLine": 2645,
+      "byteOffset": 123029,
+      "line": 2648,
+      "slotLine": 2648,
       "column": 11,
       "function": "startInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`MISS inner-start-failed ${sessionId} ${String(error)}`) //#FSP:1DF70"
+      "source": "diag(`MISS inner-start-failed ${sessionId} ${String(error)}`) //#FSP:1E095"
     },
-    "I1E06C": {
+    "I1E191": {
       "file": "index.js",
-      "byteOffset": 122988,
-      "line": 2654,
-      "slotLine": 2654,
+      "byteOffset": 123281,
+      "line": 2657,
+      "slotLine": 2657,
       "column": 9,
       "function": "startInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`) //#FSP:1E06C"
+      "source": "diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`) //#FSP:1E191"
     },
-    "I1E3C1": {
+    "I1E4E6": {
       "file": "index.js",
-      "byteOffset": 123841,
-      "line": 2666,
-      "slotLine": 2666,
+      "byteOffset": 124134,
+      "line": 2669,
+      "slotLine": 2669,
       "column": 9,
       "function": "startInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`) //#FSP:1E3C1"
+      "source": "diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`) //#FSP:1E4E6"
     },
-    "I1E4CB": {
+    "I1E5F0": {
       "file": "index.js",
-      "byteOffset": 124107,
-      "line": 2671,
-      "slotLine": 2671,
+      "byteOffset": 124400,
+      "line": 2674,
+      "slotLine": 2674,
       "column": 11,
       "function": "startInner",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:1E4CB"
+      "source": "diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:1E5F0"
     },
-    "I219EF": {
+    "I21B14": {
       "file": "index.js",
-      "byteOffset": 137711,
-      "line": 2937,
-      "slotLine": 2937,
+      "byteOffset": 138004,
+      "line": 2940,
+      "slotLine": 2940,
       "column": 9,
       "function": "isLegitEmptyWithoutShellEvidence",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:219EF"
+      "source": "diag( //#FSP:21B14"
     },
-    "I21CF5": {
+    "I21E1A": {
       "file": "index.js",
-      "byteOffset": 138485,
-      "line": 2951,
-      "slotLine": 2951,
+      "byteOffset": 138778,
+      "line": 2954,
+      "slotLine": 2954,
       "column": 9,
       "function": "isLegitEmptyWithoutShellEvidence",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:21CF5"
+      "source": "diag( //#FSP:21E1A"
     },
-    "I222D0": {
+    "I223F5": {
       "file": "index.js",
-      "byteOffset": 139984,
-      "line": 2976,
-      "slotLine": 2976,
+      "byteOffset": 140277,
+      "line": 2979,
+      "slotLine": 2979,
       "column": 7,
       "function": "isLegitEmptyWithoutShellEvidence",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:222D0"
+      "source": "diag( //#FSP:223F5"
     },
-    "I22DDA": {
+    "I22EFF": {
       "file": "index.js",
-      "byteOffset": 142810,
-      "line": 3039,
-      "slotLine": 3039,
+      "byteOffset": 143103,
+      "line": 3042,
+      "slotLine": 3042,
       "column": 3,
       "function": "logLegitEmptyIndex",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:22DDA"
+      "source": "diag( //#FSP:22EFF"
     },
-    "I23C9D": {
+    "I23DC2": {
       "file": "index.js",
-      "byteOffset": 146589,
-      "line": 3120,
-      "slotLine": 3120,
+      "byteOffset": 146882,
+      "line": 3123,
+      "slotLine": 3123,
       "column": 3,
       "function": "normalizedInheritedEventCount",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:23C9D"
+      "source": "throw new Error( //#FSP:23DC2"
     },
-    "I258CD": {
+    "I259F2": {
       "file": "index.js",
-      "byteOffset": 153805,
-      "line": 3266,
-      "slotLine": 3266,
+      "byteOffset": 154098,
+      "line": 3269,
+      "slotLine": 3269,
       "column": 5,
       "function": "reportPostcheckFailureOnRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:258CD"
+      "source": "diag( //#FSP:259F2"
     },
-    "I25FCC": {
+    "I260F1": {
       "file": "index.js",
-      "byteOffset": 155596,
-      "line": 3306,
-      "slotLine": 3306,
+      "byteOffset": 155889,
+      "line": 3309,
+      "slotLine": 3309,
       "column": 5,
       "function": "validateFirstPaintHeader",
       "kind": "throw",
-      "source": "throw error //#FSP:25FCC"
+      "source": "throw error //#FSP:260F1"
     },
-    "I2636C": {
+    "I26491": {
       "file": "index.js",
-      "byteOffset": 156524,
-      "line": 3328,
-      "slotLine": 3328,
+      "byteOffset": 156817,
+      "line": 3331,
+      "slotLine": 3331,
       "column": 5,
       "function": "validateFirstPaintHeader",
       "kind": "throw",
-      "source": "throw error //#FSP:2636C"
+      "source": "throw error //#FSP:26491"
     },
-    "I263CE": {
+    "I264F3": {
       "file": "index.js",
-      "byteOffset": 156622,
-      "line": 3332,
-      "slotLine": 3332,
+      "byteOffset": 156915,
+      "line": 3335,
+      "slotLine": 3335,
       "column": 5,
       "function": "validateFirstPaintHeader",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:263CE"
+      "source": "diag( //#FSP:264F3"
     },
-    "I27822": {
+    "I27947": {
       "file": "index.js",
-      "byteOffset": 161826,
-      "line": 3440,
-      "slotLine": 3440,
+      "byteOffset": 162119,
+      "line": 3443,
+      "slotLine": 3443,
       "column": 3,
       "function": "noteSuspectShellPayload",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-SHELL-PAYLOAD-SUSPECT",
-      "source": "diag(shellReasonLine('SFP-SHELL-PAYLOAD-SUSPECT', shellEventIdOf(event), event?.seq, 'shellReasonOf')) //#FSP:27822"
+      "source": "diag(shellReasonLine('SFP-SHELL-PAYLOAD-SUSPECT', shellEventIdOf(event), event?.seq, 'shellReasonOf')) //#FSP:27947"
     },
-    "I284B6": {
+    "I285DB": {
       "file": "index.js",
-      "byteOffset": 165046,
-      "line": 3507,
-      "slotLine": 3507,
+      "byteOffset": 165339,
+      "line": 3510,
+      "slotLine": 3510,
       "column": 7,
       "function": "shellReasonOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:284B6"
+      "source": "diag( //#FSP:285DB"
     },
-    "I29275": {
+    "I2939A": {
       "file": "index.js",
-      "byteOffset": 168565,
-      "line": 3581,
-      "slotLine": 3581,
+      "byteOffset": 168858,
+      "line": 3584,
+      "slotLine": 3584,
       "column": 7,
       "function": "disableWindowing",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:29275"
+      "source": "diag( //#FSP:2939A"
     },
-    "I293F2": {
+    "I29517": {
       "file": "index.js",
-      "byteOffset": 168946,
-      "line": 3591,
-      "slotLine": 3591,
+      "byteOffset": 169239,
+      "line": 3594,
+      "slotLine": 3594,
       "column": 7,
       "function": "disableWindowing",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:293F2"
+      "source": "throw new Error( //#FSP:29517"
     },
-    "I29557": {
+    "I2967C": {
       "file": "index.js",
-      "byteOffset": 169303,
-      "line": 3598,
-      "slotLine": 3598,
+      "byteOffset": 169596,
+      "line": 3601,
+      "slotLine": 3601,
       "column": 5,
       "function": "disableWindowing",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:29557"
+      "source": "diag( //#FSP:2967C"
     },
-    "I2FC98": {
+    "I2FDBD": {
       "file": "index.js",
-      "byteOffset": 195736,
-      "line": 4105,
-      "slotLine": 4105,
+      "byteOffset": 196029,
+      "line": 4108,
+      "slotLine": 4108,
       "column": 26,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`) //#FSP:2FC98"
+      "source": "if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`) //#FSP:2FDBD"
     },
-    "I2FF90": {
+    "I300B5": {
       "file": "index.js",
-      "byteOffset": 196496,
-      "line": 4121,
-      "slotLine": 4121,
+      "byteOffset": 196789,
+      "line": 4124,
+      "slotLine": 4124,
       "column": 13,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-READ-POSTCHECK-UNSUBSCRIBED",
-      "source": "diag('SFP-READ-POSTCHECK-UNSUBSCRIBED at=index.js:cleanup（session/live 读面钩子已解除）') //#FSP:2FF90"
+      "source": "diag('SFP-READ-POSTCHECK-UNSUBSCRIBED at=index.js:cleanup（session/live 读面钩子已解除）') //#FSP:300B5"
     },
-    "I3071C": {
+    "I30841": {
       "file": "index.js",
-      "byteOffset": 198428,
-      "line": 4157,
-      "slotLine": 4157,
+      "byteOffset": 198721,
+      "line": 4160,
+      "slotLine": 4160,
       "column": 5,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-HOSTSYM-SOURCE",
-      "source": "diag('SFP-HOSTSYM-SOURCE=' + hostSymbols030.source + ' hits=' + Object.keys(hostSymbols030.store).join(',') + ' at=index.js:probeHostSymbols030') //#FSP:3071C"
+      "source": "diag('SFP-HOSTSYM-SOURCE=' + hostSymbols030.source + ' hits=' + Object.keys(hostSymbols030.store).join(',') + ' at=index.js:probeHostSymbols030') //#FSP:30841"
     },
-    "I307CA": {
+    "I308EF": {
       "file": "index.js",
-      "byteOffset": 198602,
-      "line": 4159,
-      "slotLine": 4159,
+      "byteOffset": 198895,
+      "line": 4162,
+      "slotLine": 4162,
       "column": 5,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-HOSTSYM-UNREACHABLE",
-      "source": "diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:307CA"
+      "source": "diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:308EF"
     },
-    "I30AEC": {
+    "I30C11": {
       "file": "index.js",
-      "byteOffset": 199404,
-      "line": 4171,
-      "slotLine": 4171,
+      "byteOffset": 199697,
+      "line": 4174,
+      "slotLine": 4174,
       "column": 9,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-SKIP write-guard-unavailable（写盘守卫装不上：不装窗口化，session.log 保持真身）') //#FSP:30AEC"
+      "source": "diag('WINDOW-SKIP write-guard-unavailable（写盘守卫装不上：不装窗口化，session.log 保持真身）') //#FSP:30C11"
     },
-    "I317DF": {
+    "I31904": {
       "file": "index.js",
-      "byteOffset": 202719,
-      "line": 4216,
-      "slotLine": 4216,
+      "byteOffset": 203012,
+      "line": 4219,
+      "slotLine": 4219,
       "column": 9,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:317DF"
+      "source": "diag( //#FSP:31904"
     },
-    "I3209C": {
+    "I321C1": {
       "file": "index.js",
-      "byteOffset": 204956,
-      "line": 4255,
-      "slotLine": 4255,
+      "byteOffset": 205249,
+      "line": 4258,
+      "slotLine": 4258,
       "column": 9,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3209C"
+      "source": "diag( //#FSP:321C1"
     },
-    "I32981": {
+    "I32AA6": {
       "file": "index.js",
-      "byteOffset": 207233,
-      "line": 4292,
-      "slotLine": 4292,
+      "byteOffset": 207526,
+      "line": 4295,
+      "slotLine": 4295,
       "column": 11,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:32981"
+      "source": "diag( //#FSP:32AA6"
     },
-    "I32A73": {
+    "I32B98": {
       "file": "index.js",
-      "byteOffset": 207475,
-      "line": 4297,
-      "slotLine": 4297,
+      "byteOffset": 207768,
+      "line": 4300,
+      "slotLine": 4300,
       "column": 11,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:32A73"
+      "source": "diag( //#FSP:32B98"
     },
-    "I32C52": {
+    "I32D77": {
       "file": "index.js",
-      "byteOffset": 207954,
-      "line": 4309,
-      "slotLine": 4309,
+      "byteOffset": 208247,
+      "line": 4312,
+      "slotLine": 4312,
       "column": 9,
       "function": "registerDataClasses",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:32C52"
+      "source": "diag( //#FSP:32D77"
     },
-    "I33070": {
+    "I33195": {
       "file": "index.js",
-      "byteOffset": 209008,
-      "line": 4333,
-      "slotLine": 4333,
+      "byteOffset": 209301,
+      "line": 4336,
+      "slotLine": 4336,
       "column": 9,
       "function": "logNoIdThrottled",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:33070"
+      "source": "diag( //#FSP:33195"
     },
-    "I33527": {
+    "I3364C": {
       "file": "index.js",
-      "byteOffset": 210215,
-      "line": 4351,
-      "slotLine": 4351,
+      "byteOffset": 210508,
+      "line": 4354,
+      "slotLine": 4354,
       "column": 11,
       "function": "repair",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:33527"
+      "source": "throw new Error( //#FSP:3364C"
     },
-    "I34873": {
+    "I34998": {
       "file": "index.js",
-      "byteOffset": 215155,
-      "line": 4413,
-      "slotLine": 4413,
+      "byteOffset": 215448,
+      "line": 4416,
+      "slotLine": 4416,
       "column": 13,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:34873"
+      "source": "diag( //#FSP:34998"
     },
-    "I34A01": {
+    "I34B26": {
       "file": "index.js",
-      "byteOffset": 215553,
-      "line": 4420,
-      "slotLine": 4420,
+      "byteOffset": 215846,
+      "line": 4423,
+      "slotLine": 4423,
       "column": 13,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:34A01"
+      "source": "diag( //#FSP:34B26"
     },
-    "I35997": {
+    "I35ABC": {
       "file": "index.js",
-      "byteOffset": 219543,
-      "line": 4480,
-      "slotLine": 4480,
+      "byteOffset": 219836,
+      "line": 4483,
+      "slotLine": 4483,
       "column": 11,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:35997"
+      "source": "diag( //#FSP:35ABC"
     },
-    "I36076": {
+    "I3619B": {
       "file": "index.js",
-      "byteOffset": 221302,
-      "line": 4503,
-      "slotLine": 4503,
+      "byteOffset": 221595,
+      "line": 4506,
+      "slotLine": 4506,
       "column": 13,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:36076"
+      "source": "diag( //#FSP:3619B"
     },
-    "I36227": {
+    "I3634C": {
       "file": "index.js",
-      "byteOffset": 221735,
-      "line": 4510,
-      "slotLine": 4510,
+      "byteOffset": 222028,
+      "line": 4513,
+      "slotLine": 4513,
       "column": 13,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:36227"
+      "source": "diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:3634C"
     },
-    "I3628C": {
+    "I363B1": {
       "file": "index.js",
-      "byteOffset": 221836,
-      "line": 4511,
-      "slotLine": 4511,
+      "byteOffset": 222129,
+      "line": 4514,
+      "slotLine": 4514,
       "column": 13,
       "function": "repair",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:3628C"
+      "source": "throw new Error( //#FSP:363B1"
     },
-    "I3678D": {
+    "I368B2": {
       "file": "index.js",
-      "byteOffset": 223117,
-      "line": 4529,
-      "slotLine": 4529,
+      "byteOffset": 223410,
+      "line": 4532,
+      "slotLine": 4532,
       "column": 13,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3678D"
+      "source": "diag( //#FSP:368B2"
     },
-    "I368FB": {
+    "I36A20": {
       "file": "index.js",
-      "byteOffset": 223483,
-      "line": 4535,
-      "slotLine": 4535,
+      "byteOffset": 223776,
+      "line": 4538,
+      "slotLine": 4538,
       "column": 13,
       "function": "repair",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:368FB"
+      "source": "throw new Error( //#FSP:36A20"
     },
-    "I36B5A": {
+    "I36C7F": {
       "file": "index.js",
-      "byteOffset": 224090,
-      "line": 4544,
-      "slotLine": 4544,
+      "byteOffset": 224383,
+      "line": 4547,
+      "slotLine": 4547,
       "column": 11,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITE-REHYDRATE-NO-RECEIPT",
-      "source": "diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-RECEIPT', sessionId, undefined, 'repair')) //#FSP:36B5A"
+      "source": "diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-RECEIPT', sessionId, undefined, 'repair')) //#FSP:36C7F"
     },
-    "I36BC9": {
+    "I36CEE": {
       "file": "index.js",
-      "byteOffset": 224201,
-      "line": 4545,
-      "slotLine": 4545,
+      "byteOffset": 224494,
+      "line": 4548,
+      "slotLine": 4548,
       "column": 11,
       "function": "repair",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:36BC9"
+      "source": "throw new Error( //#FSP:36CEE"
     },
-    "I37136": {
+    "I3725B": {
       "file": "index.js",
-      "byteOffset": 225590,
-      "line": 4563,
-      "slotLine": 4563,
+      "byteOffset": 225883,
+      "line": 4566,
+      "slotLine": 4566,
       "column": 11,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:37136"
+      "source": "diag( //#FSP:3725B"
     },
-    "I37297": {
+    "I373BC": {
       "file": "index.js",
-      "byteOffset": 225943,
-      "line": 4569,
-      "slotLine": 4569,
+      "byteOffset": 226236,
+      "line": 4572,
+      "slotLine": 4572,
       "column": 11,
       "function": "repair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:37297"
+      "source": "diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:373BC"
     },
-    "I372FA": {
+    "I3741F": {
       "file": "index.js",
-      "byteOffset": 226042,
-      "line": 4570,
-      "slotLine": 4570,
+      "byteOffset": 226335,
+      "line": 4573,
+      "slotLine": 4573,
       "column": 11,
       "function": "repair",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:372FA"
+      "source": "throw new Error( //#FSP:3741F"
     },
-    "I37BCB": {
+    "I37CF0": {
       "file": "index.js",
-      "byteOffset": 228299,
-      "line": 4613,
-      "slotLine": 4613,
+      "byteOffset": 228592,
+      "line": 4616,
+      "slotLine": 4616,
       "column": 9,
       "function": "preflightOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:37BCB"
+      "source": "diag( //#FSP:37CF0"
     },
-    "I38A12": {
+    "I38B37": {
       "file": "index.js",
-      "byteOffset": 231954,
-      "line": 4673,
-      "slotLine": 4673,
+      "byteOffset": 232247,
+      "line": 4676,
+      "slotLine": 4676,
       "column": 9,
       "function": "count",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:38A12"
+      "source": "diag( //#FSP:38B37"
     },
-    "I3A6C6": {
+    "I3A7EB": {
       "file": "index.js",
-      "byteOffset": 239302,
-      "line": 4807,
-      "slotLine": 4807,
+      "byteOffset": 239595,
+      "line": 4810,
+      "slotLine": 4810,
       "column": 11,
       "function": "postcheckOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3A6C6"
+      "source": "diag( //#FSP:3A7EB"
     },
-    "I3AA3C": {
+    "I3AB61": {
       "file": "index.js",
-      "byteOffset": 240188,
-      "line": 4824,
-      "slotLine": 4824,
+      "byteOffset": 240481,
+      "line": 4827,
+      "slotLine": 4827,
       "column": 11,
       "function": "postcheckOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3AA3C"
+      "source": "diag( //#FSP:3AB61"
     },
-    "I3AB37": {
+    "I3AC5C": {
       "file": "index.js",
-      "byteOffset": 240439,
-      "line": 4829,
-      "slotLine": 4829,
+      "byteOffset": 240732,
+      "line": 4832,
+      "slotLine": 4832,
       "column": 11,
       "function": "postcheckOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3AB37"
+      "source": "diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3AC5C"
     },
-    "I3B1EB": {
+    "I3B310": {
       "file": "index.js",
-      "byteOffset": 242155,
-      "line": 4857,
-      "slotLine": 4857,
+      "byteOffset": 242448,
+      "line": 4860,
+      "slotLine": 4860,
       "column": 11,
       "function": "postcheckOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3B1EB"
+      "source": "diag( //#FSP:3B310"
     },
-    "I3B469": {
+    "I3B58E": {
       "file": "index.js",
-      "byteOffset": 242793,
-      "line": 4868,
-      "slotLine": 4868,
+      "byteOffset": 243086,
+      "line": 4871,
+      "slotLine": 4871,
       "column": 9,
       "function": "postcheckOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3B469"
+      "source": "diag( //#FSP:3B58E"
     },
-    "I3C9EE": {
+    "I3CB13": {
       "file": "index.js",
-      "byteOffset": 248302,
-      "line": 4967,
-      "slotLine": 4967,
+      "byteOffset": 248595,
+      "line": 4970,
+      "slotLine": 4970,
       "column": 7,
       "function": "materialize",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:3C9EE"
+      "source": "diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:3CB13"
     },
-    "I3D5E5": {
+    "I3D70A": {
       "file": "index.js",
-      "byteOffset": 251365,
-      "line": 5020,
-      "slotLine": 5020,
+      "byteOffset": 251658,
+      "line": 5023,
+      "slotLine": 5023,
       "column": 11,
       "function": "outerDispose",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3D5E5"
+      "source": "diag( //#FSP:3D70A"
     },
-    "I3D8AE": {
+    "I3D9D3": {
       "file": "index.js",
-      "byteOffset": 252078,
-      "line": 5036,
-      "slotLine": 5036,
+      "byteOffset": 252371,
+      "line": 5039,
+      "slotLine": 5039,
       "column": 11,
       "function": "outerDispose",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3D8AE"
+      "source": "diag( //#FSP:3D9D3"
     },
-    "I3D9F5": {
+    "I3DB1A": {
       "file": "index.js",
-      "byteOffset": 252405,
-      "line": 5043,
-      "slotLine": 5043,
+      "byteOffset": 252698,
+      "line": 5046,
+      "slotLine": 5046,
       "column": 11,
       "function": "outerDispose",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:3D9F5"
+      "source": "diag( //#FSP:3DB1A"
     },
-    "I3DB3A": {
+    "I3DC5F": {
       "file": "index.js",
-      "byteOffset": 252730,
-      "line": 5049,
-      "slotLine": 5049,
+      "byteOffset": 253023,
+      "line": 5052,
+      "slotLine": 5052,
       "column": 9,
       "function": "outerDispose",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WINDOW-WRITE-GUARD stopped') //#FSP:3DB3A"
+      "source": "diag('WINDOW-WRITE-GUARD stopped') //#FSP:3DC5F"
     },
-    "I3DC34": {
+    "I3DD59": {
       "file": "index.js",
-      "byteOffset": 252980,
-      "line": 5056,
-      "slotLine": 5056,
+      "byteOffset": 253273,
+      "line": 5059,
+      "slotLine": 5059,
       "column": 3,
       "function": "outerDispose",
       "kind": "diag",
@@ -6568,7 +6568,7 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-SNAPSHOT-PREFIX-SHELL-SKIP",
-      "source": "diag(`[W5D8EB]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:5DB4F"
+      "source": "diag(`[W5DB4F]  SFP-SNAPSHOT-PREFIX-SHELL-SKIP id=${shortId(record.sessionId)} skipped=${prefixShellsSkipped} at=lib/windowed-log.js:compactSnapshot`) //#FSP:5DB4F"
     },
     "W5DCCB": {
       "file": "lib/windowed-log.js",
@@ -8961,9 +8961,9 @@
       "declared": false,
       "count": 8,
       "sites": [
-        "index.js:3363",
-        "index.js:4710",
-        "index.js:4888",
+        "index.js:3366",
+        "index.js:4713",
+        "index.js:4891",
         "lib/compact-container.js:116",
         "lib/compact-container.js:452",
         "lib/compact-container.js:1965",
@@ -9188,7 +9188,7 @@
       "count": 2,
       "sites": [
         "index.js:2144",
-        "index.js:2548"
+        "index.js:2551"
       ]
     },
     "SFP-FOLLOW-SUPERSEDED-HOLD-TIMEOUT": {
@@ -9205,8 +9205,8 @@
       "count": 3,
       "sites": [
         "index.js:2149",
-        "index.js:2477",
-        "index.js:2484"
+        "index.js:2480",
+        "index.js:2487"
       ]
     },
     "SFP-FROMDATA-CREATE-MISUSE": {
@@ -9220,7 +9220,7 @@
       "declared": false,
       "count": 4,
       "sites": [
-        "index.js:4176",
+        "index.js:4179",
         "lib/windowed-log.js:76",
         "lib/windowed-log.js:1731",
         "lib/windowed-log.js:12546"
@@ -9245,15 +9245,15 @@
       "count": 2,
       "sites": [
         "index.js:1821",
-        "index.js:4157"
+        "index.js:4160"
       ]
     },
     "SFP-HOSTSYM-UNREACHABLE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:4154",
-        "index.js:4159"
+        "index.js:4157",
+        "index.js:4162"
       ]
     },
     "SFP-IMPORT-HEALTH-ERROR": {
@@ -9285,31 +9285,31 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:3133",
-        "index.js:3290"
+        "index.js:3136",
+        "index.js:3293"
       ]
     },
     "SFP-INDEX-HEADER-INCOMPLETE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:3130",
-        "index.js:3288"
+        "index.js:3133",
+        "index.js:3291"
       ]
     },
     "SFP-INDEX-INHERITED-INVALID": {
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:3095",
-        "index.js:3106"
+        "index.js:3098",
+        "index.js:3109"
       ]
     },
     "SFP-INDEX-SNAPSHOT-REFILL-FAIL": {
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:2295"
+        "index.js:2298"
       ]
     },
     "SFP-INHERITED-PARENT-SCAN-FAIL": {
@@ -9450,7 +9450,7 @@
       "declared": true,
       "count": 2,
       "sites": [
-        "index.js:3857",
+        "index.js:3860",
         "lib/profile.js:1288"
       ]
     },
@@ -10065,18 +10065,18 @@
       "declared": false,
       "count": 5,
       "sites": [
-        "index.js:3194",
-        "index.js:3204",
-        "index.js:3234",
-        "index.js:3267",
-        "index.js:4048"
+        "index.js:3197",
+        "index.js:3207",
+        "index.js:3237",
+        "index.js:3270",
+        "index.js:4051"
       ]
     },
     "SFP-READ-POSTCHECK-UNSUBSCRIBED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:4121"
+        "index.js:4124"
       ]
     },
     "SFP-REALAT-STORE-MISMATCH": {
@@ -10168,7 +10168,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:3508"
+        "index.js:3511"
       ]
     },
     "SFP-SHELL-ID-MISSING": {
@@ -10190,17 +10190,17 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:3469",
-        "index.js:3518"
+        "index.js:3472",
+        "index.js:3521"
       ]
     },
     "SFP-SHELL-PAYLOAD-SUSPECT": {
       "declared": false,
       "count": 3,
       "sites": [
-        "index.js:3387",
-        "index.js:3440",
-        "index.js:3475"
+        "index.js:3390",
+        "index.js:3443",
+        "index.js:3478"
       ]
     },
     "SFP-SHELL-ROUTE-OVERRIDE": {
@@ -10507,7 +10507,7 @@
       "sites": [
         "index.js:322",
         "index.js:354",
-        "index.js:3852"
+        "index.js:3855"
       ]
     },
     "SFP-WINDOW-FAILED-DISABLED": {
@@ -10546,14 +10546,14 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:5044"
+        "index.js:5047"
       ]
     },
     "SFP-WINDOW-WRITE-GUARD-DETACH-SKIP": {
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:5037"
+        "index.js:5040"
       ]
     },
     "SFP-WRITE-CHAIN-GATE-HELD": {
@@ -10617,8 +10617,8 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "index.js:2977",
-        "index.js:3026"
+        "index.js:2980",
+        "index.js:3029"
       ]
     },
     "SFP-WRITE-EVIDENCE-THREW": {
@@ -10682,8 +10682,8 @@
       "declared": true,
       "count": 2,
       "sites": [
-        "index.js:3024",
-        "index.js:3040"
+        "index.js:3027",
+        "index.js:3043"
       ]
     },
     "SFP-WRITE-NEW-EVENT-ALLOWED": {
@@ -10723,14 +10723,14 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:4544"
+        "index.js:4547"
       ]
     },
     "SFP-WRITE-REHYDRATE-NO-REPAIR": {
       "declared": false,
       "count": 1,
       "sites": [
-        "index.js:4520"
+        "index.js:4523"
       ]
     },
     "SFP-WRITE-REJECT-DETAIL": {
@@ -10874,9 +10874,9 @@
       "declared": false,
       "count": 3,
       "sites": [
-        "index.js:2933",
-        "index.js:2952",
-        "index.js:2990"
+        "index.js:2936",
+        "index.js:2955",
+        "index.js:2993"
       ]
     },
     "SFP-WRITE-WEAK-ONLY-PASS": {
@@ -10906,8 +10906,8 @@
       "declared": true,
       "count": 2,
       "sites": [
-        "index.js:2938",
-        "index.js:2988"
+        "index.js:2941",
+        "index.js:2991"
       ]
     },
     "SFP-WRITEGUARD-CHAIN-INVALIDATED": {
@@ -10953,7 +10953,7 @@
       "declared": false,
       "count": 4,
       "sites": [
-        "index.js:4976",
+        "index.js:4979",
         "lib/write-guard.js:240",
         "lib/write-guard.js:2662",
         "lib/write-guard.js:2675"
