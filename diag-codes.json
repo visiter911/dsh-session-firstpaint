@@ -5,7 +5,7 @@
   "files": {
     "index.js": {
       "bytes": 253832,
-      "sha256": "70779a78ea2b986197dd1884b7515a401afed846675570f2f42198aef9532eda"
+      "sha256": "b0d63bb5472b395951ed3546d141be4dbc673686891fbc42cb0805d21d6d449a"
     },
     "lib/base-seq.js": {
       "bytes": 6286,
@@ -24,8 +24,8 @@
       "sha256": "27842c78ec5eb8dd5b8701ecbc3b8a2d72a553713e22b8c907ea83a6bd571f79"
     },
     "lib/compact-container.js": {
-      "bytes": 126052,
-      "sha256": "4714f984e5186d526deceeb4bbef97af97bd88a937420d3f4d4bddae851ccf1e"
+      "bytes": 130037,
+      "sha256": "183a2b755535139ee2f39d81aacbf956e32b23adee3c36c39a2e5252dfc45b73"
     },
     "lib/compact-log.js": {
       "bytes": 159828,
@@ -235,116 +235,116 @@
       "callee": "diag",
       "source": "diag('BASESEQ-ARMED baseSeq capability (stage A: baseSeq stays 0)') //#FSP:0182A"
     },
-    "C08353": {
+    "C08582": {
       "file": "lib/compact-container.js",
-      "byteOffset": 33619,
-      "line": 602,
-      "slotLine": 602,
+      "byteOffset": 34178,
+      "line": 609,
+      "slotLine": 609,
       "column": 5,
       "function": "fail",
       "kind": "throw",
-      "source": "throw compactError(code, at, { ...detail, counts }) //#FSP:08353"
+      "source": "throw compactError(code, at, { ...detail, counts }) //#FSP:08582"
     },
-    "C0B1EF": {
+    "C0B41E": {
       "file": "lib/compact-container.js",
-      "byteOffset": 45551,
-      "line": 826,
-      "slotLine": 826,
+      "byteOffset": 46110,
+      "line": 833,
+      "slotLine": 833,
       "column": 85,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (error === null || typeof error !== 'object' || error.needsFetch !== true) throw error //#FSP:0B1EF"
+      "source": "if (error === null || typeof error !== 'object' || error.needsFetch !== true) throw error //#FSP:0B41E"
     },
-    "C0B577": {
+    "C0B7A6": {
       "file": "lib/compact-container.js",
-      "byteOffset": 46455,
-      "line": 840,
-      "slotLine": 840,
+      "byteOffset": 47014,
+      "line": 847,
+      "slotLine": 847,
       "column": 45,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (typeof fetchRange === 'function') throw error //#FSP:0B577"
+      "source": "if (typeof fetchRange === 'function') throw error //#FSP:0B7A6"
     },
-    "C0B5E7": {
+    "C0B816": {
       "file": "lib/compact-container.js",
-      "byteOffset": 46567,
-      "line": 841,
-      "slotLine": 841,
+      "byteOffset": 47126,
+      "line": 848,
+      "slotLine": 848,
       "column": 88,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (typeof fetch !== 'function' || typeof active.materializeFrom !== 'function') throw error //#FSP:0B5E7"
+      "source": "if (typeof fetch !== 'function' || typeof active.materializeFrom !== 'function') throw error //#FSP:0B816"
     },
-    "C0B6B3": {
+    "C0B8E2": {
       "file": "lib/compact-container.js",
-      "byteOffset": 46771,
-      "line": 845,
-      "slotLine": 845,
+      "byteOffset": 47330,
+      "line": 852,
+      "slotLine": 852,
       "column": 9,
       "function": "readAt",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:0B6B3"
+      "source": "throw new Error( //#FSP:0B8E2"
     },
-    "C0D9C6": {
+    "C0DBF5": {
       "file": "lib/compact-container.js",
-      "byteOffset": 55750,
-      "line": 1010,
-      "slotLine": 1010,
+      "byteOffset": 56309,
+      "line": 1017,
+      "slotLine": 1017,
       "column": 7,
       "function": "settle",
       "kind": "throw",
-      "source": "throw error //#FSP:0D9C6"
+      "source": "throw error //#FSP:0DBF5"
     },
-    "C140B6": {
+    "C146ED": {
       "file": "lib/compact-container.js",
-      "byteOffset": 82102,
-      "line": 1519,
-      "slotLine": 1519,
+      "byteOffset": 83693,
+      "line": 1546,
+      "slotLine": 1546,
       "column": 9,
       "function": "scheduleRest",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:140B6"
+      "source": "diag( //#FSP:146ED"
     },
-    "C179DB": {
+    "C1896C": {
       "file": "lib/compact-container.js",
-      "byteOffset": 96731,
-      "line": 1802,
-      "slotLine": 1802,
+      "byteOffset": 100716,
+      "line": 1869,
+      "slotLine": 1869,
       "column": 7,
       "function": "pinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:179DB"
+      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:1896C"
     },
-    "C181A6": {
+    "C19137": {
       "file": "lib/compact-container.js",
-      "byteOffset": 98726,
-      "line": 1854,
-      "slotLine": 1854,
+      "byteOffset": 102711,
+      "line": 1921,
+      "slotLine": 1921,
       "column": 7,
       "function": "unpinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:181A6"
+      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:19137"
     },
-    "C1AF07": {
+    "C1BE98": {
       "file": "lib/compact-container.js",
-      "byteOffset": 110343,
-      "line": 2119,
-      "slotLine": 2119,
+      "byteOffset": 114328,
+      "line": 2186,
+      "slotLine": 2186,
       "column": 45,
       "function": "reduce",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1AF07"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1BE98"
     },
-    "C1B0A8": {
+    "C1C039": {
       "file": "lib/compact-container.js",
-      "byteOffset": 110760,
-      "line": 2127,
-      "slotLine": 2127,
+      "byteOffset": 114745,
+      "line": 2194,
+      "slotLine": 2194,
       "column": 45,
       "function": "reduceRight",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1B0A8"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1C039"
     },
     "CA02672": {
       "file": "lib/catalog-fast.js",
@@ -8743,8 +8743,8 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/compact-container.js:1472",
-        "lib/compact-container.js:1520"
+        "lib/compact-container.js:1494",
+        "lib/compact-container.js:1547"
       ]
     },
     "SFP-BLOCK-READ-STACK": {
@@ -8789,7 +8789,7 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/compact-container.js:1607",
+        "lib/compact-container.js:1674",
         "lib/windowed-log.js:6633"
       ]
     },
@@ -8883,16 +8883,16 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:111",
-        "lib/compact-container.js:725"
+        "lib/compact-container.js:732"
       ]
     },
     "SFP-COMPACT-BOUNDARY-STALE": {
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/compact-container.js:493",
-        "lib/compact-container.js:1724",
-        "lib/compact-container.js:1736"
+        "lib/compact-container.js:500",
+        "lib/compact-container.js:1791",
+        "lib/compact-container.js:1803"
       ]
     },
     "SFP-COMPACT-DECOMPACT-REQUESTED": {
@@ -8916,7 +8916,7 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:118",
-        "lib/compact-container.js:1004"
+        "lib/compact-container.js:1011"
       ]
     },
     "SFP-COMPACT-HOLE": {
@@ -8924,12 +8924,12 @@
       "count": 7,
       "sites": [
         "lib/compact-container.js:103",
-        "lib/compact-container.js:711",
-        "lib/compact-container.js:723",
-        "lib/compact-container.js:743",
-        "lib/compact-container.js:936",
-        "lib/compact-container.js:1962",
-        "lib/compact-container.js:1967"
+        "lib/compact-container.js:718",
+        "lib/compact-container.js:730",
+        "lib/compact-container.js:750",
+        "lib/compact-container.js:943",
+        "lib/compact-container.js:2029",
+        "lib/compact-container.js:2034"
       ]
     },
     "SFP-COMPACT-MODE-UPGRADED": {
@@ -8952,9 +8952,9 @@
       "count": 4,
       "sites": [
         "lib/compact-container.js:101",
-        "lib/compact-container.js:709",
-        "lib/compact-container.js:723",
-        "lib/compact-container.js:935"
+        "lib/compact-container.js:716",
+        "lib/compact-container.js:730",
+        "lib/compact-container.js:942"
       ]
     },
     "SFP-COMPACT-PUSH-CONFLICT": {
@@ -8965,8 +8965,8 @@
         "index.js:4713",
         "index.js:4891",
         "lib/compact-container.js:116",
-        "lib/compact-container.js:452",
-        "lib/compact-container.js:1965",
+        "lib/compact-container.js:453",
+        "lib/compact-container.js:2032",
         "lib/write-guard.js:92",
         "lib/write-guard.js:2326"
       ]
@@ -8983,9 +8983,9 @@
       "count": 7,
       "sites": [
         "lib/compact-container.js:122",
-        "lib/compact-container.js:487",
-        "lib/compact-container.js:1619",
-        "lib/compact-container.js:1702",
+        "lib/compact-container.js:494",
+        "lib/compact-container.js:1686",
+        "lib/compact-container.js:1769",
         "lib/windowed-log.js:6566",
         "lib/windowed-log.js:6741",
         "lib/windowed-log.js:6744"
@@ -9004,7 +9004,7 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:105",
-        "lib/compact-container.js:724"
+        "lib/compact-container.js:731"
       ]
     },
     "SFP-COMPACT-TAILGONE": {
@@ -9012,7 +9012,7 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:107",
-        "lib/compact-container.js:724"
+        "lib/compact-container.js:731"
       ]
     },
     "SFP-COMPACT-TARGET-NOT-EVENT": {
@@ -9020,8 +9020,8 @@
       "count": 3,
       "sites": [
         "lib/compact-container.js:124",
-        "lib/compact-container.js:503",
-        "lib/compact-container.js:1885"
+        "lib/compact-container.js:510",
+        "lib/compact-container.js:1952"
       ]
     },
     "SFP-COMPACTION-HOLE-MISS": {
@@ -9354,29 +9354,29 @@
       "count": 3,
       "sites": [
         "lib/compact-container.js:146",
-        "lib/compact-container.js:454",
-        "lib/compact-container.js:583"
+        "lib/compact-container.js:455",
+        "lib/compact-container.js:590"
       ]
     },
     "SFP-KEEP-EVENTS-PINNED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:1818"
+        "lib/compact-container.js:1885"
       ]
     },
     "SFP-KEEP-EVENTS-PINNED-ONLY": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:1213"
+        "lib/compact-container.js:1220"
       ]
     },
     "SFP-KEEP-EVENTS-WRITE-DROPPED": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:1124"
+        "lib/compact-container.js:1131"
       ]
     },
     "SFP-LAZY-BATCH-FILL": {
@@ -9698,7 +9698,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:868"
+        "lib/compact-container.js:875"
       ]
     },
     "SFP-PREPARE-ARITY-FALLBACK": {
@@ -10084,7 +10084,7 @@
       "count": 2,
       "sites": [
         "lib/compact-container.js:120",
-        "lib/compact-container.js:989"
+        "lib/compact-container.js:996"
       ]
     },
     "SFP-REGISTER-STALE-RECORD": {
@@ -10414,7 +10414,7 @@
       "declared": false,
       "count": 10,
       "sites": [
-        "lib/compact-container.js:2240",
+        "lib/compact-container.js:2307",
         "lib/windowed-log.js:2208",
         "lib/windowed-log.js:2579",
         "lib/windowed-log.js:2625",
