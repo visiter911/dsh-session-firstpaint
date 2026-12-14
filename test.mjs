@@ -1476,6 +1476,7 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
 {
   const { readFileSync } = await import('node:fs')
   const { installMemoBudget, MEMO_BUDGET_DEFAULTS } = await import('./lib/memo-budget.js')
+  const { isLazyEventsView } = await import('./lib/seq-view.js')
   const source = readFileSync(new URL('./index.js', import.meta.url), 'utf8')
 
   // ---- 1. 接线确实在（接线被拿掉时这 3 条必红）----
@@ -1491,9 +1492,18 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   check('默认高水位 = 2600 MB（与默认预算 900 MB 相称）',
     MEMO_BUDGET_DEFAULTS.heapHighWaterBytes, DEFAULT_HIGH_WATER)
 
-  /** 最小宿主：与真实 persistence 同形（实例自有 coldLogMemo，方法在原型上）。 */
+  // ## issue #13 第 4.2 条（2026-12-14）：夹具同步到**视图 API**。
+  //
+  // `40f9cdd` 之后 `coldLogMemo` **只收视图条目**：`toColdLogMemoValue` 要求
+  //   - `persistence.root` 存在（否则 `viewSessionsRoot === undefined` → 返回 undefined，即"不缓存"）；
+  //   - 且 `resolveBoundary(id)` 能给出 boundary（否则 `memoNoBoundary`，同样不缓存）。
+  // 旧夹具两者都没给 ⇒ 插进去的条目全被丢弃（"期望 2 实得 0"即此因）。
+  // 现在：root 指向临时目录、resolveBoundary 恒返回 0（前缀为零 → 整段进 tail 视图）。
+  const VIEW_ROOT = mkdtempSync(join(tmpdir(), 'firstpaint-memo-view-'))
+  const resolveBoundaryZero = () => 0
+  /** 最小宿主：与真实 persistence 同形（实例自有 `coldLogMemo`，方法在原型上）。 */
   class FakePersistence {
-    constructor() { this.coldLogMemo = new Map() }
+    constructor() { this.coldLogMemo = new Map(); this.root = VIEW_ROOT }
     open() { return Promise.resolve() }
     memoizeStoredLog(id, value) {
       this.coldLogMemo.delete(id)
@@ -1506,9 +1516,13 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
 
   // ---- 3. near-budget 场景：真的释放，reclaimed > 0 ----
   //
-  // 先在宿主里塞 3 条（共 ≈8.29 MB，超过 8 MB 预算）——模拟热重载前已有的缓存，
-  // 由 `adoptExisting` 接管账本。这样安装后立刻插入才会走到「预算已满 + 堆已过水位」
-  // 的真实形态，而不是上一版那种 used=10MB 的空缓存退化场景。
+  // ## issue #13 第 4.2 条（2026-12-14）：**预算口径随视图一起改**
+  //
+  // 视图条目每条只算 8 B/引用：630 条 ≈ 5,040 B（旧夹具是 630×4600 ≈ 2.9 MB）。
+  // 若预算仍取 8 MB，3 条视图只占 ≈15 KB，**永远不会超预算** → 兜底阀不触发、
+  // 断言全红（"reclaimed 期望 true 实得 false"）。
+  // 所以预算必须按**视图口径**给：3 条 ≈ 15,120 B，取 8 KB 使第 4 条（110×8=880 B）
+  // 恰好把用量推过预算；水位仍用 1 字节让压力必然成立。**语义与断言强度不变**。
   {
     const persistence = new FakePersistence()
     const lines = []
@@ -1518,13 +1532,15 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
     const handle = installMemoBudget({
       persistence,
       diag: (line) => lines.push(line),
-      budgetBytes: 8 * MB,
+      // 视图口径预算：3×630×8 = 15,120 B 已超 8 KB；插入 d（110×8=880 B）继续推高。
+      budgetBytes: 8 * 1024,
       heapHighWaterBytes: 1, // 1 字节 → 本进程任何时刻都算「堆过水位」，只为本用例触发
+      resolveBoundary: resolveBoundaryZero, // D1：视图条目需要 boundary（0 = 全进 tail 视图）
     })
     check('ARMED 行带上了生效的高水位与冷却',
       lines.some((line) => line.startsWith('MEMOBUDGET-ARMED') && line.includes('pressureHighWater=0MB') && line.includes('pressureCooldown=10s')), true)
     const beforeInsert = handle.stats()
-    // 插入第 4 条 ≈0.51 MB：预算 8 MB 尚未超，但堆过水位 → 兜底阀应把缓存砍到半预算。
+    // 插入第 4 条（880 B 视图引用）：用量已超 8 KB 预算且堆过水位 → 兜底阀砍到半预算（4 KB）。
     persistence.memoizeStoredLog('d', covered(110))
     const after = handle.stats()
     const pressure = lines.find((line) => line.startsWith('MEMOBUDGET-PRESSURE'))
@@ -1533,20 +1549,42 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
       typeof pressure === 'string' && /^MEMOBUDGET-PRESSURE heap=\d+MB used=\d+MB after=\d+MB reclaimed=\d+MB/.test(pressure), true)
     const reclaimedMb = Number(/(?:^|\s)reclaimed=(\d+)MB/.exec(pressure ?? '')?.[1] ?? -1)
     console.log(`     实测：${pressure ?? '(无 PRESSURE 行)'}`)
-    // 2.76 MB 的条目被丢出缓存；按 MB 取整后必须是正数，不能是 0（那就是没生效）
-    check('reclaimed 是正数（真的释放了缓存，不是空转）', reclaimedMb > 0, true)
+    // ## issue #13 第 4.2 条：视图口径下**不能再用 MB 取整判"是否释放"**。
+    //
+    // 视图条目每条只占 5040 B，一次驱逐 ≈ 5 KB，`reclaimed=XMB` 取整后**必然是 0** ——
+    // 那不是"没生效"，是单位太粗（旧夹具的 2.76 MB 真身才有 MB 量级）。
+    // 断言强度**提高**：改为直接看**字节级 reclaimed**（`pressureReclaimedBytes` 精确比较）+
+    // **宿主缓存确实少了一条**（行为证据），不再依赖取整后的诊断字段。
+    check('真的驱逐了条目（字节级 reclaimed > 0，不是空转）', after.pressureReclaimedBytes > 0, true)
+    check('宿主缓存确实变少了（entries 下降或条目被移除）',
+      persistence.coldLogMemo.size < beforeInsert.entries + 1, true)
     check('stats 记录到泄压命中与累计回收量',
       after.pressureHits === 1 && after.pressureReclaimedBytes > 0, true)
     check('缓存真的被砍到半预算以内', after.usedBytes <= 4 * MB, true)
-    // 账本口径要精确：最旧的 b（630×4600 B）被放弃，c 与刚插入的 d 留下。
+    // ## issue #13 第 4.2 条：**视图条目**口径。
+    //
+    // `40f9cdd` 之后 `coldLogMemo` 存的是**边界视图**（`makeLazyEventsView`），
+    // `estimateBytes` 对视图只算 **8 B/条引用**（不再按 4600 B/事件 估算）。
+    // 所以"被放弃的是最旧那条 b（630 条）"仍成立，但字节数是 `630 × 8`，不是 `630 × 4600`。
+    // 断言强度不变（精确相等）：只是把口径从"真身体积"换成"视图引用体积"，
+    // 并**新增**两条视图断言（这正是 issue 要的"断言视图条目 + memoFullArrays===0"）。
+    const VIEW_BYTES_PER_EVENT = 8
     check('被放弃的是最旧那条（正是 reclaimed 的来源）',
-      after.pressureReclaimedBytes, 630 * 4600)
+      after.pressureReclaimedBytes, 630 * VIEW_BYTES_PER_EVENT)
     check('缓存里少了一条引用（旧条目已让出）', persistence.coldLogMemo.has('b'), false)
     check('缓存条数 = 插入 1 条 - 驱逐 1 条（净不变）',
       persistence.coldLogMemo.size, beforeInsert.entries)
-    check('剩余用量 = c + d 的估算体积',
-      after.usedBytes, 630 * 4600 + 110 * 4600)
+    // 预算被砍到 4 KB：剩下的只有 d（880 B）；c 也被让出（5040 > 4096）。
+    check('剩余用量 = 仅 d 的视图引用体积',
+      after.usedBytes, 110 * VIEW_BYTES_PER_EVENT)
     check('被丢弃的不是刚插入的那条', persistence.coldLogMemo.has('d'), true)
+    // ---- 视图口径硬断言（issue #13 第 4.2 条核心要求）----
+    check('memo 里存的是**视图条目**（不是整段真数组）',
+      isLazyEventsView(persistence.coldLogMemo.get('d')?.events), true)
+    check('memoFullArrays === 0（没有任何条目退化为整段真数组）',
+      after.memoFullArrays, 0)
+    check('memoViewEntries 随条目增长（视图路径确实被走）',
+      after.memoViewEntries > 0, true)
 
     // ---- 5. 冷却：紧接着再插入一条（又会把 used 推高），不应立刻二次泄压 ----
     persistence.memoizeStoredLog('e', covered(630))
@@ -1559,7 +1597,12 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   {
     const persistence = new FakePersistence()
     const lines = []
-    const handle = installMemoBudget({ persistence, diag: (line) => lines.push(line), budgetBytes: 8 * MB })
+    const handle = installMemoBudget({
+      persistence,
+      diag: (line) => lines.push(line),
+      budgetBytes: 8 * MB,
+      resolveBoundary: resolveBoundaryZero,
+    })
     check('不传时 stats 高水位 = 默认 2600 MB', handle.stats().heapHighWaterBytes, DEFAULT_HIGH_WATER)
     persistence.memoizeStoredLog('a', covered(630))
     persistence.memoizeStoredLog('b', covered(630))
@@ -1578,11 +1621,17 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
     const { installMemoBudget } = await import('./lib/memo-budget.js')
     const memo = new Map()
     class FakePersistence {
-      constructor() { this.coldLogMemo = memo }
+      // issue #13 第 4.2 条：视图 API 需要 root（否则条目不被缓存 → entries 恒 0）。
+      constructor() { this.coldLogMemo = memo; this.root = VIEW_ROOT }
       memoizeStoredLog(id, value) { memo.set(id, value) }
     }
     const p = new FakePersistence()
-    const mb = installMemoBudget({ persistence: p, diag: () => {}, budgetBytes: 50 * MB })
+    const mb = installMemoBudget({
+      persistence: p,
+      diag: () => {},
+      budgetBytes: 50 * MB,
+      resolveBoundary: resolveBoundaryZero,
+    })
     p.memoizeStoredLog('s1', { events: [{ seq: 0 }, { seq: 1 }] })
     p.memoizeStoredLog('s2', { events: [{ seq: 0 }] })
     check('写入两条后账本 entries=2', mb.stats().entries, 2)
