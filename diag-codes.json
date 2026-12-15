@@ -96,8 +96,8 @@
       "sha256": "ad2131926bc6411cefd6abb73c7b574b9f05f553cb183db5af8861961fa036aa"
     },
     "lib/query-fast.js": {
-      "bytes": 103718,
-      "sha256": "082d4f1df9730b678bdd7609d52b6be7fed58030ba002658745f7742f7cbde42"
+      "bytes": 107620,
+      "sha256": "8e410a84d1633b3fa002d325059715ae9d671ced9e72a9358c5775c84c4893a3"
     },
     "lib/range-reader.js": {
       "bytes": 108465,
@@ -5012,36 +5012,67 @@
       "callee": "diag",
       "source": "diag('LIST-SESSIONS-ARMED listSessions') //#FSP:17FB6"
     },
-    "Q18D65": {
+    "Q18EE2": {
       "file": "lib/query-fast.js",
-      "byteOffset": 101733,
-      "line": 1977,
-      "slotLine": 1977,
+      "byteOffset": 102114,
+      "line": 1976,
+      "slotLine": 1976,
       "column": 11,
       "function": "filterEventsReal",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:18D65"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:18EE2"
     },
-    "Q18F3F": {
+    "Q190BC": {
       "file": "lib/query-fast.js",
-      "byteOffset": 102207,
-      "line": 1985,
-      "slotLine": 1985,
+      "byteOffset": 102588,
+      "line": 1984,
+      "slotLine": 1984,
       "column": 13,
       "function": "filterEventsReal",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:18F3F"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:190BC"
     },
-    "Q19296": {
+    "Q19413": {
       "file": "lib/query-fast.js",
-      "byteOffset": 103062,
-      "line": 2005,
-      "slotLine": 2005,
+      "byteOffset": 103443,
+      "line": 2004,
+      "slotLine": 2004,
       "column": 5,
       "function": "filterEventsReal",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('FILTER-EVENTS-ARMED filterEvents(data-shell-bulk)') //#FSP:19296"
+      "source": "diag('FILTER-EVENTS-ARMED filterEvents(data-shell-bulk)') //#FSP:19413"
+    },
+    "Q19C80": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 105600,
+      "line": 2035,
+      "slotLine": 2035,
+      "column": 13,
+      "function": "readSurfaceReal",
+      "kind": "throw",
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:19C80"
+    },
+    "Q19E69": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 106089,
+      "line": 2043,
+      "slotLine": 2043,
+      "column": 15,
+      "function": "readSurfaceReal",
+      "kind": "throw",
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:19E69"
+    },
+    "Q1A1C3": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 106947,
+      "line": 2062,
+      "slotLine": 2062,
+      "column": 7,
+      "function": "readSurfaceReal",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag('READ-SURFACE-ARMED readSurface(data-shell-bulk)') //#FSP:1A1C3"
     },
     "R0A608": {
       "file": "lib/range-reader.js",
