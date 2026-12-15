@@ -4703,6 +4703,21 @@ export function apply(ctx, config) {
        */
       const POSTCHECK_TIMEOUT_MS = 150
       /**
+       * W3（2026-12-15）：**小批次首窗**。
+       *
+       * 正常发消息的增量批次只有 1–8 条事件，宿主把它们压成**一帧**（几 KB 压缩）。
+       * 240KB 的首窗对它们是纯浪费：多读 192KB、多扫 192KB 的帧结构。
+       * 所以 `written.length <= POSTCHECK_SMALL_BATCH` 时首窗降到 64KB。
+       *
+       * **正确性不受影响**：`lib/tail-read.js` 把首窗钳在 `[64KB, size]`
+       *（`MIN_INITIAL_TAIL_BYTES`），凑不够目标条数时按既有 **×4** 扩窗重试
+       *（`:676-712`）——最坏情况只是多一次读+扫描，仍返回同一个窗口或 undefined。
+       * 自检的失败语义（seq 连续 / 本批无壳 / 尾部 seq 齐全）一条没少。
+       */
+      const POSTCHECK_SMALL_BATCH = 8
+      const POSTCHECK_WINDOW_SMALL_BYTES = 64 * 1024
+      const POSTCHECK_WINDOW_BYTES = 256 * 1024
+      /**
        * ## W5（2026-12-14）：分原因计数 + 每 100 次重打，**不再永久静默**
        *
        * 旧实现是 `let postcheckSkipLogged = false` 一次性闩锁：第一个触发跳过的原因
@@ -4728,7 +4743,7 @@ export function apply(ctx, config) {
         bucket.set(key, count)
         // 首次必打；之后每 100 次重打一行（避免刷屏又不静默）。
         if (count !== 1 && count % POSTCHECK_SKIP_RELOG_EVERY !== 0) return
-        diag( //#FSP:39C05
+        diag( //#FSP:39F96
           `WRITEGUARD-POSTCHECK-SKIP id=${sessionId} reason=${key} count=${count}`
           + (detail === undefined ? '' : ` ${detail}`),
         )
@@ -4830,7 +4845,11 @@ export function apply(ctx, config) {
             // 跨批内容不该由它验。`written.length >= 1` 已在上面保证。
             maxMessages: Math.min(TAIL_POSTCHECK_EVENTS, written.length),
             // P2：增量自检只读本批 20 条，首窗从 4MB 降到 256KB；不足时按既有 ×4 扩窗。
-            initialWindowBytes: 256 * 1024,
+            // W3（2026-12-15）：小批次（≤8 条，正常发消息）再降到 64KB —— 见
+            // `POSTCHECK_WINDOW_SMALL_BYTES` 的注释（钳位与 ×4 扩窗保证正确性不变）。
+            initialWindowBytes: written.length <= POSTCHECK_SMALL_BATCH
+              ? POSTCHECK_WINDOW_SMALL_BYTES
+              : POSTCHECK_WINDOW_BYTES,
             signal: controller.signal,
           })
         } catch (error) {
@@ -4859,7 +4878,7 @@ export function apply(ctx, config) {
           const seq = events[index]?.seq
           if (typeof prev !== 'number' || typeof seq !== 'number') continue
           if (seq === prev + 1) continue
-          diag( //#FSP:3B945
+          diag( //#FSP:3BE18
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
             + ` reason=seq-gap prev=${prev} tail=${events.length}`,
           )
@@ -4883,12 +4902,12 @@ export function apply(ctx, config) {
             writePathStats.postcheckLegitEmptySkipped = (writePathStats.postcheckLegitEmptySkipped ?? 0) + 1
             continue
           }
-          diag( //#FSP:3BEBF
+          diag( //#FSP:3C392
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
             + ` firstBadType=${String(event.type)} reason=${reason}`
             + ` tail=${events.length} written=${written.length}`,
           )
-          diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3BFBA
+          diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3C48D
           // W3 (2026-12-13): 已 sync —— 只出收据（reason=empty-body）。
           writePathStats.postcheckFailures += 1
           notePostcheckFailure(sessionId)
@@ -4916,7 +4935,7 @@ export function apply(ctx, config) {
           if (!found) { missingSeq = seq; break }
         }
         if (missingSeq !== undefined) {
-          diag( //#FSP:3C66E
+          diag( //#FSP:3CB41
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${missingSeq}`
             + ` reason=seq-missing tail=${events.length} written=${written.length}`,
           )
@@ -4927,7 +4946,7 @@ export function apply(ctx, config) {
         }
         // W5（2026-12-14）：把**跳过**的分原因计数带进这条已在打的汇总行（全零则不加字段）。
         const skipSummary = postcheckSkipLine()
-        diag( //#FSP:3C8EC
+        diag( //#FSP:3CDBF
           `WRITEGUARD-POSTCHECK id=${sessionId} tail=${events.length}`
           + ` written=${written.length} ok`
           + (skipSummary === '' ? '' : ` postcheckSkip={${skipSummary}}`),
@@ -4998,10 +5017,10 @@ export function apply(ctx, config) {
         if (!batchHasShellEvents(events)) return events
         if (typeof materializeShellEventsForWrite !== 'function') {
           // seam 缺失：本批已确认含壳；不能伪造，也不能继续交给 repair（可能被放行）。直接 fail-closed。
-          diag('WRITEGUARD-MATERIALIZE-SEAM-MISSING at=index.js:persistBatch/materialize（windowed-log 未导出 materializeShellEventsForWrite）') //#FSP:3D6A8
+          diag('WRITEGUARD-MATERIALIZE-SEAM-MISSING at=index.js:persistBatch/materialize（windowed-log 未导出 materializeShellEventsForWrite）') //#FSP:3DB7B
           const error = new Error('session-firstpaint: WRITEGUARD-MATERIALIZE-SEAM-MISSING（含壳批次无真身解析器，拒绝写盘）')
           error.code = 'WRITEGUARD-MATERIALIZE-SEAM-MISSING'
-          throw error //#FSP:3D818
+          throw error //#FSP:3DCEB
         }
         const session = ctx.sessions?.get?.(sessionId)
         const result = materializeShellEventsForWrite(events, (event) => {
@@ -5022,17 +5041,17 @@ export function apply(ctx, config) {
         })
         if (result.rejected > 0) {
           // helper 已保留原壳（不伪造）；这里显式拒绝写盘，绝不把壳交给持久化。
-          diag( //#FSP:3DCC1
+          diag( //#FSP:3E194
             `WRITEGUARD-MATERIALIZE-REJECTED id=${sessionId} rejected=${result.rejected}`
             + ` materialized=${result.materialized}`
             + ' at=index.js:persistBatch/materialize（真身不可用，写前 fail-closed）',
           )
           const error = new Error(`session-firstpaint: WRITEGUARD-MATERIALIZE-REJECTED id=${sessionId} rejected=${result.rejected}（真身不可用，拒绝写盘）`)
           error.code = 'WRITEGUARD-MATERIALIZE-REJECTED'
-          throw error //#FSP:3DEBC
+          throw error //#FSP:3E38F
         }
         if (result.materialized > 0) {
-          diag( //#FSP:3DF10
+          diag( //#FSP:3E3E3
             `WRITEGUARD-MATERIALIZED id=${sessionId} count=${result.materialized}`
             + ' at=index.js:persistBatch/materialize（repair 前把壳换成宿主真身）',
           )
@@ -5130,7 +5149,7 @@ export function apply(ctx, config) {
           `defineProperty=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
         )
       }
-      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:3F4C2
+      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:3F995
       /**
        * 外层卸载（#9.2，2026-12-13）。
        *
@@ -5183,7 +5202,7 @@ export function apply(ctx, config) {
           }
         } catch (error) {
           // 还原失败不许抛（ctx cleanup 里抛会把一次正常卸载变成异常），但必须留码。
-          diag( //#FSP:400B9
+          diag( //#FSP:4058C
             'WINDOW-WRITE-GUARD-DETACH-FAIL'
             + ` reason=restore-throw detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
           )
@@ -5199,27 +5218,27 @@ export function apply(ctx, config) {
         }
         // W16：两种形态各有唯一码。`buried` 只打一行可查（正常），`dropped` 必须显眼。
         if (buried > 0) {
-          diag( //#FSP:40382
+          diag( //#FSP:40855
             `SFP-WINDOW-WRITE-GUARD-DETACH-SKIP skipped=${buried}`
             + ' reason=buried-by-newer-layer at=index.js:outerDispose'
             + '（本层仍在链条里、被更新的外层正常包住：不回写，避免冲掉新层）',
           )
         }
         if (dropped > 0) {
-          diag( //#FSP:404C9
+          diag( //#FSP:4099C
             `SFP-WINDOW-WRITE-GUARD-DETACH-LOST lost=${dropped}`
             + ' reason=not-in-chain at=index.js:outerDispose'
             + '（链条里找不到本层：被替换或摘掉却没再包 —— 写盘守卫在本层到内层之间出现缺口，需排查）',
           )
         }
-        diag('WINDOW-WRITE-GUARD stopped') //#FSP:4060E
+        diag('WINDOW-WRITE-GUARD stopped') //#FSP:40AE1
       }
       return outerDispose
     },
     'session-firstpaint: window skeleton write guard',
   )
   // 插件装载/重载时留一条记录，用来确认磁盘上的新代码确实被加载了。
-  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`) //#FSP:40708
+  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`) //#FSP:40BDB
 }
 
 /** 供离线自测读取的最近一次冷开时间，避免为测试导出内部状态。 */
