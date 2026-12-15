@@ -56,10 +56,46 @@ function hostUrl(rel) {
   return pathToFileURL(abs).href
 }
 
-const S = await import(hostUrl('dsh-session/lib/index.js'))
+const SESSION = await import(hostUrl('dsh-session/lib/index.js'))
+const STORE = await import(hostUrl('dsh-session-store/lib/index.js'))
+const S = { ...SESSION, ...STORE }
+
+/** rc.1/rc.2 兼容构造（rc.2 create；rc.1 fromData）。 */
+function createSession(id, seed = [], meta = {}, inheritedEventCount = 0, projections = []) {
+  if (typeof S.Session?.create === 'function') return S.Session.create(id, seed, meta, inheritedEventCount, projections)
+  const events = (seed ?? []).map((event) => structuredClone(event))
+  const data = {
+    header: { ...meta, id }, inheritedEventCount,
+    get seq() { return events.length }, get isEmpty() { return events.length === 0 },
+    snapshotEvents(from = 0, to = events.length) { return events.slice(from, to) },
+    eventAt(seq) { return events[seq] },
+    readEvents(from = 0, to = events.length) { return events.slice(from, to) },
+    append(batch) { events.push(...batch) },
+    getState() { return undefined },
+  }
+  return S.Session.fromData(data, { mode: 'create', projections })
+}
+
+/** rc.1 fromRestore 不存在时用 fromData(mode:'restore')。 */
+function restoreSession(id, seed = [], meta = {}, inheritedEventCount = 0, projections = []) {
+  if (typeof S.Session?.fromRestore === 'function') return S.Session.fromRestore(id, seed, meta, inheritedEventCount, 'detached', projections)
+  const events = (seed ?? []).map((event) => structuredClone(event))
+  const data = {
+    header: { ...meta, id }, inheritedEventCount,
+    get seq() { return events.length }, get isEmpty() { return events.length === 0 },
+    snapshotEvents(from = 0, to = events.length) { return events.slice(from, to) },
+    eventAt(seq) { return events[seq] },
+    readEvents(from = 0, to = events.length) { return events.slice(from, to) },
+    append(batch) { events.push(...batch) },
+    getState() { return undefined },
+  }
+  return S.Session.fromData(data, { mode: 'restore', projections })
+}
 const SURFACE = await import(hostUrl('dsh-session/lib/types/surface.js'))
-const TOOL_HISTORY = await import(hostUrl('dsh-session/lib/types/tool-history.js'))
-const REQUEST_HEADER = await import(hostUrl('dsh-session/lib/types/request-header.js'))
+let TOOL_HISTORY
+let REQUEST_HEADER
+try { TOOL_HISTORY = await import(hostUrl('dsh-session/lib/types/tool-history.js')) } catch (error) { console.log(`SKIP dsh-session/lib/types/tool-history.js（宿主缺失：${String(error?.code ?? error?.message).slice(0, 120)}）`) }
+try { REQUEST_HEADER = await import(hostUrl('dsh-session/lib/types/request-header.js')) } catch (error) { console.log(`SKIP dsh-session/lib/types/request-header.js（宿主缺失：${String(error?.code ?? error?.message).slice(0, 120)}）`) }
 const REPAIR = await import(hostUrl('dsh-session/lib/types/repair.js'))
 const TITLE = await import(hostUrl('dsh-session-title/lib/index.js'))
 const IMAGE_OFFLOAD = await import(hostUrl('dsh-compaction-image-offload/lib/types/projection.js'))
@@ -912,14 +948,15 @@ const CHAINS = [
   {
     name: 'Session.create :1455 → assertSessionEventEnvelope :1157',
     run(log) {
-      const session = S.Session.create('s1', clone(log), HEADER, undefined, [imageProjection])
+      const session = createSession('s1', clone(log), HEADER, undefined, [imageProjection])
       return `log=${session.seq}`
     },
   },
   {
     name: 'Session.fromRestore :1473',
     run(log) {
-      const session = S.Session.fromRestore('s1', clone(log), HEADER, 0, 'detached', [imageProjection])
+      if (typeof S.Session?.fromRestore !== 'function' && typeof S.Session?.fromData !== 'function') return { skip: 'rc.1 无 fromRestore/fromData' }
+      const session = restoreSession('s1', clone(log), HEADER, 0, [imageProjection])
       return `log=${session.seq}`
     },
   },
@@ -962,6 +999,7 @@ const CHAINS = [
     name: 'SurfaceManager.validateNext :538 (:506 surface)',
     run(log, event) {
       const prefix = clone(log.slice(0, -1))
+      if (typeof SURFACE?.SurfaceManager !== 'function') return { skip: 'rc.1 无 SurfaceManager 导出' }
       const manager = new SURFACE.SurfaceManager(prefix, 0, [imageProjection])
       manager.validateNext(clone(event))
       return `nodes=${manager.nodes.length}`
@@ -970,7 +1008,8 @@ const CHAINS = [
   {
     name: 'Session.deriveMessages :1753',
     run(log) {
-      const session = S.Session.create('s1', clone(log), HEADER, undefined, [imageProjection])
+      if (typeof S.Session?.create !== 'function' && typeof S.Session?.fromData !== 'function') return { skip: 'rc.1 无 Session 构造入口' }
+      const session = createSession('s1', clone(log), HEADER, undefined, [imageProjection])
       const messages = session.deriveMessages()
       return `messages=${messages.length}`
     },
@@ -978,6 +1017,7 @@ const CHAINS = [
   {
     name: 'Session.requestHeader :1693 → foldRequestHeader :681',
     run(log) {
+      if (typeof REQUEST_HEADER?.foldRequestHeader !== 'function') return { skip: 'rc.1 无 request-header 模块/导出' }
       const header = REQUEST_HEADER.foldRequestHeader(clone(log))
       return `provider=${header?.config?.provider ?? 'none'}`
     },
@@ -985,6 +1025,7 @@ const CHAINS = [
   {
     name: 'Session.toolHistory :1724 → ToolHistoryProjection :710',
     run(log) {
+      if (typeof TOOL_HISTORY?.ToolHistoryProjection !== 'function') return { skip: 'rc.1 无 tool-history 模块/导出' }
       const projection = new TOOL_HISTORY.ToolHistoryProjection()
       for (const event of clone(log)) projection.apply(event)
       const snapshot = projection.snapshot()
@@ -1063,7 +1104,7 @@ const CHAINS = [
       const cut = seed.length
       seed.push({ type: 'session/end-seed', seq: cut, time: T, data: { inherited: true } })
       const header = { ...HEADER, isSeeded: true }
-      const session = S.Session.create('s1', seed, header, cut, [imageProjection])
+      const session = createSession('s1', seed, header, cut, [imageProjection])
       return `inherited=${session.inheritedEventCount} log=${session.seq}`
     },
   },
