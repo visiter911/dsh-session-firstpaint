@@ -609,10 +609,13 @@ await testQueryFastDataShell()
 // ---- 13. 死测试缝：history-cap / memo-budget self-check 实际接入 ----
 async function testUnusedSelfChecks() {
   const { runHistoryCapSelfChecks } = await import('../lib/history-cap.js')
-  const { runMemoBudgetSelfChecks } = await import('../lib/memo-budget.js')
+  const { runMemoBudgetSelfChecks, runMemoBudgetLifecycleSelfChecks } = await import('../lib/memo-budget.js')
+  const { runProfileLifecycleSelfChecks } = await import('../lib/profile.js')
   check('history-cap self-check 通过', runHistoryCapSelfChecks(), { knownRealIgnored: true, knownEmptyRefil: true, strong: true })
   const memo = runMemoBudgetSelfChecks()
   check('memo-budget self-check 通过', [memo.maxSlots, memo.ttlMs > 0], [2, true])
+  check('memo-budget lifecycle self-check 通过', await runMemoBudgetLifecycleSelfChecks(), { outerKept: true, ownRestored: true, residualPassThrough: true })
+  check('profile lifecycle self-check 通过', await runProfileLifecycleSelfChecks(), { ownRestored: true, outerKept: true, othersRestored: true, residualPassThrough: true })
 }
 
 await testUnusedSelfChecks()
