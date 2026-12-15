@@ -84,8 +84,8 @@
       "sha256": "5deef00478f17e346ef951f36e79a28aa0cc19b500b7ab523782218cc9cea89d"
     },
     "lib/packed-shell.js": {
-      "bytes": 172403,
-      "sha256": "bcad8b0f86b85c03de080a1cffef333002fe9f9229bb0b9f3c994f28e8087d9d"
+      "bytes": 173824,
+      "sha256": "ca23dbb33098aaf8c2e03ff6ed0e1eea6237ffc9a273cc5d94a1a4b86d52153f"
     },
     "lib/prefetch.js": {
       "bytes": 43551,
@@ -120,8 +120,8 @@
       "sha256": "3ff8be380d01a9d8ae93febfa5fd8885daae2e3411d3ab9b3f36df2856cc7630"
     },
     "lib/shell-contract.js": {
-      "bytes": 66571,
-      "sha256": "6034102ffb8ac24aaaca34295f8b4accfead72d5223c2d4a4b564851b25ab3a2"
+      "bytes": 66682,
+      "sha256": "b9ccfa85e41181253d5797fb1564053c2c897e147712271014aa9f14f798b6c4"
     },
     "lib/shell-shape.js": {
       "bytes": 47738,
@@ -4181,145 +4181,145 @@
       "callee": "diag",
       "source": "diag( //#FSP:0C507"
     },
-    "P09205": {
+    "P092E9": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 37381,
-      "line": 774,
-      "slotLine": 774,
+      "byteOffset": 37609,
+      "line": 776,
+      "slotLine": 776,
       "column": 5,
       "function": "freezeShellData",
       "kind": "throw",
-      "source": "throw new Error(`session-firstpaint: refusing to synthesize shell data at seq ${seq} (boundary ${boundary}); surface region must stay real`) //#FSP:09205"
+      "source": "throw new Error(`session-firstpaint: refusing to synthesize shell data at seq ${seq} (boundary ${boundary}); surface region must stay real`) //#FSP:092E9"
     },
-    "P0B6FE": {
+    "P0B7E2": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 46846,
-      "line": 927,
-      "slotLine": 927,
+      "byteOffset": 47074,
+      "line": 929,
+      "slotLine": 929,
       "column": 5,
       "function": "eventSequenceLengthOf",
       "kind": "throw",
-      "source": "throw new TypeError(`${where}: expected an event sequence (array or array-like view with a safe integer length), got ${events === null ? 'null' : typeof events}`) //#FSP:0B6FE"
+      "source": "throw new TypeError(`${where}: expected an event sequence (array or array-like view with a safe integer length), got ${events === null ? 'null' : typeof events}`) //#FSP:0B7E2"
     },
-    "P0B80A": {
+    "P0B8EE": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 47114,
-      "line": 931,
-      "slotLine": 931,
+      "byteOffset": 47342,
+      "line": 933,
+      "slotLine": 933,
       "column": 5,
       "function": "eventSequenceLengthOf",
       "kind": "throw",
-      "source": "throw new TypeError(`${where}: event sequence length must be a non-negative safe integer, got ${String(length)}`) //#FSP:0B80A"
+      "source": "throw new TypeError(`${where}: event sequence length must be a non-negative safe integer, got ${String(length)}`) //#FSP:0B8EE"
     },
-    "P1BF01": {
+    "P1BFE5": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 114433,
-      "line": 2234,
-      "slotLine": 2234,
+      "byteOffset": 114661,
+      "line": 2236,
+      "slotLine": 2236,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellNeedsFetchError( //#FSP:1BF01"
+      "source": "throw new ShellNeedsFetchError( //#FSP:1BFE5"
     },
-    "P1C07F": {
+    "P1C163": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 114815,
-      "line": 2243,
-      "slotLine": 2243,
+      "byteOffset": 115043,
+      "line": 2245,
+      "slotLine": 2245,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C07F"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C163"
     },
-    "P1C2EC": {
+    "P1C3D0": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 115436,
-      "line": 2254,
-      "slotLine": 2254,
+      "byteOffset": 115664,
+      "line": 2256,
+      "slotLine": 2256,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C2EC"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C3D0"
     },
-    "P1C6C7": {
+    "P1C7AB": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 116423,
-      "line": 2270,
-      "slotLine": 2270,
+      "byteOffset": 116651,
+      "line": 2272,
+      "slotLine": 2272,
       "column": 7,
       "function": "materialize",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C6C7"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:1C7AB"
     },
-    "P21835": {
+    "P21919": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 137269,
-      "line": 2693,
-      "slotLine": 2693,
+      "byteOffset": 137497,
+      "line": 2695,
+      "slotLine": 2695,
       "column": 7,
       "function": "attachContainer",
       "kind": "throw",
-      "source": "throw new TypeError('attachContainer expects a container object (with tailEvents) or a tail-source function') //#FSP:21835"
+      "source": "throw new TypeError('attachContainer expects a container object (with tailEvents) or a tail-source function') //#FSP:21919"
     },
-    "P21C6B": {
+    "P21D4F": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 138347,
-      "line": 2716,
-      "slotLine": 2716,
+      "byteOffset": 138575,
+      "line": 2718,
+      "slotLine": 2718,
       "column": 39,
       "function": "setTailSource",
       "kind": "throw",
-      "source": "if (typeof source !== 'function') throw new TypeError('setTailSource expects a function returning the tail array') //#FSP:21C6B"
+      "source": "if (typeof source !== 'function') throw new TypeError('setTailSource expects a function returning the tail array') //#FSP:21D4F"
     },
-    "P22BAB": {
+    "P22C8F": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 142251,
-      "line": 2793,
-      "slotLine": 2793,
+      "byteOffset": 142479,
+      "line": 2795,
+      "slotLine": 2795,
       "column": 7,
       "function": "syncBoundary",
       "kind": "throw",
-      "source": "throw new ShellBoundaryGrowError(this.boundary, nextBoundary) //#FSP:22BAB"
+      "source": "throw new ShellBoundaryGrowError(this.boundary, nextBoundary) //#FSP:22C8F"
     },
-    "P22F4F": {
+    "P23033": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 143183,
-      "line": 2805,
-      "slotLine": 2805,
+      "byteOffset": 143411,
+      "line": 2807,
+      "slotLine": 2807,
       "column": 9,
       "function": "syncBoundary",
       "kind": "throw",
-      "source": "throw new ShellBoundaryTailMisalignedError(nextBoundary, got, tailEvents.length) //#FSP:22F4F"
+      "source": "throw new ShellBoundaryTailMisalignedError(nextBoundary, got, tailEvents.length) //#FSP:23033"
     },
-    "P270A9": {
+    "P27636": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 159913,
-      "line": 3093,
-      "slotLine": 3093,
+      "byteOffset": 161334,
+      "line": 3118,
+      "slotLine": 3118,
       "column": 7,
       "function": "materializeFrom",
       "kind": "throw",
-      "source": "throw new ShellNeedsFetchError( //#FSP:270A9"
+      "source": "throw new ShellNeedsFetchError( //#FSP:27636"
     },
-    "P272F6": {
+    "P27883": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 160502,
-      "line": 3109,
-      "slotLine": 3109,
+      "byteOffset": 161923,
+      "line": 3134,
+      "slotLine": 3134,
       "column": 9,
       "function": "accept",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:272F6"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:27883"
     },
-    "P274B3": {
+    "P27A40": {
       "file": "lib/packed-shell.js",
-      "byteOffset": 160947,
-      "line": 3118,
-      "slotLine": 3118,
+      "byteOffset": 162368,
+      "line": 3143,
+      "slotLine": 3143,
       "column": 9,
       "function": "accept",
       "kind": "throw",
-      "source": "throw new ShellDataUnmaterializedError( //#FSP:274B3"
+      "source": "throw new ShellDataUnmaterializedError( //#FSP:27A40"
     },
     "PR05082": {
       "file": "lib/prefetch.js",
@@ -9356,8 +9356,8 @@
       "declared": false,
       "count": 4,
       "sites": [
-        "lib/packed-shell.js:301",
-        "lib/packed-shell.js:2828",
+        "lib/packed-shell.js:303",
+        "lib/packed-shell.js:2830",
         "lib/windowed-log.js:7388",
         "lib/windowed-log.js:7498"
       ]
@@ -9366,9 +9366,9 @@
       "declared": false,
       "count": 4,
       "sites": [
-        "lib/packed-shell.js:296",
-        "lib/packed-shell.js:474",
-        "lib/packed-shell.js:2775",
+        "lib/packed-shell.js:298",
+        "lib/packed-shell.js:476",
+        "lib/packed-shell.js:2777",
         "lib/windowed-log.js:7510"
       ]
     },
@@ -9399,15 +9399,15 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/packed-shell.js:309"
+        "lib/packed-shell.js:311"
       ]
     },
     "SFP-BOUNDARY-TOTAL-DESYNC": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:319",
-        "lib/packed-shell.js:476"
+        "lib/packed-shell.js:321",
+        "lib/packed-shell.js:478"
       ]
     },
     "SFP-CATCH-SUPPRESSED": {
@@ -10141,7 +10141,7 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:519",
+        "lib/packed-shell.js:521",
         "lib/windowed-log.js:13314"
       ]
     },
@@ -10150,16 +10150,16 @@
       "count": 3,
       "sites": [
         "lib/packed-shell.js:281",
-        "lib/packed-shell.js:2869",
-        "lib/packed-shell.js:2963"
+        "lib/packed-shell.js:2883",
+        "lib/packed-shell.js:2988"
       ]
     },
     "SFP-PACKED-CONTRACT-MISSING": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:286",
-        "lib/packed-shell.js:2895"
+        "lib/packed-shell.js:288",
+        "lib/packed-shell.js:2909"
       ]
     },
     "SFP-PACKED-CONTRACT-REJECT": {
@@ -10167,7 +10167,14 @@
       "count": 2,
       "sites": [
         "lib/packed-shell.js:275",
-        "lib/packed-shell.js:284"
+        "lib/packed-shell.js:286"
+      ]
+    },
+    "SFP-PACKED-CONTRACT-UNJUDGED": {
+      "declared": false,
+      "count": 1,
+      "sites": [
+        "lib/packed-shell.js:283"
       ]
     },
     "SFP-PACKED-DECOMPACT-SHELL": {
@@ -10204,16 +10211,16 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:291",
-        "lib/packed-shell.js:2049"
+        "lib/packed-shell.js:293",
+        "lib/packed-shell.js:2051"
       ]
     },
     "SFP-PACKED-PAYLOAD-IN-SHELL": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:311",
-        "lib/packed-shell.js:1077"
+        "lib/packed-shell.js:313",
+        "lib/packed-shell.js:1079"
       ]
     },
     "SFP-PACKED-PREFIX-FETCH-SKIPPED": {
@@ -10234,16 +10241,16 @@
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:329",
-        "lib/packed-shell.js:480"
+        "lib/packed-shell.js:331",
+        "lib/packed-shell.js:482"
       ]
     },
     "SFP-PACKED-SHELL-MARKER-MISSED": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:324",
-        "lib/packed-shell.js:2583"
+        "lib/packed-shell.js:326",
+        "lib/packed-shell.js:2585"
       ]
     },
     "SFP-PACKED-SOURCE": {
@@ -10257,7 +10264,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/packed-shell.js:598"
+        "lib/packed-shell.js:600"
       ]
     },
     "SFP-PACKED-SOURCE-DICT-OVERFLOW": {
@@ -10281,8 +10288,8 @@
       "count": 4,
       "sites": [
         "lib/packed-shell.js:261",
-        "lib/packed-shell.js:828",
-        "lib/packed-shell.js:1776",
+        "lib/packed-shell.js:830",
+        "lib/packed-shell.js:1778",
         "lib/windowed-log.js:13309"
       ]
     },
@@ -10291,7 +10298,7 @@
       "count": 4,
       "sites": [
         "lib/packed-shell.js:265",
-        "lib/packed-shell.js:821",
+        "lib/packed-shell.js:823",
         "lib/windowed-log.js:13307",
         "lib/windowed-log.js:14520"
       ]
@@ -11121,8 +11128,8 @@
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/packed-shell.js:383",
-        "lib/packed-shell.js:388",
+        "lib/packed-shell.js:385",
+        "lib/packed-shell.js:390",
         "lib/windowed-log.js:9464"
       ]
     },
@@ -11147,18 +11154,18 @@
       "declared": false,
       "count": 4,
       "sites": [
-        "lib/packed-shell.js:401",
-        "lib/packed-shell.js:424",
-        "lib/packed-shell.js:1649",
-        "lib/packed-shell.js:2814"
+        "lib/packed-shell.js:403",
+        "lib/packed-shell.js:426",
+        "lib/packed-shell.js:1651",
+        "lib/packed-shell.js:2816"
       ]
     },
     "SFP-TAIL-SOURCE-MISMATCH": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/packed-shell.js:336",
-        "lib/packed-shell.js:2218"
+        "lib/packed-shell.js:338",
+        "lib/packed-shell.js:2220"
       ]
     },
     "SFP-TOKEN-MEASURE-SHELL-REFUSED": {
