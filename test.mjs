@@ -70,7 +70,7 @@ async function runMemWorker(rawN) {
   const { isSkeletonEvent } = await import('./lib/slim-events.js')
 
   const base = `file:///${HOST_ROOT.replace(/^\/+/, '')}`
-  const hostMod = await import(`${base}/dsh-session/lib/index.js`)
+  const hostMod = await import(`${base}/dsh-session-store/lib/index.js`)
   const { Session } = hostMod
 
   const gc3 = () => {
@@ -708,13 +708,14 @@ async function loadHost() {
   try {
     const base = `file:///${HOST_ROOT.replace(/^\/+/, '')}`
     const session = await import(`${base}/dsh-session/lib/index.js`)
+    const store = await import(`${base}/dsh-session-store/lib/index.js`)
     const title = await import(`${base}/dsh-session-title/lib/index.js`)
     const values = await import(`${base}/dsh-util-values/lib/index.js`)
     let imageOffload = undefined
     try {
       imageOffload = await import(`${base}/dsh-compaction-image-offload/lib/index.js`)
     } catch { /* 没装该插件：只跑不含 image/offload 的用例 */ }
-    return { session, title, values, imageOffload }
+    return { session, store, title, values, imageOffload }
   } catch {
     return undefined
   }
@@ -724,7 +725,8 @@ const host = await loadHost()
 if (host === undefined) {
   skip(`宿主契约用例（找不到宿主模块 ${HOST_ROOT}）`)
 } else {
-  const { session: S, title: T, values: V } = host
+  const S = { ...host.session, ...host.store }
+  const { title: T, values: V } = host
   // 真 image/offload projection：从它自己的 apply() 里取（模块不导出定义）。
   let imageProjection
   if (host.imageOffload !== undefined) {

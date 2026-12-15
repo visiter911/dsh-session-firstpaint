@@ -135,7 +135,7 @@ async function testFastLoad() {
     corpus._ctx = { sessions: { get: () => liveOf(data, validEvents, 3) } }
     const out = await corpus.load('ok')
     const st = stats()
-    check('fastload live data host array', [st.liveDataHostArray - base.liveDataHostArray, out.events === validEvents], [1, true])
+    check('fastload live data host array', [st.liveDataHostArray - base.liveDataHostArray, Array.isArray(out.events), out.events.length, out.events[0]?.seq], [1, true, 3, 0])
   }
   {
     const before = stats()
@@ -542,6 +542,37 @@ await testWindowDataShell()
 await testP01()
 await testHistoryS2S4()
 await testMemoHandoff()
+// ---- 10. #16：uncompressed frame-split 501 条追加 ----
+async function testFrameSplitUncompressed() {
+  const { installFrameSplit } = await import('../lib/frame-split.js')
+  class MockPersistence {
+    constructor() { this.compression = 'none'; this.batchCalls = 0 }
+    async encodeMaterialization(meta, inherited, events) { return `H${events.length}` }
+    async encodeEventBatch(events) { this.batchCalls += 1; return `B${events.length}` }
+  }
+  const persistence = new MockPersistence()
+  const stop = installFrameSplit({ persistence, eventsPerFrame: 500, diag: () => {} })
+  const first = await persistence.encodeMaterialization({ id: 'x' }, 0, Array.from({ length: 11 }, (_, i) => ({ seq: i })))
+  const second = await persistence.encodeEventBatch(Array.from({ length: 501 }, (_, i) => ({ seq: i })))
+  check('#16 uncompressed 11-then-501 encode does not throw', [first, second, persistence.batchCalls], ['H11', 'B501', 1])
+  stop()
+}
+
+// ---- 11. guard-io：sourceEventSeqs 区间展开（tail-read 真实读面） ----
+async function testSourceEventSeqRanges() {
+  const { zstdCompressSync, constants } = await import('node:zlib')
+  const { readTailEvents } = await import('../lib/tail-read.js')
+  const frame = (rows) => zstdCompressSync(rows.map((row) => JSON.stringify(row)).join('\n') + '\n', { params: { [constants.ZSTD_c_checksumFlag]: 1 } })
+  const header = { version: 4, id: 'ranges', createdAt: 1, cwd: 'C:/x', isSeeded: false }
+  const event = { type: 'tool/result', seq: 6, time: 1, data: {}, sourceEventSeqs: [[1, 3], [5, 5]] }
+  const out = readTailEvents({ buffer: Buffer.concat([frame([header]), frame([event])]), maxMessages: 20 })
+  const got = out.events?.find((item) => item.seq === 6)?.sourceEventSeqs
+  check('sourceEventSeqs 区间展开为密集数组', got, [1, 2, 3, 5])
+}
+
+await testSourceEventSeqRanges()
+await testFrameSplitUncompressed()
+
 await testFastLoad()
 await testWriteChain()
 console.log(failures === 0 ? 'ALL PASS' : `${failures} FAIL`)

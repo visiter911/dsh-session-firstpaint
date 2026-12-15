@@ -153,6 +153,7 @@ async function loadModules() {
   mod.cordis = await import(`${host}cordis/lib/index.js`)
   mod.backend = await import(`${host}dsh-session-persistence-jsonl/lib/index.js`)
   mod.session = await import(`${host}dsh-session/lib/index.js`)
+  mod.store = await import(`${host}dsh-session-store/lib/index.js`)
   mod.values = await import(`${host}dsh-util-values/lib/index.js`)
   mod.query = await import(`${host}dsh-session-query/lib/index.js`)
   mod.export = await import(`${host}dsh-session-log-export/lib/index.js`)
@@ -199,7 +200,7 @@ async function makeEnv(tag) {
     }
     return out
   }
-  return { root, persistence, store: new mod.session.SessionStore(ctx), ctx, rangeReader, readRange }
+  return { root, persistence, store: new mod.store.SessionStore(ctx), ctx, rangeReader, readRange }
 }
 
 /**
@@ -1003,7 +1004,7 @@ async function probeRestore() {
   let constructed
   try {
     const one = { ...skeleton, seq: 0 }
-    constructed = mod.session.Session.create(
+    constructed = mod.store.Session.create(
       's-seed',
       [one],
       { version: 4, id: 's-seed', createdAt: Date.now(), isSeeded: false },

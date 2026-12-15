@@ -142,7 +142,7 @@ const round = (value) => (Number.isFinite(value) ? Math.round(value * 1000) / 10
 async function runChild({ group, n, samples }) {
   const { Context } = await import(`${HOST_BASE}/cordis/lib/index.js`)
   const backend = await import(`${HOST_BASE}/dsh-session-persistence-jsonl/lib/index.js`)
-  const sessionMod = await import(`${HOST_BASE}/dsh-session/lib/index.js`)
+  const sessionMod = await import(`${HOST_BASE}/dsh-session-store/lib/index.js`)
   const { isSkeletonEvent } = await import(new URL('../lib/slim-events.js', import.meta.url))
 
   const root = mkdtempSync(join(tmpdir(), `fp-live-${group}${n}-`))
@@ -330,6 +330,7 @@ async function runChild({ group, n, samples }) {
 // ==================== 父进程：交替调度 + 汇总 ====================
 
 /** 各档位（每个档位一个独立子进程，绝不并行）。 */
+let childFailures = 0
 const TIERS = [
   { n: 1000, samples: 6, note: '普通会话（< 3,000 不窗口化）' },
   { n: 20000, samples: 6, note: '长会话（窗口化：2000 全量 + 18k 骨架）' },
@@ -351,11 +352,22 @@ function spawnChild(group, n, samples) {
     '--max-old-space-size=768',
     self, '--group', group, '--n', String(n), '--samples', String(samples),
   ], { encoding: 'utf8', timeout: 600000, env: { ...process.env } })
+  if (run.error !== undefined) {
+    childFailures += 1
+    console.error(`  × 子进程 ${group}/n=${n} 无法派生 error=${run.error.code ?? ''} ${String(run.error.message ?? run.error)}`)
+    return undefined
+  }
+  if (run.status !== 0) {
+    childFailures += 1
+    console.error(`  × 子进程 ${group}/n=${n} 退出码=${String(run.status)} signal=${String(run.signal)}`
+      + ` stderr=${(run.stderr ?? '').trim().split('\n').slice(-3).join(' | ')}`)
+  }
   const line = (run.stdout ?? '').trim().split('\n').filter((l) => l !== '').at(-1)
   try {
     return JSON.parse(line)
   } catch {
-    console.error(`  × 子进程 ${group}/n=${n} 失败 status=${String(run.status)}`
+    childFailures += 1
+    console.error(`  × 子进程 ${group}/n=${n} 输出不可解析 status=${String(run.status)}`
       + ` stderr=${(run.stderr ?? '').trim().split('\n').slice(-3).join(' | ')}`)
     return undefined
   }
@@ -453,6 +465,15 @@ async function runDriver() {
   console.log('')
   console.log('RAW JSON:')
   console.log(JSON.stringify({ rows, meta: META }, undefined, 1))
+  if (childFailures > 0) {
+    console.error(`FAIL: ${childFailures} 个子进程失败（rows=${rows.length}）；结果不可作为实测证据`)
+    process.exitCode = 1
+    return
+  }
+  if (rows.length === 0) {
+    console.error('FAIL: 0 行可汇总指标（子进程可能全部失败/未产出）；拒绝以 exit 0 伪装跑过')
+    process.exitCode = 1
+  }
 }
 
 // ==================== 入口 ====================
