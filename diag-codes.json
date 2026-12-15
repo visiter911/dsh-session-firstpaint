@@ -36,8 +36,8 @@
       "sha256": "d87e9b195a4c93e1b156512e43ea2dde6c9e4b9f8c754b42b59478d95b8f68d3"
     },
     "lib/fast-load.js": {
-      "bytes": 50196,
-      "sha256": "6c705572766c3eb8fcb5fe3952f7c48e70078d25a49fe6e13460d7f1d7ee9403"
+      "bytes": 51269,
+      "sha256": "c94b36f2bbf96401df6f9f88ef81c45d2ab952fc7adadd5aa9ea5ddb9399aba4"
     },
     "lib/frame-split.js": {
       "bytes": 8635,
@@ -96,8 +96,8 @@
       "sha256": "ad2131926bc6411cefd6abb73c7b574b9f05f553cb183db5af8861961fa036aa"
     },
     "lib/query-fast.js": {
-      "bytes": 97485,
-      "sha256": "24145fac74e1f0024afabac040f1a964155f8a8ca236daaca276fd1940e581c6"
+      "bytes": 98915,
+      "sha256": "441b29a601884f50803854d9b00bc43fea92c37cb6ad6934c15eeef66b4ee8f2"
     },
     "lib/range-reader.js": {
       "bytes": 108465,
@@ -1386,152 +1386,152 @@
       "callee": "diag",
       "source": "diag( //#FSP:23EDB"
     },
-    "FA01E53": {
+    "FA01E6E": {
       "file": "lib/fast-load.js",
-      "byteOffset": 7763,
+      "byteOffset": 7790,
       "line": 162,
       "slotLine": 162,
       "column": 5,
       "function": "installFastLoad",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('FASTLOAD-SKIP SessionCorpus.load-not-found') //#FSP:01E53"
+      "source": "diag('FASTLOAD-SKIP SessionCorpus.load-not-found') //#FSP:01E6E"
     },
-    "FA02054": {
+    "FA0206F": {
       "file": "lib/fast-load.js",
-      "byteOffset": 8276,
+      "byteOffset": 8303,
       "line": 179,
       "slotLine": 179,
       "column": 3,
       "function": "installFastLoad",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FASTLOAD-ARMED SessionCorpus.load (live+cold, share-frozen-events)`) //#FSP:02054"
+      "source": "diag(`FASTLOAD-ARMED SessionCorpus.load (live+cold, share-frozen-events)`) //#FSP:0206F"
     },
-    "FA03448": {
+    "FA0355C": {
       "file": "lib/fast-load.js",
-      "byteOffset": 13384,
-      "line": 276,
-      "slotLine": 276,
+      "byteOffset": 13660,
+      "line": 280,
+      "slotLine": 280,
       "column": 5,
       "function": "dropTrimmedMemoFor",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FASTLOAD-TRIMMED-MEMO-DROP id=${String(id).slice(0, 16)}`) //#FSP:03448"
+      "source": "diag(`FASTLOAD-TRIMMED-MEMO-DROP id=${String(id).slice(0, 16)}`) //#FSP:0355C"
     },
-    "FA04E36": {
+    "FA04F4A": {
       "file": "lib/fast-load.js",
-      "byteOffset": 20022,
-      "line": 418,
-      "slotLine": 419,
+      "byteOffset": 20298,
+      "line": 422,
+      "slotLine": 423,
       "column": 9,
       "function": "reuseColdMemo",
       "kind": "diag",
       "callee": "diag",
       "source": "diag(`FASTLOAD-MEMO-VIEW-CONTRACT id=${String(sessionId).slice(0, 16)} events=${memoEvents.length}` //#FSP:0A2F"
     },
-    "FA07E17": {
+    "FA0815F": {
       "file": "lib/fast-load.js",
-      "byteOffset": 32279,
-      "line": 651,
-      "slotLine": 651,
+      "byteOffset": 33119,
+      "line": 674,
+      "slotLine": 674,
       "column": 9,
       "function": "get",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FASTLOAD-CLONE id=${String(sessionId).slice(0, 16)} cloned=${cloned} by ${top.map(([t, n]) => `${t}:${n}`).join(' ')}`) //#FSP:07E17"
+      "source": "diag(`FASTLOAD-CLONE id=${String(sessionId).slice(0, 16)} cloned=${cloned} by ${top.map(([t, n]) => `${t}:${n}`).join(' ')}`) //#FSP:0815F"
     },
-    "FA08D77": {
+    "FA090BF": {
       "file": "lib/fast-load.js",
-      "byteOffset": 36215,
-      "line": 711,
-      "slotLine": 711,
+      "byteOffset": 37055,
+      "line": 734,
+      "slotLine": 734,
       "column": 38,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (persistence === undefined) throw fallbackError('PERSISTENCE-UNAVAILABLE', 'persistence-unavailable') //#FSP:08D77"
+      "source": "if (persistence === undefined) throw fallbackError('PERSISTENCE-UNAVAILABLE', 'persistence-unavailable') //#FSP:090BF"
     },
-    "FA08E00": {
+    "FA09148": {
       "file": "lib/fast-load.js",
-      "byteOffset": 36352,
-      "line": 712,
-      "slotLine": 712,
+      "byteOffset": 37192,
+      "line": 735,
+      "slotLine": 735,
       "column": 51,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (typeof persistence.stat !== 'function') throw fallbackError('NO-STAT', `no-stat on ${String(persistence?.name ?? 'persistence')}`) //#FSP:08E00"
+      "source": "if (typeof persistence.stat !== 'function') throw fallbackError('NO-STAT', `no-stat on ${String(persistence?.name ?? 'persistence')}`) //#FSP:09148"
     },
-    "FA08F29": {
+    "FA09271": {
       "file": "lib/fast-load.js",
-      "byteOffset": 36649,
-      "line": 715,
-      "slotLine": 715,
+      "byteOffset": 37489,
+      "line": 738,
+      "slotLine": 738,
       "column": 64,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (stat === undefined || stat.header?.id !== sessionId) throw fallbackError('STAT-MISMATCH', `stat-mismatch id=${String(stat?.header?.id)}`) //#FSP:08F29"
+      "source": "if (stat === undefined || stat.header?.id !== sessionId) throw fallbackError('STAT-MISMATCH', `stat-mismatch id=${String(stat?.header?.id)}`) //#FSP:09271"
     },
-    "FA09A4D": {
+    "FA09D95": {
       "file": "lib/fast-load.js",
-      "byteOffset": 39501,
-      "line": 756,
-      "slotLine": 756,
+      "byteOffset": 40341,
+      "line": 779,
+      "slotLine": 779,
       "column": 49,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (read?.eventState !== 'shared-frozen') throw fallbackError('EVENT-STATE', `eventState=${String(read?.eventState)}`) //#FSP:09A4D"
+      "source": "if (read?.eventState !== 'shared-frozen') throw fallbackError('EVENT-STATE', `eventState=${String(read?.eventState)}`) //#FSP:09D95"
     },
-    "FA09ACE": {
+    "FA09E16": {
       "file": "lib/fast-load.js",
-      "byteOffset": 39630,
-      "line": 757,
-      "slotLine": 757,
+      "byteOffset": 40470,
+      "line": 780,
+      "slotLine": 780,
       "column": 40,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (!Array.isArray(read.events)) throw fallbackError('EVENTS-NOT-ARRAY', 'events-not-array') //#FSP:09ACE"
+      "source": "if (!Array.isArray(read.events)) throw fallbackError('EVENTS-NOT-ARRAY', 'events-not-array') //#FSP:09E16"
     },
-    "FA09D24": {
+    "FA0A06C": {
       "file": "lib/fast-load.js",
-      "byteOffset": 40228,
-      "line": 765,
-      "slotLine": 765,
+      "byteOffset": 41068,
+      "line": 788,
+      "slotLine": 788,
       "column": 9,
       "function": "persistence",
       "kind": "throw",
-      "source": "throw fallbackError('HEADER-CONFLICT', `header-conflict fields=${diffs.join(',')}`) //#FSP:09D24"
+      "source": "throw fallbackError('HEADER-CONFLICT', `header-conflict fields=${diffs.join(',')}`) //#FSP:0A06C"
     },
-    "FA0A02D": {
+    "FA0A375": {
       "file": "lib/fast-load.js",
-      "byteOffset": 41005,
-      "line": 774,
-      "slotLine": 774,
+      "byteOffset": 41845,
+      "line": 797,
+      "slotLine": 797,
       "column": 42,
       "function": "persistence",
       "kind": "throw",
-      "source": "if (typeof closers !== 'function') throw fallbackError('CLOSERS-UNAVAILABLE', 'closers-unavailable') //#FSP:0A02D"
+      "source": "if (typeof closers !== 'function') throw fallbackError('CLOSERS-UNAVAILABLE', 'closers-unavailable') //#FSP:0A375"
     },
-    "FA0ACE6": {
+    "FA0B02E": {
       "file": "lib/fast-load.js",
-      "byteOffset": 44262,
-      "line": 848,
-      "slotLine": 848,
+      "byteOffset": 45102,
+      "line": 871,
+      "slotLine": 871,
       "column": 7,
       "function": "persistence",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FASTLOAD-COLD-fallback id=${String(sessionId).slice(0, 16)} reason=${reason}` //#FSP:0ACE6"
+      "source": "diag(`FASTLOAD-COLD-fallback id=${String(sessionId).slice(0, 16)} reason=${reason}` //#FSP:0B02E"
     },
-    "FA0B29A": {
+    "FA0B5E2": {
       "file": "lib/fast-load.js",
-      "byteOffset": 45722,
-      "line": 884,
-      "slotLine": 884,
+      "byteOffset": 46562,
+      "line": 907,
+      "slotLine": 907,
       "column": 5,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0B29A"
+      "source": "diag( //#FSP:0B5E2"
     },
     "FR00E2C": {
       "file": "lib/frame-split.js",
@@ -4393,543 +4393,554 @@
       "callee": "diag",
       "source": "diag(`PREFETCH-CLEAR entries=${cleared} freed=${(freed / 1048576).toFixed(1)}MB`) //#FSP:0A531"
     },
-    "Q05BE6": {
+    "Q05E31": {
       "file": "lib/query-fast.js",
-      "byteOffset": 23526,
-      "line": 505,
-      "slotLine": 505,
+      "byteOffset": 24113,
+      "line": 518,
+      "slotLine": 518,
       "column": 3,
       "function": "notePayloadUnjudgedDiag",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:05BE6"
+      "source": "diag( //#FSP:05E31"
     },
-    "Q06E58": {
+    "Q070A3": {
       "file": "lib/query-fast.js",
-      "byteOffset": 28248,
-      "line": 608,
-      "slotLine": 608,
+      "byteOffset": 28835,
+      "line": 621,
+      "slotLine": 621,
       "column": 7,
       "function": "resolveRangeReader",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:06E58"
+      "source": "diag( //#FSP:070A3"
     },
-    "Q07006": {
+    "Q07251": {
       "file": "lib/query-fast.js",
-      "byteOffset": 28678,
-      "line": 618,
-      "slotLine": 618,
+      "byteOffset": 29265,
+      "line": 631,
+      "slotLine": 631,
       "column": 5,
       "function": "resolveRangeReader",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:07006"
+      "source": "diag( //#FSP:07251"
     },
-    "Q07E21": {
+    "Q0806C": {
       "file": "lib/query-fast.js",
-      "byteOffset": 32289,
-      "line": 679,
-      "slotLine": 679,
+      "byteOffset": 32876,
+      "line": 692,
+      "slotLine": 692,
       "column": 50,
       "function": "statOnlySnapshot",
       "kind": "throw",
-      "source": "if (typeof persistence?.stat !== 'function') throw new Error('persistence-stat-missing') //#FSP:07E21"
+      "source": "if (typeof persistence?.stat !== 'function') throw new Error('persistence-stat-missing') //#FSP:0806C"
     },
-    "Q08D61": {
+    "Q08FAC": {
       "file": "lib/query-fast.js",
-      "byteOffset": 36193,
-      "line": 757,
-      "slotLine": 757,
+      "byteOffset": 36780,
+      "line": 770,
+      "slotLine": 770,
       "column": 27,
       "function": "finishLedgerEntry",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (fn === undefined) diag('QUERYFAST-WARN snapshotSessionEvent 未找到，readSession 将全量克隆') //#FSP:08D61"
+      "source": "if (fn === undefined) diag('QUERYFAST-WARN snapshotSessionEvent 未找到，readSession 将全量克隆') //#FSP:08FAC"
     },
-    "Q08DCB": {
+    "Q09016": {
       "file": "lib/query-fast.js",
-      "byteOffset": 36299,
-      "line": 758,
-      "slotLine": 758,
+      "byteOffset": 36886,
+      "line": 771,
+      "slotLine": 771,
       "column": 10,
       "function": "finishLedgerEntry",
       "kind": "diag",
       "callee": "diag",
-      "source": "else diag('QUERYFAST-READY snapshotSessionEvent 已就绪') //#FSP:08DCB"
+      "source": "else diag('QUERYFAST-READY snapshotSessionEvent 已就绪') //#FSP:09016"
     },
-    "Q08ED3": {
+    "Q0911E": {
       "file": "lib/query-fast.js",
-      "byteOffset": 36563,
-      "line": 764,
-      "slotLine": 764,
+      "byteOffset": 37150,
+      "line": 777,
+      "slotLine": 777,
       "column": 5,
       "function": "finishLedgerEntry",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('QUERYFAST-SKIP readSession-not-found') //#FSP:08ED3"
+      "source": "diag('QUERYFAST-SKIP readSession-not-found') //#FSP:0911E"
     },
-    "Q0B679": {
+    "Q0B8C4": {
       "file": "lib/query-fast.js",
-      "byteOffset": 46713,
-      "line": 969,
-      "slotLine": 969,
+      "byteOffset": 47300,
+      "line": 982,
+      "slotLine": 982,
       "column": 9,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`READSESSION-BODY-RAW-MISS id=${shortId(sessionId)} reason=persistence-open-missing`) //#FSP:0B679"
+      "source": "diag(`READSESSION-BODY-RAW-MISS id=${shortId(sessionId)} reason=persistence-open-missing`) //#FSP:0B8C4"
     },
-    "Q0B8EA": {
+    "Q0BB35": {
       "file": "lib/query-fast.js",
-      "byteOffset": 47338,
-      "line": 980,
-      "slotLine": 980,
+      "byteOffset": 47925,
+      "line": 993,
+      "slotLine": 993,
       "column": 9,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0B8EA"
+      "source": "diag( //#FSP:0BB35"
     },
-    "Q0BA88": {
+    "Q0BCD3": {
       "file": "lib/query-fast.js",
-      "byteOffset": 47752,
-      "line": 990,
-      "slotLine": 990,
-      "column": 11,
-      "function": "readStoredEventsRaw",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`READSESSION-BODY-RAW-MISS id=${shortId(sessionId)} reason=empty-read`) //#FSP:0BA88"
-    },
-    "Q0BB9F": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 48031,
-      "line": 995,
-      "slotLine": 995,
-      "column": 11,
-      "function": "readStoredEventsRaw",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag( //#FSP:0BB9F"
-    },
-    "Q0BD1E": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 48414,
+      "byteOffset": 48339,
       "line": 1003,
       "slotLine": 1003,
       "column": 11,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0BD1E"
+      "source": "diag(`READSESSION-BODY-RAW-MISS id=${shortId(sessionId)} reason=empty-read`) //#FSP:0BCD3"
     },
-    "Q0BEDA": {
+    "Q0BDEA": {
       "file": "lib/query-fast.js",
-      "byteOffset": 48858,
-      "line": 1012,
-      "slotLine": 1012,
+      "byteOffset": 48618,
+      "line": 1008,
+      "slotLine": 1008,
       "column": 11,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0BEDA"
+      "source": "diag( //#FSP:0BDEA"
     },
-    "Q0CDC0": {
+    "Q0BF69": {
       "file": "lib/query-fast.js",
-      "byteOffset": 52672,
-      "line": 1071,
-      "slotLine": 1071,
-      "column": 13,
-      "function": "readStoredEventsRaw",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag( //#FSP:0CDC0"
-    },
-    "Q0CFA4": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 53156,
-      "line": 1079,
-      "slotLine": 1079,
+      "byteOffset": 49001,
+      "line": 1016,
+      "slotLine": 1016,
       "column": 11,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0CFA4"
+      "source": "diag( //#FSP:0BF69"
     },
-    "Q0D256": {
+    "Q0C125": {
       "file": "lib/query-fast.js",
-      "byteOffset": 53846,
-      "line": 1091,
-      "slotLine": 1091,
-      "column": 9,
-      "function": "readStoredEventsRaw",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag( //#FSP:0D256"
-    },
-    "Q0D419": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 54297,
-      "line": 1101,
-      "slotLine": 1101,
+      "byteOffset": 49445,
+      "line": 1025,
+      "slotLine": 1025,
       "column": 11,
       "function": "readStoredEventsRaw",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0D419"
+      "source": "diag( //#FSP:0C125"
     },
-    "Q0DD0F": {
+    "Q0D00B": {
       "file": "lib/query-fast.js",
-      "byteOffset": 56591,
-      "line": 1136,
-      "slotLine": 1136,
+      "byteOffset": 53259,
+      "line": 1084,
+      "slotLine": 1084,
+      "column": 13,
+      "function": "readStoredEventsRaw",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:0D00B"
+    },
+    "Q0D1EF": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 53743,
+      "line": 1092,
+      "slotLine": 1092,
+      "column": 11,
+      "function": "readStoredEventsRaw",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:0D1EF"
+    },
+    "Q0D4A1": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 54433,
+      "line": 1104,
+      "slotLine": 1104,
+      "column": 9,
+      "function": "readStoredEventsRaw",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:0D4A1"
+    },
+    "Q0D664": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 54884,
+      "line": 1114,
+      "slotLine": 1114,
+      "column": 11,
+      "function": "readStoredEventsRaw",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:0D664"
+    },
+    "Q0DF5A": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 57178,
+      "line": 1149,
+      "slotLine": 1149,
       "column": 9,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_TOO_LARGE, { //#FSP:0DD0F"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_TOO_LARGE, { //#FSP:0DF5A"
     },
-    "Q0E84B": {
+    "Q0EA96": {
       "file": "lib/query-fast.js",
-      "byteOffset": 59467,
-      "line": 1183,
-      "slotLine": 1183,
+      "byteOffset": 60054,
+      "line": 1196,
+      "slotLine": 1196,
       "column": 9,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:0E84B"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:0EA96"
     },
-    "Q0ED67": {
+    "Q0EFB2": {
       "file": "lib/query-fast.js",
-      "byteOffset": 60775,
-      "line": 1206,
-      "slotLine": 1206,
+      "byteOffset": 61362,
+      "line": 1219,
+      "slotLine": 1219,
       "column": 13,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_READ, { //#FSP:0ED67"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_READ, { //#FSP:0EFB2"
     },
-    "Q0EEAA": {
+    "Q0F0F5": {
       "file": "lib/query-fast.js",
-      "byteOffset": 61098,
-      "line": 1215,
-      "slotLine": 1215,
-      "column": 13,
-      "function": "repairShellBodies",
-      "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_MISSING, { //#FSP:0EEAA"
-    },
-    "Q0F120": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 61728,
+      "byteOffset": 61685,
       "line": 1228,
       "slotLine": 1228,
+      "column": 13,
+      "function": "repairShellBodies",
+      "kind": "throw",
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_MISSING, { //#FSP:0F0F5"
+    },
+    "Q0F36B": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 62315,
+      "line": 1241,
+      "slotLine": 1241,
       "column": 15,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_SEQ, { //#FSP:0F120"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_SEQ, { //#FSP:0F36B"
     },
-    "Q0FE95": {
+    "Q100E0": {
       "file": "lib/query-fast.js",
-      "byteOffset": 65173,
-      "line": 1300,
-      "slotLine": 1300,
+      "byteOffset": 65760,
+      "line": 1313,
+      "slotLine": 1313,
       "column": 9,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_WEAK_LOST, { //#FSP:0FE95"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_WEAK_LOST, { //#FSP:100E0"
     },
-    "Q0FFEC": {
+    "Q10237": {
       "file": "lib/query-fast.js",
-      "byteOffset": 65516,
-      "line": 1308,
-      "slotLine": 1308,
+      "byteOffset": 66103,
+      "line": 1321,
+      "slotLine": 1321,
       "column": 9,
       "function": "repairShellBodies",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_MISSING, { //#FSP:0FFEC"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_MISSING, { //#FSP:10237"
     },
-    "Q10C80": {
+    "Q10ECB": {
       "file": "lib/query-fast.js",
-      "byteOffset": 68736,
-      "line": 1359,
-      "slotLine": 1359,
+      "byteOffset": 69323,
+      "line": 1372,
+      "slotLine": 1372,
       "column": 9,
       "function": "finishReadSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:10C80"
+      "source": "diag( //#FSP:10ECB"
     },
-    "Q10DD9": {
+    "Q11024": {
       "file": "lib/query-fast.js",
-      "byteOffset": 69081,
-      "line": 1366,
-      "slotLine": 1366,
+      "byteOffset": 69668,
+      "line": 1379,
+      "slotLine": 1379,
       "column": 9,
       "function": "finishReadSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:10DD9"
+      "source": "diag( //#FSP:11024"
     },
-    "Q11ED0": {
+    "Q1211B": {
       "file": "lib/query-fast.js",
-      "byteOffset": 73424,
-      "line": 1429,
-      "slotLine": 1429,
+      "byteOffset": 74011,
+      "line": 1442,
+      "slotLine": 1442,
       "column": 11,
       "function": "readSession",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:11ED0"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:1211B"
     },
-    "Q1207B": {
+    "Q122C6": {
       "file": "lib/query-fast.js",
-      "byteOffset": 73851,
-      "line": 1436,
-      "slotLine": 1436,
+      "byteOffset": 74438,
+      "line": 1449,
+      "slotLine": 1449,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1207B"
+      "source": "diag( //#FSP:122C6"
     },
-    "Q126F4": {
+    "Q128B4": {
       "file": "lib/query-fast.js",
-      "byteOffset": 75508,
-      "line": 1460,
-      "slotLine": 1460,
-      "column": 11,
-      "function": "readSession",
-      "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:126F4"
-    },
-    "Q12977": {
-      "file": "lib/query-fast.js",
-      "byteOffset": 76151,
+      "byteOffset": 75956,
       "line": 1471,
       "slotLine": 1471,
+      "column": 11,
+      "function": "readSession",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag( //#FSP:128B4"
+    },
+    "Q12C8A": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 76938,
+      "line": 1485,
+      "slotLine": 1485,
+      "column": 11,
+      "function": "readSession",
+      "kind": "throw",
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:12C8A"
+    },
+    "Q12F0D": {
+      "file": "lib/query-fast.js",
+      "byteOffset": 77581,
+      "line": 1496,
+      "slotLine": 1496,
       "column": 13,
       "function": "readSession",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:12977"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:12F0D"
     },
-    "Q12AF6": {
+    "Q1308C": {
       "file": "lib/query-fast.js",
-      "byteOffset": 76534,
-      "line": 1480,
-      "slotLine": 1480,
+      "byteOffset": 77964,
+      "line": 1505,
+      "slotLine": 1505,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:12AF6"
+      "source": "diag( //#FSP:1308C"
     },
-    "Q12D7F": {
+    "Q13315": {
       "file": "lib/query-fast.js",
-      "byteOffset": 77183,
-      "line": 1490,
-      "slotLine": 1490,
+      "byteOffset": 78613,
+      "line": 1515,
+      "slotLine": 1515,
       "column": 11,
       "function": "readSession",
       "kind": "throw",
-      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:12D7F"
+      "source": "throw new ExportBodyError(QUERY_CODE.BODY_UNREPAIRABLE, { //#FSP:13315"
     },
-    "Q12F13": {
+    "Q134A9": {
       "file": "lib/query-fast.js",
-      "byteOffset": 77587,
-      "line": 1498,
-      "slotLine": 1498,
+      "byteOffset": 79017,
+      "line": 1523,
+      "slotLine": 1523,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:12F13"
+      "source": "diag( //#FSP:134A9"
     },
-    "Q131E4": {
+    "Q1377A": {
       "file": "lib/query-fast.js",
-      "byteOffset": 78308,
-      "line": 1511,
-      "slotLine": 1511,
+      "byteOffset": 79738,
+      "line": 1536,
+      "slotLine": 1536,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:131E4"
+      "source": "diag( //#FSP:1377A"
     },
-    "Q1393A": {
+    "Q13ED0": {
       "file": "lib/query-fast.js",
-      "byteOffset": 80186,
-      "line": 1534,
-      "slotLine": 1534,
+      "byteOffset": 81616,
+      "line": 1559,
+      "slotLine": 1559,
       "column": 11,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1393A"
+      "source": "diag( //#FSP:13ED0"
     },
-    "Q13D88": {
+    "Q1431E": {
       "file": "lib/query-fast.js",
-      "byteOffset": 81288,
-      "line": 1551,
-      "slotLine": 1551,
+      "byteOffset": 82718,
+      "line": 1576,
+      "slotLine": 1576,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:13D88"
+      "source": "diag( //#FSP:1431E"
     },
-    "Q14070": {
+    "Q14606": {
       "file": "lib/query-fast.js",
-      "byteOffset": 82032,
-      "line": 1563,
-      "slotLine": 1563,
+      "byteOffset": 83462,
+      "line": 1588,
+      "slotLine": 1588,
       "column": 9,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:14070"
+      "source": "diag( //#FSP:14606"
     },
-    "Q1433C": {
+    "Q148D2": {
       "file": "lib/query-fast.js",
-      "byteOffset": 82748,
-      "line": 1580,
-      "slotLine": 1580,
+      "byteOffset": 84178,
+      "line": 1605,
+      "slotLine": 1605,
       "column": 5,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('QUERYFAST-ARMED readSession (single load, shared frozen events)') //#FSP:1433C"
+      "source": "diag('QUERYFAST-ARMED readSession (single load, shared frozen events)') //#FSP:148D2"
     },
-    "Q14575": {
+    "Q14B0B": {
       "file": "lib/query-fast.js",
-      "byteOffset": 83317,
-      "line": 1587,
-      "slotLine": 1587,
+      "byteOffset": 84747,
+      "line": 1612,
+      "slotLine": 1612,
       "column": 5,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:14575"
+      "source": "diag( //#FSP:14B0B"
     },
-    "Q14747": {
+    "Q14CDD": {
       "file": "lib/query-fast.js",
-      "byteOffset": 83783,
-      "line": 1596,
-      "slotLine": 1596,
+      "byteOffset": 85213,
+      "line": 1621,
+      "slotLine": 1621,
       "column": 7,
       "function": "readSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:14747"
+      "source": "diag( //#FSP:14CDD"
     },
-    "Q14F7F": {
+    "Q15515": {
       "file": "lib/query-fast.js",
-      "byteOffset": 85887,
-      "line": 1642,
-      "slotLine": 1642,
+      "byteOffset": 87317,
+      "line": 1667,
+      "slotLine": 1667,
       "column": 5,
       "function": "restoreReadSession",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('QUERYFAST-SKIP persistence.list-not-found') //#FSP:14F7F"
+      "source": "diag('QUERYFAST-SKIP persistence.list-not-found') //#FSP:15515"
     },
-    "Q15884": {
+    "Q15E1A": {
       "file": "lib/query-fast.js",
-      "byteOffset": 88196,
-      "line": 1692,
-      "slotLine": 1692,
+      "byteOffset": 89626,
+      "line": 1717,
+      "slotLine": 1717,
       "column": 11,
       "function": "close",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`LIST-WATCH-ERROR ${String(error)}（列表缓存退化为每次实时计算）`) //#FSP:15884"
+      "source": "diag(`LIST-WATCH-ERROR ${String(error)}（列表缓存退化为每次实时计算）`) //#FSP:15E1A"
     },
-    "Q15929": {
+    "Q15EBF": {
       "file": "lib/query-fast.js",
-      "byteOffset": 88361,
-      "line": 1697,
-      "slotLine": 1697,
+      "byteOffset": 89791,
+      "line": 1722,
+      "slotLine": 1722,
       "column": 7,
       "function": "close",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERYFAST-ARMED persistence.list (push-model watch root=${root === undefined ? '-' : 'ok'})`) //#FSP:15929"
+      "source": "diag(`QUERYFAST-ARMED persistence.list (push-model watch root=${root === undefined ? '-' : 'ok'})`) //#FSP:15EBF"
     },
-    "Q159AD": {
+    "Q15F43": {
       "file": "lib/query-fast.js",
-      "byteOffset": 88493,
-      "line": 1699,
-      "slotLine": 1699,
+      "byteOffset": 89923,
+      "line": 1724,
+      "slotLine": 1724,
       "column": 7,
       "function": "close",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('QUERYFAST-ARMED persistence.list (push-model unavailable, no cache)') //#FSP:159AD"
+      "source": "diag('QUERYFAST-ARMED persistence.list (push-model unavailable, no cache)') //#FSP:15F43"
     },
-    "Q15F0D": {
+    "Q164A3": {
       "file": "lib/query-fast.js",
-      "byteOffset": 89869,
-      "line": 1723,
-      "slotLine": 1723,
+      "byteOffset": 91299,
+      "line": 1748,
+      "slotLine": 1748,
       "column": 13,
       "function": "list",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:15F0D"
+      "source": "diag( //#FSP:164A3"
     },
-    "Q16365": {
+    "Q168FB": {
       "file": "lib/query-fast.js",
-      "byteOffset": 90981,
-      "line": 1755,
-      "slotLine": 1755,
+      "byteOffset": 92411,
+      "line": 1780,
+      "slotLine": 1780,
       "column": 9,
       "function": "list",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16365"
+      "source": "diag( //#FSP:168FB"
     },
-    "Q16A35": {
+    "Q16FCB": {
       "file": "lib/query-fast.js",
-      "byteOffset": 92725,
-      "line": 1793,
-      "slotLine": 1793,
+      "byteOffset": 94155,
+      "line": 1818,
+      "slotLine": 1818,
       "column": 7,
       "function": "list",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16A35"
+      "source": "diag( //#FSP:16FCB"
     },
-    "Q16DC0": {
+    "Q17356": {
       "file": "lib/query-fast.js",
-      "byteOffset": 93632,
-      "line": 1806,
-      "slotLine": 1806,
+      "byteOffset": 95062,
+      "line": 1831,
+      "slotLine": 1831,
       "column": 7,
       "function": "list",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16DC0"
+      "source": "diag( //#FSP:17356"
     },
-    "Q1785C": {
+    "Q17DF2": {
       "file": "lib/query-fast.js",
-      "byteOffset": 96348,
-      "line": 1872,
-      "slotLine": 1872,
+      "byteOffset": 97778,
+      "line": 1897,
+      "slotLine": 1897,
       "column": 7,
       "function": "listSessions",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1785C"
+      "source": "diag( //#FSP:17DF2"
     },
-    "Q17A20": {
+    "Q17FB6": {
       "file": "lib/query-fast.js",
-      "byteOffset": 96800,
-      "line": 1887,
-      "slotLine": 1887,
+      "byteOffset": 98230,
+      "line": 1912,
+      "slotLine": 1912,
       "column": 5,
       "function": "listSessions",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('LIST-SESSIONS-ARMED listSessions') //#FSP:17A20"
+      "source": "diag('LIST-SESSIONS-ARMED listSessions') //#FSP:17FB6"
     },
     "R0A608": {
       "file": "lib/range-reader.js",
@@ -10104,7 +10115,7 @@
       "declared": false,
       "count": 3,
       "sites": [
-        "lib/query-fast.js:506",
+        "lib/query-fast.js:519",
         "lib/shell-shape.js:763",
         "lib/windowed-log.js:85"
       ]
@@ -10296,44 +10307,44 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/query-fast.js:83"
+        "lib/query-fast.js:96"
       ]
     },
     "SFP-QUERY-BODY-READ": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/query-fast.js:87"
+        "lib/query-fast.js:100"
       ]
     },
     "SFP-QUERY-BODY-SEQ": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/query-fast.js:85"
+        "lib/query-fast.js:98"
       ]
     },
     "SFP-QUERY-BODY-TOO-LARGE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/query-fast.js:91",
-        "lib/query-fast.js:108"
+        "lib/query-fast.js:104",
+        "lib/query-fast.js:121"
       ]
     },
     "SFP-QUERY-BODY-UNREPAIRABLE": {
       "declared": false,
       "count": 2,
       "sites": [
-        "lib/query-fast.js:89",
-        "lib/query-fast.js:584"
+        "lib/query-fast.js:102",
+        "lib/query-fast.js:597"
       ]
     },
     "SFP-QUERY-BODY-WEAK-LOST": {
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/query-fast.js:93"
+        "lib/query-fast.js:106"
       ]
     },
     "SFP-RANGE": {
@@ -10383,12 +10394,12 @@
       "declared": false,
       "count": 16,
       "sites": [
-        "lib/query-fast.js:581",
-        "lib/query-fast.js:595",
-        "lib/query-fast.js:619",
-        "lib/query-fast.js:634",
-        "lib/query-fast.js:1180",
-        "lib/query-fast.js:1186",
+        "lib/query-fast.js:594",
+        "lib/query-fast.js:608",
+        "lib/query-fast.js:632",
+        "lib/query-fast.js:647",
+        "lib/query-fast.js:1193",
+        "lib/query-fast.js:1199",
         "lib/surface-body.js:97",
         "lib/surface-body.js:110",
         "lib/surface-body.js:134",
@@ -10405,10 +10416,10 @@
       "declared": false,
       "count": 12,
       "sites": [
-        "lib/query-fast.js:572",
-        "lib/query-fast.js:594",
-        "lib/query-fast.js:609",
-        "lib/query-fast.js:633",
+        "lib/query-fast.js:585",
+        "lib/query-fast.js:607",
+        "lib/query-fast.js:622",
+        "lib/query-fast.js:646",
         "lib/surface-body.js:88",
         "lib/surface-body.js:109",
         "lib/surface-body.js:124",

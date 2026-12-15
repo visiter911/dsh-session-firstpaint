@@ -571,6 +571,41 @@ async function testSourceEventSeqRanges() {
 }
 
 await testSourceEventSeqRanges()
+// ---- 12. fast-load/query-fast data shell 复用与 fail-closed ----
+async function testQueryFastDataShell() {
+  const { installQueryFastPath } = await import('../lib/query-fast.js')
+  const { markSkeleton } = await import('../lib/slim-events.js')
+  const real = Object.freeze(Array.from({ length: 3 }, (_, i) => Object.freeze({ type: 'turn/start', seq: i, time: 100 + i, data: { turn: i } })))
+  const makeQuery = (loaded) => {
+    class Corpus { async load() { return loaded } }
+    class Query {
+      constructor() { this._ctx = { sessions: { get: () => undefined } }; this._corpus = new Corpus() }
+      async readSession() { return { original: true } }
+    }
+    return new Query()
+  }
+  {
+    const loaded = { header: { id: 's-real' }, inheritedEventCount: 0, dataShell: true, dataShellEventsReal: true, events: real, snapshot: () => real }
+    const q = makeQuery(loaded)
+    const stop = installQueryFastPath({ sessionQuery: q, persistence: {}, diag: () => {} })
+    const out = await q.readSession('s-real')
+    check('query-fast dataShellEventsReal 直接复用真身', [out.events.length, out.events[0], Object.isFrozen(out.events[0])], [3, real[0], true])
+    check('query-fast dataShell 标记保留', [loaded.dataShell, loaded.dataShellEventsReal], [true, true])
+    stop()
+  }
+  {
+    const shelled = real.map((event) => markSkeleton({ ...event }))
+    const loaded = { header: { id: 's-shell' }, inheritedEventCount: 0, dataShell: true, dataShellEventsReal: false, events: shelled, snapshot: () => shelled }
+    const q = makeQuery(loaded)
+    const stop = installQueryFastPath({ sessionQuery: q, persistence: {}, diag: () => {} })
+    let error
+    try { await q.readSession('s-shell') } catch (e) { error = e }
+    check('query-fast data shell 批量不可用 fail-closed', [error?.code, /BODY[-_]UNREPAIRABLE/u.test(String(error?.code ?? error?.message))], ['SFP-QUERY-BODY-UNREPAIRABLE', true])
+    stop()
+  }
+}
+
+await testQueryFastDataShell()
 await testFrameSplitUncompressed()
 
 await testFastLoad()
