@@ -338,9 +338,13 @@ try {
     check('hasMore 为真', out[0]?.hasMore, true)
     check('快照不带 projections 字段', Object.hasOwn(out[0] ?? {}, 'projections'), false)
     check('assistantStream 存在', out[0]?.assistantStream, { revision: 0 })
-    check('原实现的 opening 被丢弃', out.filter(item => item.type === 'snapshot').length, 1)
-    check('增量帧被转发', out.length, 2)
-    check('转发的是 appended', out[1], appended)
+    // 4f6710d：宿主 opening cursor(500) > 快照 cursor(299) 且 opening.records 为空 →
+    // 不能丢弃第二份 opening，必须整份重同步（快照帧）；随后才转发 appended。
+    check('宿主 opening 以重同步快照转发', out.filter(item => item.type === 'snapshot').length, 2)
+    check('重同步快照保留 opening cursor/空记录', [out[1]?.type, out[1]?.cursor, out[1]?.records], ['snapshot', 500, []])
+    check('增量帧被转发', out.length, 3)
+    check('转发的是 appended', out[2], appended)
+    check('cursor 连续不回退（快照 299 → 重同步 500 → appended 501）', [out[0].cursor, out[1].cursor, out[2].event.seq], [events.at(-1).seq, 500, 501])
     h.restore()
   }
 
@@ -726,6 +730,11 @@ if (host === undefined) {
   skip(`宿主契约用例（找不到宿主模块 ${HOST_ROOT}）`)
 } else {
   const S = { ...host.session, ...host.store }
+  // 0.3.0-rc.1 的 Session 构造入口叫 SessionPreparation.create；rc.2 恢复 Session.create。
+  // 测试在两种宿主上都跑同一套构造断言（不降低强度）。
+  if (typeof S.Session?.create !== 'function' && typeof S.SessionPreparation?.create === 'function') {
+    S.Session = S.SessionPreparation
+  }
   const { title: T, values: V } = host
   // 真 image/offload projection：从它自己的 apply() 里取（模块不导出定义）。
   let imageProjection
