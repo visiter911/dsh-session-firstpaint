@@ -7,21 +7,9 @@
       "bytes": 265738,
       "sha256": "0758f298a5c7cf02fb77a4a99c4f0f46c8d0b3bbde426e752f3a024bf9b58687"
     },
-    "lib/base-seq.js": {
-      "bytes": 6286,
-      "sha256": "e19dc8aa722880c7c8539c89c9a098b33fc629bb9cabf814d967a66c6f3615e0"
-    },
     "lib/catalog-fast.js": {
       "bytes": 17305,
       "sha256": "95d4af1e08d27930995721e62d43119549386f4a9b45892e67d8991467f1fa19"
-    },
-    "lib/checkpoint-scheduler.js": {
-      "bytes": 5696,
-      "sha256": "d1bb0965620d9c604ee2402e2cefb03ca0c3bb51c2b474b3a0b19803d5efd572"
-    },
-    "lib/checkpoint.js": {
-      "bytes": 25679,
-      "sha256": "27842c78ec5eb8dd5b8701ecbc3b8a2d72a553713e22b8c907ea83a6bd571f79"
     },
     "lib/compact-container.js": {
       "bytes": 131357,
@@ -48,20 +36,12 @@
       "sha256": "8c961e20c50cec013fc5dff065039ef77cd6be911ef3647b878a8ba7d0f3c983"
     },
     "lib/heap-guard.js": {
-      "bytes": 13424,
-      "sha256": "04cf52d50d910497fc1bef4e58909670c55fc4ad41b419eb1098225988230399"
+      "bytes": 15857,
+      "sha256": "62bb971c435d4218a3b77102d5387237e668c26a8c4f399731b0ca7704fb57c2"
     },
     "lib/history-cap.js": {
       "bytes": 71872,
       "sha256": "a2a46aca3695d8a93953fa76a362370b208212817442cc7290ed2ec13d2f8a74"
-    },
-    "lib/lazy-decode.js": {
-      "bytes": 17329,
-      "sha256": "467e7223ddd04083f89cb23af885ddc43790d81bcc225b0f5d718e6f5506340f"
-    },
-    "lib/lazy-session.js": {
-      "bytes": 29599,
-      "sha256": "238ffd23a7f1de27b04256a4f923944ed911dba7da9d64873c03a46c5b450f97"
     },
     "lib/list-artifacts-cache.js": {
       "bytes": 17209,
@@ -103,17 +83,9 @@
       "bytes": 108465,
       "sha256": "e3ccc3a7d93f9091313f01f709609744f30d7fb3d82a8881303029e6693b6e29"
     },
-    "lib/release-holders.js": {
-      "bytes": 4804,
-      "sha256": "9c28dd3a8e1b3bb756eb441b5eaea9f27e9fafaa8c09b9f1c0d31ab8b5e3de55"
-    },
     "lib/sample.js": {
       "bytes": 19252,
       "sha256": "08acd14736ccaf2d362031039a50664a53f3d8259be3cb93240cedb154407922"
-    },
-    "lib/scan-index.js": {
-      "bytes": 20468,
-      "sha256": "ca3c3f2e24828ef2d4e2b2360af8581971095d11776a2afdade6cc1e74d6a9a4"
     },
     "lib/seq-view.js": {
       "bytes": 17269,
@@ -169,72 +141,6 @@
     }
   },
   "codes": {
-    "B0083F": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 2111,
-      "line": 52,
-      "slotLine": 52,
-      "column": 5,
-      "function": "installBaseSeq",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('BASESEQ-SKIP prepare-not-found') //#FSP:0083F"
-    },
-    "B0106C": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 4204,
-      "line": 124,
-      "slotLine": 124,
-      "column": 7,
-      "function": "get",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`BASESEQ seq-getter 已替换并自检通过（before=after=${session.seq}）`) //#FSP:0106C"
-    },
-    "B011FC": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 4604,
-      "line": 134,
-      "slotLine": 134,
-      "column": 7,
-      "function": "get",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('BASESEQ seq-getter 自检不一致，已还原') //#FSP:011FC"
-    },
-    "B014BC": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 5308,
-      "line": 162,
-      "slotLine": 162,
-      "column": 5,
-      "function": "prepare",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`BASESEQ prepared=${stats.prepared} seqPatched=${stats.seqChecked}`) //#FSP:014BC"
-    },
-    "B017E3": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 6115,
-      "line": 187,
-      "slotLine": 187,
-      "column": 5,
-      "function": "restore",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('BASESEQ restored') //#FSP:017E3"
-    },
-    "B0182A": {
-      "file": "lib/base-seq.js",
-      "byteOffset": 6186,
-      "line": 190,
-      "slotLine": 190,
-      "column": 3,
-      "function": "restore",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('BASESEQ-ARMED baseSeq capability (stage A: baseSeq stays 0)') //#FSP:0182A"
-    },
     "C08582": {
       "file": "lib/compact-container.js",
       "byteOffset": 34178,
@@ -410,28 +316,6 @@
       "kind": "diag",
       "callee": "diag",
       "source": "diag('CATFAST-ARMED subagent catalog fast path') //#FSP:04348"
-    },
-    "CH00FB2": {
-      "file": "lib/checkpoint-scheduler.js",
-      "byteOffset": 4018,
-      "line": 115,
-      "slotLine": 115,
-      "column": 12,
-      "function": "runWrite",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZYCP skip-heap ${Math.round(heap)}MB > ${this.heapCeilingMb}MB`) //#FSP:00FB2"
-    },
-    "CH010F0": {
-      "file": "lib/checkpoint-scheduler.js",
-      "byteOffset": 4336,
-      "line": 124,
-      "slotLine": 124,
-      "column": 12,
-      "function": "runWrite",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZYCP write-failed ${String(error)}`) //#FSP:010F0"
     },
     "CO007C9": {
       "file": "lib/compact-log.js",
@@ -2714,82 +2598,115 @@
       "callee": "diag",
       "source": "diag( //#FSP:111CB"
     },
-    "HE02476": {
+    "HE02627": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 9334,
-      "line": 206,
-      "slotLine": 206,
+      "byteOffset": 9767,
+      "line": 212,
+      "slotLine": 212,
       "column": 7,
       "function": "ensure",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`HEAPGUARD-SKIP inspector 不可用：${String(error)}`) //#FSP:02476"
+      "source": "diag(`HEAPGUARD-SKIP inspector 不可用：${String(error)}`) //#FSP:02627"
     },
-    "HE025DA": {
+    "HE029BF": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 9690,
-      "line": 218,
-      "slotLine": 218,
+      "byteOffset": 10687,
+      "line": 239,
+      "slotLine": 239,
       "column": 9,
-      "function": "collect",
+      "function": "finish",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`HEAPGUARD-SKIP 发送失败：${String(error)}`) //#FSP:025DA"
+      "source": "diag(`HEAPGUARD-COLLECT-TIMEOUT timeout=${collectTimeout}ms timeouts=${collectTimeouts}（inspector 回调未返回；已复位 inFlight，后续 tick 继续）`) //#FSP:029BF"
     },
-    "HE027B0": {
+    "HE02B50": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 10160,
-      "line": 232,
-      "slotLine": 232,
+      "byteOffset": 11088,
+      "line": 246,
+      "slotLine": 246,
+      "column": 38,
+      "function": "finish",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "if (lateCallbacks === 1) diag(`HEAPGUARD-COLLECT-LATE-CALLBACK（超时/结束后迟到或重复回调；已忽略）`) //#FSP:02B50"
+    },
+    "HE02C3D": {
+      "file": "lib/heap-guard.js",
+      "byteOffset": 11325,
+      "line": 251,
+      "slotLine": 251,
+      "column": 13,
+      "function": "finish",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`HEAPGUARD-COLLECT-CALLBACK-ERROR error=${String(error?.message ?? error).slice(0, 160)} errors=${collectErrors}（已复位 inFlight）`) //#FSP:02C3D"
+    },
+    "HE02D88": {
+      "file": "lib/heap-guard.js",
+      "byteOffset": 11656,
+      "line": 259,
+      "slotLine": 259,
+      "column": 9,
+      "function": "finish",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`HEAPGUARD-COLLECT-POST-ERROR error=${String(error?.message ?? error).slice(0, 160)} errors=${collectErrors}（已复位 inFlight，后续 tick 继续）`) //#FSP:02D88"
+    },
+    "HE02FDA": {
+      "file": "lib/heap-guard.js",
+      "byteOffset": 12250,
+      "line": 273,
+      "slotLine": 273,
       "column": 7,
       "function": "tick",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`HEAPGUARD reset heap=${(used / 1048576).toFixed(0)}MB cooldown=${cooldownNow}ms`) //#FSP:027B0"
+      "source": "diag(`HEAPGUARD reset heap=${(used / 1048576).toFixed(0)}MB cooldown=${cooldownNow}ms`) //#FSP:02FDA"
     },
-    "HE0291B": {
+    "HE03145": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 10523,
-      "line": 239,
-      "slotLine": 239,
+      "byteOffset": 12613,
+      "line": 280,
+      "slotLine": 280,
       "column": 9,
       "function": "tick",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`HEAPGUARD hard-water heap=${(used / 1048576).toFixed(0)}MB 越过硬阈值，无视退避`) //#FSP:0291B"
+      "source": "diag(`HEAPGUARD hard-water heap=${(used / 1048576).toFixed(0)}MB 越过硬阈值，无视退避`) //#FSP:03145"
     },
-    "HE02E51": {
+    "HE037D2": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 11857,
-      "line": 274,
-      "slotLine": 274,
+      "byteOffset": 14290,
+      "line": 322,
+      "slotLine": 322,
       "column": 5,
       "function": "tick",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:02E51"
+      "source": "diag( //#FSP:037D2"
     },
-    "HE03192": {
+    "HE03B13": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 12690,
-      "line": 302,
-      "slotLine": 302,
+      "byteOffset": 15123,
+      "line": 350,
+      "slotLine": 350,
       "column": 5,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`HEAPGUARD-DISABLED highWater=${(highWater / 1048576).toFixed(0)}MB limit=${limitKnown ? `${(limit / 1048576).toFixed(0)}MB` : 'unknown'}（inspector 不可用）`) //#FSP:03192"
+      "source": "diag(`HEAPGUARD-DISABLED highWater=${(highWater / 1048576).toFixed(0)}MB limit=${limitKnown ? `${(limit / 1048576).toFixed(0)}MB` : 'unknown'}（inspector 不可用）`) //#FSP:03B13"
     },
-    "HE03263": {
+    "HE03BE4": {
       "file": "lib/heap-guard.js",
-      "byteOffset": 12899,
-      "line": 305,
-      "slotLine": 305,
+      "byteOffset": 15332,
+      "line": 353,
+      "slotLine": 353,
       "column": 3,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:03263"
+      "source": "diag( //#FSP:03BE4"
     },
     "I02607": {
       "file": "index.js",
@@ -3847,45 +3764,164 @@
       "callee": "diag",
       "source": "diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolve"
     },
-    "L03808": {
-      "file": "lib/lazy-decode.js",
-      "byteOffset": 14344,
-      "line": 396,
-      "slotLine": 396,
-      "column": 9,
-      "function": "readRange",
-      "kind": "throw",
-      "source": "throw lazyDecodeError(LAZY_CODES.FRAME_FAIL, 'lazy-decode.js:LazyDecoder.readRange', { //#FSP:03808"
+    "L01275": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 4725,
+      "line": 117,
+      "slotLine": 117,
+      "column": 5,
+      "function": "installListArtifactsCache",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag('SFP-LISTCACHE-SKIP reason=listArtifacts-not-found（0.3.0 若改为 private 则在此显式跳过）') //#FSP:01275"
     },
-    "L03942": {
-      "file": "lib/lazy-decode.js",
-      "byteOffset": 14658,
-      "line": 403,
-      "slotLine": 403,
-      "column": 9,
-      "function": "readRange",
-      "kind": "throw",
-      "source": "throw lazyDecodeError(LAZY_CODES.COLLECT_MISSING, 'lazy-decode.js:LazyDecoder.readRange', { //#FSP:03942"
+    "L01517": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 5399,
+      "line": 134,
+      "slotLine": 134,
+      "column": 5,
+      "function": "installListArtifactsCache",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag('SFP-LISTCACHE-SKIP reason=readGenerationHeader-not-found') //#FSP:01517"
     },
-    "L03EC2": {
-      "file": "lib/lazy-decode.js",
-      "byteOffset": 16066,
-      "line": 445,
-      "slotLine": 445,
-      "column": 9,
-      "function": "readRange",
-      "kind": "throw",
-      "source": "throw lazyDecodeError(LAZY_CODES.FRAME_FAIL, 'lazy-decode.js:LazyDecoder.readRangeAsync', { //#FSP:03EC2"
+    "L0166F": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 5743,
+      "line": 146,
+      "slotLine": 146,
+      "column": 5,
+      "function": "installListArtifactsCache",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag('SFP-LISTCACHE-SKIP reason=statSync-unavailable') //#FSP:0166F"
     },
-    "L04001": {
-      "file": "lib/lazy-decode.js",
-      "byteOffset": 16385,
-      "line": 452,
-      "slotLine": 452,
-      "column": 9,
-      "function": "readRange",
+    "L028FB": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 10491,
+      "line": 246,
+      "slotLine": 246,
+      "column": 42,
+      "function": "collectArtifacts",
       "kind": "throw",
-      "source": "throw lazyDecodeError(LAZY_CODES.COLLECT_MISSING, 'lazy-decode.js:LazyDecoder.readRangeAsync', { //#FSP:04001"
+      "source": "if (outcome.error !== undefined) throw outcome.error //#FSP:028FB"
+    },
+    "L029BE": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 10686,
+      "line": 251,
+      "slotLine": 251,
+      "column": 11,
+      "function": "collectArtifacts",
+      "kind": "throw",
+      "source": "throw new Error(`duplicate JSONL session id \"${id}\" appears in multiple project directories`) //#FSP:029BE"
+    },
+    "L0309B": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 12443,
+      "line": 295,
+      "slotLine": 295,
+      "column": 7,
+      "function": "detectAndVerify",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag(`SFP-LISTCACHE-SKIP reason=probe-throw type=${typeof error}（形状未知：本次原样冒泡，下次重试）` //#FSP:0309B"
+    },
+    "L03163": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 12643,
+      "line": 297,
+      "slotLine": 297,
+      "column": 7,
+      "function": "detectAndVerify",
+      "kind": "throw",
+      "source": "throw error //#FSP:03163"
+    },
+    "L03300": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 13056,
+      "line": 307,
+      "slotLine": 307,
+      "column": 7,
+      "function": "detectAndVerify",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag(`SFP-LISTCACHE-SKIP reason=${detail}` + ' at=lib/list-artifacts-cache.js:detectAndVerify') //#FSP:03300"
+    },
+    "L033D1": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 13265,
+      "line": 311,
+      "slotLine": 311,
+      "column": 5,
+      "function": "detectAndVerify",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`LISTCACHE-VERIFY ${verify.enabled ? 'ok' : 'MISMATCH'}` //#FSP:033D1"
+    },
+    "L0349F": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 13471,
+      "line": 315,
+      "slotLine": 315,
+      "column": 7,
+      "function": "detectAndVerify",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag('SFP-LISTCACHE-SKIP reason=shape-mismatch（全部走原实现）') //#FSP:0349F"
+    },
+    "L03921": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 14625,
+      "line": 340,
+      "slotLine": 340,
+      "column": 7,
+      "function": "probeArrayShape",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag(`SFP-LISTCACHE-SKIP reason=shape-probe-throw ${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 120)}（降级为原样透传）` //#FSP:03921"
+    },
+    "L03A5E": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 14942,
+      "line": 346,
+      "slotLine": 346,
+      "column": 7,
+      "function": "probeArrayShape",
+      "kind": "diag",
+      "callee": "diag",
+      "reason": "SFP-LISTCACHE-SKIP",
+      "source": "diag(`SFP-LISTCACHE-SKIP reason=shape-probe-error ${String(outcome.error?.message ?? outcome.error).replace(/\\s+/gu, ' ').slice(0, 120)}（降级为原样透传）` //#FSP:03A5E"
+    },
+    "L03FD0": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 16336,
+      "line": 380,
+      "slotLine": 380,
+      "column": 5,
+      "function": "listArtifacts",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag(`LISTCACHE hits=${stats.hits} miss=${stats.misses} size=${cache.size} err=${stats.errors}` //#FSP:03FD0"
+    },
+    "L042E6": {
+      "file": "lib/list-artifacts-cache.js",
+      "byteOffset": 17126,
+      "line": 405,
+      "slotLine": 405,
+      "column": 3,
+      "function": "restore",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag('LISTCACHE-ARMED listArtifacts header cache') //#FSP:042E6"
     },
     "L2011A8": {
       "file": "lib/loads-probe.js",
@@ -3941,262 +3977,6 @@
       "kind": "diag",
       "callee": "diag",
       "source": "diag('LOADS-PROBE-ARMED loadSource caller probe (no behavior change)') //#FSP:01E1C"
-    },
-    "LA01487": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 5255,
-      "line": 127,
-      "slotLine": 127,
-      "column": 14,
-      "function": "entryFor",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY index-load-failed ${loaded.reason} ${String(loaded.cause)}`) //#FSP:01487"
-    },
-    "LA0182D": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 6189,
-      "line": 141,
-      "slotLine": 141,
-      "column": 9,
-      "function": "entryFor",
-      "kind": "throw",
-      "source": "throw new Error(`index-build-failed ${logPath}`) //#FSP:0182D"
-    },
-    "LA018AA": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 6314,
-      "line": 145,
-      "slotLine": 145,
-      "column": 31,
-      "function": "entryFor",
-      "kind": "throw",
-      "source": "if (index.ready !== true) throw new Error(`index-not-ready ${logPath}`) //#FSP:018AA"
-    },
-    "LA0212C": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 8492,
-      "line": 194,
-      "slotLine": 194,
-      "column": 12,
-      "function": "tryLoad",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY checkpoint-read-failed ${read.reason} ${String(read.cause)}`) //#FSP:0212C"
-    },
-    "LA024AD": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 9389,
-      "line": 218,
-      "slotLine": 218,
-      "column": 12,
-      "function": "tryLoad",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY checkpoint-stale id=${state.sessionId ?? sessionId} ${verdict.reasons.join(',')}`) //#FSP:024AD"
-    },
-    "LA037D2": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 14290,
-      "line": 316,
-      "slotLine": 316,
-      "column": 12,
-      "function": "tryLoad",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY selfcheck-failed id=${sessionId} ${check.problems.join(' | ')}`) //#FSP:037D2"
-    },
-    "LA0391E": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 14622,
-      "line": 323,
-      "slotLine": 323,
-      "column": 12,
-      "function": "tryLoad",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY seq-mismatch id=${sessionId} got=${session.seq} expect=${state.seq}`) //#FSP:0391E"
-    },
-    "LA039FB": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 14843,
-      "line": 328,
-      "slotLine": 328,
-      "column": 10,
-      "function": "tryLoad",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag( //#FSP:039FB"
-    },
-    "LA04A24": {
-      "file": "lib/lazy-session.js",
-      "byteOffset": 18980,
-      "line": 428,
-      "slotLine": 428,
-      "column": 10,
-      "function": "saveCheckpointFor",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZY save-checkpoint-failed ${code} ${cause instanceof Error ? cause.message : String(cause)}`) //#FSP:04A24"
-    },
-    "LI01275": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 4725,
-      "line": 117,
-      "slotLine": 117,
-      "column": 5,
-      "function": "installListArtifactsCache",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag('SFP-LISTCACHE-SKIP reason=listArtifacts-not-found（0.3.0 若改为 private 则在此显式跳过）') //#FSP:01275"
-    },
-    "LI01517": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 5399,
-      "line": 134,
-      "slotLine": 134,
-      "column": 5,
-      "function": "installListArtifactsCache",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag('SFP-LISTCACHE-SKIP reason=readGenerationHeader-not-found') //#FSP:01517"
-    },
-    "LI0166F": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 5743,
-      "line": 146,
-      "slotLine": 146,
-      "column": 5,
-      "function": "installListArtifactsCache",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag('SFP-LISTCACHE-SKIP reason=statSync-unavailable') //#FSP:0166F"
-    },
-    "LI028FB": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 10491,
-      "line": 246,
-      "slotLine": 246,
-      "column": 42,
-      "function": "collectArtifacts",
-      "kind": "throw",
-      "source": "if (outcome.error !== undefined) throw outcome.error //#FSP:028FB"
-    },
-    "LI029BE": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 10686,
-      "line": 251,
-      "slotLine": 251,
-      "column": 11,
-      "function": "collectArtifacts",
-      "kind": "throw",
-      "source": "throw new Error(`duplicate JSONL session id \"${id}\" appears in multiple project directories`) //#FSP:029BE"
-    },
-    "LI0309B": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 12443,
-      "line": 295,
-      "slotLine": 295,
-      "column": 7,
-      "function": "detectAndVerify",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag(`SFP-LISTCACHE-SKIP reason=probe-throw type=${typeof error}（形状未知：本次原样冒泡，下次重试）` //#FSP:0309B"
-    },
-    "LI03163": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 12643,
-      "line": 297,
-      "slotLine": 297,
-      "column": 7,
-      "function": "detectAndVerify",
-      "kind": "throw",
-      "source": "throw error //#FSP:03163"
-    },
-    "LI03300": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 13056,
-      "line": 307,
-      "slotLine": 307,
-      "column": 7,
-      "function": "detectAndVerify",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag(`SFP-LISTCACHE-SKIP reason=${detail}` + ' at=lib/list-artifacts-cache.js:detectAndVerify') //#FSP:03300"
-    },
-    "LI033D1": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 13265,
-      "line": 311,
-      "slotLine": 311,
-      "column": 5,
-      "function": "detectAndVerify",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`LISTCACHE-VERIFY ${verify.enabled ? 'ok' : 'MISMATCH'}` //#FSP:033D1"
-    },
-    "LI0349F": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 13471,
-      "line": 315,
-      "slotLine": 315,
-      "column": 7,
-      "function": "detectAndVerify",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag('SFP-LISTCACHE-SKIP reason=shape-mismatch（全部走原实现）') //#FSP:0349F"
-    },
-    "LI03921": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 14625,
-      "line": 340,
-      "slotLine": 340,
-      "column": 7,
-      "function": "probeArrayShape",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag(`SFP-LISTCACHE-SKIP reason=shape-probe-throw ${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 120)}（降级为原样透传）` //#FSP:03921"
-    },
-    "LI03A5E": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 14942,
-      "line": 346,
-      "slotLine": 346,
-      "column": 7,
-      "function": "probeArrayShape",
-      "kind": "diag",
-      "callee": "diag",
-      "reason": "SFP-LISTCACHE-SKIP",
-      "source": "diag(`SFP-LISTCACHE-SKIP reason=shape-probe-error ${String(outcome.error?.message ?? outcome.error).replace(/\\s+/gu, ' ').slice(0, 120)}（降级为原样透传）` //#FSP:03A5E"
-    },
-    "LI03FD0": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 16336,
-      "line": 380,
-      "slotLine": 380,
-      "column": 5,
-      "function": "listArtifacts",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag(`LISTCACHE hits=${stats.hits} miss=${stats.misses} size=${cache.size} err=${stats.errors}` //#FSP:03FD0"
-    },
-    "LI042E6": {
-      "file": "lib/list-artifacts-cache.js",
-      "byteOffset": 17126,
-      "line": 405,
-      "slotLine": 405,
-      "column": 3,
-      "function": "restore",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "diag('LISTCACHE-ARMED listArtifacts header cache') //#FSP:042E6"
     },
     "LOA01883": {
       "file": "lib/load-flight.js",
@@ -6396,39 +6176,6 @@
       "kind": "diag",
       "callee": "diag",
       "source": "stats.diag(`PROVENANCE-EVICT 淘汰 ${evicted} 个会话（条目预算 ${PROVENANCE_ENTRY_BUDGET}，累计 ${stats.evicted}）`) //#FSP:03E6F"
-    },
-    "SC034F3": {
-      "file": "lib/scan-index.js",
-      "byteOffset": 13555,
-      "line": 349,
-      "slotLine": 349,
-      "column": 12,
-      "function": "save",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag('LAZYIDX save-skip reason=not-ready') //#FSP:034F3"
-    },
-    "SC03E95": {
-      "file": "lib/scan-index.js",
-      "byteOffset": 16021,
-      "line": 406,
-      "slotLine": 406,
-      "column": 12,
-      "function": "fail",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZYIDX build-failed ${reason} cost=${this.buildMs}ms（不落盘，下次重试）`) //#FSP:03E95"
-    },
-    "SC04B75": {
-      "file": "lib/scan-index.js",
-      "byteOffset": 19317,
-      "line": 476,
-      "slotLine": 476,
-      "column": 10,
-      "function": "fail",
-      "kind": "diag",
-      "callee": "diag",
-      "source": "this.diag(`LAZYIDX build frames=${frames.length} events=${total} cost=${this.buildMs}ms`) //#FSP:04B75"
     },
     "SE012CB": {
       "file": "lib/seq-view.js",
