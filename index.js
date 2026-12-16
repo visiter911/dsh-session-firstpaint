@@ -4844,7 +4844,8 @@ export function apply(ctx, config) {
        *   在 sync **之前**（`repair()` 的整批复检）。
        */
       async function postcheckOf(store, sessionId, written) {
-        const pass = { ok: true }
+        // `confirmed=false`：跳过自检（large-batch/timeout/no-path/no-findLog/empty-read）不是“已验证一致”。
+        const pass = { ok: true, confirmed: false }
         if (!Array.isArray(written) || written.length === 0) return pass
         // 整份首写（fork/恢复大会话）是单个巨帧：回读要么扩到整份文件、要么解压巨帧，
         // 代价远大于收益。增量追加才是空正文高发路径，自检只守它。
@@ -5010,7 +5011,7 @@ export function apply(ctx, config) {
           + (skipSummary === '' ? '' : ` postcheckSkip={${skipSummary}}`),
         )
         writePathStats.postcheckPasses += 1
-        return pass
+        return { ok: true, confirmed: true }
       }
 
       /**
@@ -5134,8 +5135,9 @@ export function apply(ctx, config) {
         const postcheck = typeof header?.id === 'string'
           ? await postcheckOf(this, header.id, fixed)
           : { ok: true }
-        // 实时壳缓存：写成功后后台增量刷新 sidecar（不 await、不阻塞宿主写盘）。
-        if (typeof header?.id === 'string') {
+        // 实时壳缓存：只有**写后自检确认磁盘与本批一致**（confirmed=true）才更新 sidecar；
+        // postcheck 失败或跳过（large-batch/timeout/no-path…）绝不推进缓存。
+        if (typeof header?.id === 'string' && postcheck?.ok === true && postcheck?.confirmed === true) {
           try { scheduleLiveShellCacheRefresh({ store: this, header, events: fixed, isMaterialized, diag }) } catch { /* fail-open */ }
         }
         // W3（2026-12-13 裁决）：本次写盘自检通过 → 清除该会话的失败记录（生命周期闭环）。
@@ -5152,8 +5154,8 @@ export function apply(ctx, config) {
         const postcheck = typeof meta?.id === 'string'
           ? await postcheckOf(this, meta.id, fixed)
           : { ok: true }
-        // 实时壳缓存：首次整份落盘后，用**本次内存事件**写 v6 缓存（不读源前缀）。
-        if (typeof meta?.id === 'string') {
+        // 实时壳缓存：首写同样只在 postcheck **确认**后才写（大批判通常跳过自检 → 不写）。
+        if (typeof meta?.id === 'string' && postcheck?.ok === true && postcheck?.confirmed === true) {
           try { scheduleLiveShellCacheRefresh({ store: this, header: meta, events: fixed, isMaterialized: false, diag }) } catch { /* fail-open */ }
         }
         // W3（2026-12-13 裁决）：同 persistBatch —— 自检通过即清除失败记录。

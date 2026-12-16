@@ -10,6 +10,11 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 const HOST_ROOT = process.env.SFP_HOST_ROOT ?? 'C:/Users/cheny/AppData/Local/Programs/DeepSeek Harness/resources/app.asar/dsh/node_modules/@deepseek-ai'
 const CACHE_MAGIC = 0x31535046
 let failures = 0
+// 静态正确性闸门：live cache 只能在写后自检 **confirmed** 后调度。
+const indexSrc = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+const cacheGate = "postcheck?.ok === true && postcheck?.confirmed === true"
+const gateCount = indexSrc.split(cacheGate).length - 1
+const unconditional = /if \(typeof (?:header|meta)\?\.id === 'string'\) \{\s*try \{ scheduleLiveShellCacheRefresh/.test(indexSrc)
 const check = (name, actual, expected) => { const ok = JSON.stringify(actual) === JSON.stringify(expected); if (!ok) failures += 1; console.log((ok?'PASS ':'FAIL ')+name+(ok?'':' expected='+JSON.stringify(expected)+' actual='+JSON.stringify(actual))) }
 const skip = (name, why) => console.log('SKIP '+name+' reason='+why)
 const frame = (rows) => zstdCompressSync(rows.map((r)=>JSON.stringify(r)).join('\n')+'\n')
@@ -35,6 +40,8 @@ try {
 if (!vendored) { console.log('ALL SKIP (vendored unavailable)'); process.exitCode = 2; }
 else {
   check('vendored exports live writer', [typeof vendored.writeShellCacheFull, typeof vendored.updateShellCacheAppend], ['function','function'])
+  check('static gate: both write paths require confirmed postcheck', gateCount >= 2, true)
+  check('static gate: no unconditional schedule remains', unconditional, false)
   // 1) 初始整份缓存（只用内存事件；不读源前缀）
   const full = await vendored.writeShellCacheFull({ filePath: file, sessionHeader: header, events, sourceId: 'probe-live' })
   if (full?.ok !== true) console.log('DEBUG full=' + JSON.stringify(full))
