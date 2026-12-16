@@ -36,12 +36,21 @@ class Query {
   async readSession() { return { original: true } }
 }
 const query = new Query()
-const stop = installQueryFastPath({ sessionQuery: query, persistence: {}, rangeReader, diag: (line) => diags.push(line) })
+const originalReadSession = query.readSession
+const stop = installQueryFastPath({
+  sessionQuery: query,
+  persistence: {},
+  rangeReader,
+  // 离线 probe 不依赖宿主包解析：显式注入 snapshotSessionEvent（生产不传，走宿主解析）。
+  snapshotSessionEvent: (event) => event,
+  diag: (line) => diags.push(line),
+})
 await new Promise((resolve) => setTimeout(resolve, 20))
 
 let failures = 0
 const check = (name, actual, expected) => { const ok = JSON.stringify(actual) === JSON.stringify(expected); if (!ok) failures += 1; console.log((ok ? 'PASS ' : 'FAIL ') + name + (ok ? '' : ' expected=' + JSON.stringify(expected) + ' actual=' + JSON.stringify(actual))) }
-
+check('readSession wrapper actually installed', query.readSession !== originalReadSession, true)
+check('install armed diag visible', diags.some((line) => line.includes('QUERYFAST-ARMED readSession')), true)
 const first = await query.readSession('s-repair-memo')
 const readsAfterFirst = reads
 check('first repair reads ranges', readsAfterFirst > 0, true)
