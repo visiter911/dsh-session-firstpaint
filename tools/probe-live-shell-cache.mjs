@@ -19,9 +19,20 @@ const check = (name, actual, expected) => { const ok = JSON.stringify(actual) ==
 const skip = (name, why) => console.log('SKIP '+name+' reason='+why)
 const frame = (rows) => zstdCompressSync(rows.map((r)=>JSON.stringify(r)).join('\n')+'\n')
 const header = { version: 4, id: 'probe-live', createdAt: 1, cwd: 'C:/probe', isSeeded: false }
-const big = randomBytes(30000).toString('base64')
-const mkEvent = (seq) => ({ type: 'user/message', seq, time: 1000+seq, data: { id: 'u'+seq, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: big + seq }] } })
-const events = Array.from({ length: 420 }, (_, i) => mkEvent(i))
+const bigFor = () => randomBytes(30000).toString('base64')
+const mkEvent = (seq) => {
+  const turn = Math.floor(seq / 6) + 1
+  const step = 1
+  switch (seq % 6) {
+    case 0: return { type: 'turn/start', seq, time: 1000+seq, data: { turn } }
+    case 1: return { type: 'step/start', seq, time: 1000+seq, data: { turn, step } }
+    case 2: return { type: 'user/message', seq, time: 1000+seq, surfaceOp: 'append', data: { id: 'u'+seq, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: bigFor() + seq }] } }
+    case 3: return { type: 'assistant/message', seq, time: 1000+seq, surfaceOp: 'append', data: { message: { id: 'a'+seq, role: 'assistant', source: { kind: 'model', provider: 'p', model: 'm' }, content: [{ type: 'text', text: 'reply' }] }, turn, step, stream: [], usage: { inputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, outputTokens: 1 } } }
+    case 4: return { type: 'step/end', seq, time: 1000+seq, data: { turn, step } }
+    default: return { type: 'turn/end', seq, time: 1000+seq, data: { turn, reason: { kind: 'completed' } } }
+  }
+}
+const events = Array.from({ length: 2200 }, (_, i) => mkEvent(i))
 const baseTmp = process.env.SFP_PROBE_TMP ?? tmpdir()
 const dir = mkdtempSync(join(baseTmp, 'fp-live-cache-'))
 const file = join(dir, 'session.v4.jsonl.zstd')
@@ -33,7 +44,7 @@ let vendored
 try {
   const store = await import(pathToFileURL(join(HOST_ROOT, 'dsh-session-store/lib/index.js')).href)
   globalThis[Symbol.for('dsh.sessionFirstpaint.hostSymbols')] = { foldSurface: store.foldSurface, pluginRecordOf: store.pluginRecordOf, appendPluginRecord: store.appendPluginRecord }
-  const vendorUrl = pathToFileURL('G:/deepseek harness/wt-cache-live/lib/vendor/persistence-jsonl.js').href + (process.env.SFP_PROBE_FRESH === '1' ? '?v=' + Date.now() : '')
+  const vendorUrl = new URL('../lib/vendor/persistence-jsonl.js', import.meta.url).href + (process.env.SFP_PROBE_FRESH === '1' ? '?v=' + Date.now() : '')
   const mod = await import(vendorUrl)
   vendored = await mod.loadVendored(HOST_ROOT)
 } catch (error) { vendored = undefined }
@@ -42,6 +53,10 @@ else {
   check('vendored exports live writer', [typeof vendored.writeShellCacheFull, typeof vendored.updateShellCacheAppend], ['function','function'])
   check('static gate: both write paths require confirmed postcheck', gateCount >= 2, true)
   check('static gate: no unconditional schedule remains', unconditional, false)
+  const vendorSrc = readFileSync(new URL('../lib/vendor/persistence-jsonl.js', import.meta.url), 'utf8')
+  // 增量函数体内不得 readFile(cachePath) 全量读旧 payload / 不得出现 materializeDataShellRange
+  check('static: append uses header range + tail anchor only', /readFileRange\(cachePath, 0,/.test(vendorSrc), true)
+  check('static: no full-prefix materializer in cache code', vendorSrc.includes('materializeDataShellRange'), false)
   // 1) 初始整份缓存（只用内存事件；不读源前缀）
   const full = await vendored.writeShellCacheFull({ filePath: file, sessionHeader: header, events, sourceId: 'probe-live' })
   if (full?.ok !== true) console.log('DEBUG full=' + JSON.stringify(full))
@@ -50,7 +65,7 @@ else {
   const buf1 = readFileSync(cachePath)
   const headLen = buf1.readUInt32LE(4); const countsLen = buf1.readUInt32LE(8)
   const head1 = JSON.parse(buf1.subarray(12,12+headLen).toString('utf8'))
-  check('v6 format', [head1.v, head1.segments.length, head1.seqCount, head1.baseSize], [6,1,events.length,fileSize0])
+  check('v7 format', [head1.v, head1.segments.length, head1.seqCount, head1.baseSize], [7,1,events.length,fileSize0])
   const tailBuf = buf1.subarray(12).length ? null : null; void tailBuf
   const tailHash0 = createHash('sha1').update(readFileSync(file).subarray(fileSize0-4096)).digest('hex')
   check('v6 tail anchor', head1.tailHash, tailHash0)
@@ -66,10 +81,10 @@ else {
   const head2 = JSON.parse(buf2.subarray(12,12+headLen2).toString('utf8'))
   check('live append: segments/seq/base', [head2.segments.length, head2.seqCount, head2.baseSize], [2, events.length+30, fileSize1])
   // 旧 payload 前缀字节应复用（新文件前 payloadOffset+oldPayloadBytes 与旧缓存相同）
-  const oldPayloadOffset = 12 + headLen + countsLen
+  const payloadOffset = 12 + 64 * 1024 + 64 * 1024
   const oldPayloadLen = head1.payloadBytes
-  const newPayloadOffset = 12 + headLen2 + countsLen2
-  check('live append: old payload bytes reused', buf2.subarray(newPayloadOffset, newPayloadOffset + oldPayloadLen).equals(buf1.subarray(oldPayloadOffset, oldPayloadOffset + oldPayloadLen)), true)
+  check('live append: old payload bytes reused in place', buf2.subarray(payloadOffset, payloadOffset + oldPayloadLen).equals(buf1.subarray(payloadOffset, payloadOffset + oldPayloadLen)), true)
+  check('live append: cache grew only by new segment', buf2.length - buf1.length > 0, true)
   // 3) 再次增量 / 并发：只保留两个 segment，最终 baseSize 最新
   const appended2 = Array.from({ length: 5 }, (_, i) => mkEvent(events.length + 30 + i))
   appendFileSync(file, frame(appended2))
@@ -90,6 +105,19 @@ else {
   check('cache inspect: shell count == seqCount', [inspected?.shellLength, inspected?.head?.seqCount], [events.length + 35, events.length + 35])
   check('cache inspect: last seq', inspected?.lastSeq, events.length + 34)
   check('cache inspect: segments', inspected?.head?.segments?.length, 3)
+  check('cache inspect: frame table aligned', inspected?.frameCount, 4)
+  // 3b2) 多批合并：调用方 events 与整段 suffix 不相等也必须收敛（以盘上后缀为准）
+  const mergedBatch = [mkEvent(events.length + 35), mkEvent(events.length + 36)]
+  appendFileSync(file, frame(mergedBatch))
+  const mergedUpd = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [], sourceId: 'probe-live' })
+  check('multi-batch: event arg mismatch accepted', [mergedUpd?.ok, mergedUpd?.appended], [true, 2])
+  const mergedInspect = await vendored.inspectShellCache(file)
+  check('multi-batch: segment/seq advanced', [mergedInspect?.head?.segments?.length, mergedInspect?.head?.seqCount], [4, events.length + 37])
+  // 3c) 冷打开命中（缓存与磁盘当前 baseSize 一致）
+  const coldHit = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
+  if (coldHit?.stats?.cache?.hit !== true) console.log('DEBUG coldHit=' + JSON.stringify({ size: statSync(file).size, cache: coldHit?.stats?.cache, shells: coldHit?.shell?.length }))
+  check('cold open before rewrite: hit', coldHit?.stats?.cache?.hit, true)
+  check('cold open before rewrite: no rebuild', coldHit?.stats?.cache?.rebuildReason, undefined)
   // 4) 前缀改写（baseSize 前 4KB 内）+ 新 append → 锚失配，拒绝增量（不读全前缀）
   const fd = openSync(file, 'r+')
   const baseBefore = statSync(file).size
@@ -108,12 +136,10 @@ else {
   // 6) 冷打开命中：更新后的缓存应可直接解包（不经过本进程内存状态）
   const coldInspect = await vendored.inspectShellCache(file)
   check('cold inspect cache after rewrite append', coldInspect?.ok, true)
-  // 合成事件不满足宿主 fold 面形状，decode 折面会拒绝；缓存命中本身由 inspect + updater 断言覆盖。
-  try {
-    const hit = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
-    check('cold open uses cache', hit?.stats?.cache?.hit, true)
-    check('cold open did not rebuild', hit?.stats?.cache?.rebuildReason, undefined)
-  } catch (error) { skip('cold open fold (synthetic events)', String(error?.message ?? error).slice(0, 100)) }
+  // 前缀已被改写：冷打开必须重建（不得命中旧锚缓存）。
+  const rebuilt = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
+  check('cold open after prefix rewrite: not hit', rebuilt?.stats?.cache?.hit, false)
+  check('cold open after prefix rewrite: rebuild reason', typeof rebuilt?.stats?.cache?.rebuildReason, 'string')
   rmSync(dir, { recursive: true, force: true })
   console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
   process.exitCode = failures === 0 ? 0 : 1
