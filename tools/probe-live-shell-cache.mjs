@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** probe-live-shell-cache.mjs — v6 壳缓存实时增量回归（永久探针） */
+/** probe-live-shell-cache.mjs — v7 壳缓存实时增量回归（永久探针） */
 import { mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync, statSync, openSync, closeSync, readSync, writeSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -68,7 +68,7 @@ else {
   check('v7 format', [head1.v, head1.segments.length, head1.seqCount, head1.baseSize], [7,1,events.length,fileSize0])
   const tailBuf = buf1.subarray(12).length ? null : null; void tailBuf
   const tailHash0 = createHash('sha1').update(readFileSync(file).subarray(fileSize0-4096)).digest('hex')
-  check('v6 tail anchor', head1.tailHash, tailHash0)
+  check('v7 tail anchor', head1.tailHash, tailHash0)
   // 2) append 后实时增量：只新增 segment，旧 payload 字节复用
   const appended = Array.from({ length: 30 }, (_, i) => mkEvent(events.length + i))
   appendFileSync(file, frame(appended))
@@ -113,6 +113,15 @@ else {
   check('multi-batch: event arg mismatch accepted', [mergedUpd?.ok, mergedUpd?.appended], [true, 2])
   const mergedInspect = await vendored.inspectShellCache(file)
   check('multi-batch: segment/seq advanced', [mergedInspect?.head?.segments?.length, mergedInspect?.head?.seqCount], [4, events.length + 37])
+  // 3b3) 崩溃恢复：payload 写成功但 header 未提交（尾部多出未提交字节）
+  appendFileSync(cachePath, Buffer.from('ORPHAN-UNCOMMITTED-PAYLOAD-BYTES'))
+  const crashEvent = mkEvent(events.length + 37)
+  appendFileSync(file, frame([crashEvent]))
+  const recovered = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [crashEvent], sourceId: 'probe-live' })
+  check('crash recovery: update succeeds', [recovered?.ok, recovered?.recoveredBytes > 0, recovered?.appended], [true, true, 1])
+  const recoveredInspect = await vendored.inspectShellCache(file)
+  check('crash recovery: cache converges', [recoveredInspect?.ok, recoveredInspect?.lastSeq], [true, events.length + 37])
+  check('crash recovery: file size == header payloadBytes', readFileSync(cachePath).length, 12 + 64 * 1024 + 64 * 1024 + recoveredInspect.head.payloadBytes)
   // 3c) 冷打开命中（缓存与磁盘当前 baseSize 一致）
   const coldHit = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
   if (coldHit?.stats?.cache?.hit !== true) console.log('DEBUG coldHit=' + JSON.stringify({ size: statSync(file).size, cache: coldHit?.stats?.cache, shells: coldHit?.shell?.length }))
@@ -140,6 +149,24 @@ else {
   const rebuilt = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
   check('cold open after prefix rewrite: not hit', rebuilt?.stats?.cache?.hit, false)
   check('cold open after prefix rewrite: rebuild reason', typeof rebuilt?.stats?.cache?.rebuildReason, 'string')
+  // 6b) header payloadBytes > 文件大小：已提交 payload 被截断，无法安全恢复 → fail-open 不伪成功。
+  {
+    const cachePath2 = join(dir, '.firstpaint-shell.zst')
+    const raw = readFileSync(cachePath2)
+    const headLen = raw.readUInt32LE(4)
+    const head = JSON.parse(raw.subarray(12, 12 + headLen).toString('utf8'))
+    head.payloadBytes += 100
+    const json = Buffer.from(JSON.stringify(head), 'utf8')
+    const fd = openSync(cachePath2, 'r+')
+    writeSync(fd, json, 0, json.length, 12)
+    const lenBuf = Buffer.alloc(4); lenBuf.writeUInt32LE(json.length, 0)
+    writeSync(fd, lenBuf, 0, 4, 4)
+    closeSync(fd)
+    const next = mkEvent(events.length + 38)
+    appendFileSync(file, frame([next]))
+    const bad = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [next], sourceId: 'probe-live' })
+    check('truncated committed payload: fail-open', [bad?.ok, bad?.reason], [false, 'layout-truncated'])
+  }
   rmSync(dir, { recursive: true, force: true })
   console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
   process.exitCode = failures === 0 ? 0 : 1
