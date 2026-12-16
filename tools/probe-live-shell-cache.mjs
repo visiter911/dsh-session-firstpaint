@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** probe-live-shell-cache.mjs — v7 壳缓存实时增量回归（永久探针） */
-import { mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync, statSync, openSync, closeSync, readSync, writeSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, appendFileSync, writeFileSync, statSync, openSync, closeSync, readSync, writeSync, existsSync, mkdirSync, copyFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -201,6 +201,24 @@ else {
     appendFileSync(file, frame([next]))
     const bad = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [next], sourceId: 'probe-live' })
     check('torn primary without backup: fail-open', bad?.ok, false)
+  }
+  // 6d) 冷解码 deferred full write 与 live append 共用锁：持锁时写失败可见，释放后成功且无锁残留。
+  {
+    const dir2 = mkdtempSync(join(baseTmp, 'fp-live-deferred-'))
+    const file2 = join(dir2, 'session.v4.jsonl.zstd')
+    copyFileSync(file, file2)
+    const cache2 = join(dir2, '.firstpaint-shell.zst')
+    const lock2 = cache2 + '.lock'
+    writeFileSync(lock2, 'probe-held')
+    await vendored.decodeShellForOpen(file2, { sourceId: 'probe-live' })
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    check('deferred cold write blocked by lock', existsSync(cache2), false)
+    rmSync(lock2, { force: true })
+    await vendored.decodeShellForOpen(file2, { sourceId: 'probe-live' })
+    await new Promise((resolve) => setTimeout(resolve, 4000))
+    check('deferred cold write succeeds after lock release', existsSync(cache2), true)
+    check('deferred cold write leaves no lock', existsSync(lock2), false)
+    rmSync(dir2, { recursive: true, force: true })
   }
   rmSync(dir, { recursive: true, force: true })
   console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
