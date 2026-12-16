@@ -40,8 +40,8 @@
       "sha256": "e0258e875b94e404a234e8461354e807634574944e9d28f2f14ec2c329068330"
     },
     "lib/frame-split.js": {
-      "bytes": 8635,
-      "sha256": "f26782a4abcb2665a99fb45ad41b78ebe738545d30f3b3101066292dff2c2b5a"
+      "bytes": 8776,
+      "sha256": "a934a9a2d31e590d757e4043d2c35c3e04060016b1fa93c9789b4fd768b66687"
     },
     "lib/gc-watch.js": {
       "bytes": 25414,
@@ -92,8 +92,8 @@
       "sha256": "dfde344775170577803f5ec4bc001b49a1552dc895c9d41bda2154aebfde3e30"
     },
     "lib/profile.js": {
-      "bytes": 171811,
-      "sha256": "79fbacb877d900808e8d2afd57a6594cc6a62be4377211db94af2fc7141c553e"
+      "bytes": 171952,
+      "sha256": "50d3e916c8ec017eb3b592998958f1ae80d111f59f8d93dbe858c83088475da6"
     },
     "lib/query-fast.js": {
       "bytes": 119750,
@@ -140,8 +140,8 @@
       "sha256": "1e0e6ec9d2e36346ca2718b80a39e6308976acb2cfab5623792528f4d626ca32"
     },
     "lib/surface-body-patch.js": {
-      "bytes": 11797,
-      "sha256": "45a0da34ff1b2a58443679b8e987e03718350bbe0ccacc97fec0f76edd1ef10b"
+      "bytes": 12750,
+      "sha256": "6ed20995f7423145319bacc6a2e29af312c9c848ed451f2aaf2476af9dba2e61"
     },
     "lib/surface-body.js": {
       "bytes": 27928,
@@ -1666,16 +1666,16 @@
       "callee": "diag",
       "source": "diag(`QUERY-ARMED ${installed.map(item => item.method).join('/')}`) //#FSP:299BC"
     },
-    "F29E07": {
+    "F29E94": {
       "file": "lib/profile.js",
-      "byteOffset": 171527,
-      "line": 3343,
-      "slotLine": 3343,
+      "byteOffset": 171668,
+      "line": 3344,
+      "slotLine": 3344,
       "column": 5,
       "function": "report",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:29E07"
+      "source": "diag( //#FSP:29E94"
     },
     "FA01E53": {
       "file": "lib/fast-load.js",
@@ -1846,16 +1846,16 @@
       "callee": "diag",
       "source": "diag(`FRAMESPLIT split=${stats.split} frames=${stats.frames} passthrough=${stats.passthrough} limit=${limit}`) //#FSP:01DE0"
     },
-    "FR0216A": {
+    "FR021F7": {
       "file": "lib/frame-split.js",
-      "byteOffset": 8554,
-      "line": 220,
-      "slotLine": 220,
+      "byteOffset": 8695,
+      "line": 221,
+      "slotLine": 221,
       "column": 3,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`FRAMESPLIT-ARMED eventsPerFrame=${limit}`) //#FSP:0216A"
+      "source": "diag(`FRAMESPLIT-ARMED eventsPerFrame=${limit}`) //#FSP:021F7"
     },
     "G07C06": {
       "file": "lib/write-guard.js",
@@ -6814,60 +6814,71 @@
       "callee": "diag",
       "source": "diag('SURFACEBODY-SKIP prepare-not-found') //#FSP:019D9"
     },
-    "SU0253E": {
+    "SU02191": {
       "file": "lib/surface-body-patch.js",
-      "byteOffset": 9534,
-      "line": 194,
-      "slotLine": 194,
+      "byteOffset": 8593,
+      "line": 178,
+      "slotLine": 178,
+      "column": 7,
+      "function": "installSurfaceBody",
+      "kind": "diag",
+      "callee": "diag",
+      "source": "diag('SURFACEBODY stopped') //#FSP:02191"
+    },
+    "SU0285E": {
+      "file": "lib/surface-body-patch.js",
+      "byteOffset": 10334,
+      "line": 212,
+      "slotLine": 212,
       "column": 7,
       "function": "tryRegisterDataClassesOnFirstPrepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SURFACEBODY-DATA-CLASSES-ERROR ${String(error)}`) //#FSP:0253E"
+      "source": "diag(`SURFACEBODY-DATA-CLASSES-ERROR ${String(error)}`) //#FSP:0285E"
     },
-    "SU02808": {
+    "SU02B28": {
       "file": "lib/surface-body-patch.js",
-      "byteOffset": 10248,
-      "line": 213,
-      "slotLine": 213,
+      "byteOffset": 11048,
+      "line": 231,
+      "slotLine": 231,
       "column": 7,
       "function": "prepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SURFACEBODY-ERROR ${String(error)}`) //#FSP:02808"
+      "source": "diag(`SURFACEBODY-ERROR ${String(error)}`) //#FSP:02B28"
     },
-    "SU029F7": {
+    "SU02C82": {
       "file": "lib/surface-body-patch.js",
-      "byteOffset": 10743,
-      "line": 233,
-      "slotLine": 233,
+      "byteOffset": 11394,
+      "line": 245,
+      "slotLine": 245,
       "column": 5,
       "function": "prepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:029F7"
+      "source": "diag( //#FSP:02C82"
     },
-    "SU02BC9": {
+    "SU02F0E": {
       "file": "lib/surface-body-patch.js",
-      "byteOffset": 11209,
-      "line": 246,
-      "slotLine": 246,
+      "byteOffset": 12046,
+      "line": 264,
+      "slotLine": 264,
       "column": 3,
       "function": "prepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SURFACEBODY-ARMED prepare（只给 surface 节点补正文，尾部跨度回盘）') //#FSP:02BC9"
+      "source": "diag('SURFACEBODY-ARMED prepare（只给 surface 节点补正文，尾部跨度回盘）') //#FSP:02F0E"
     },
-    "SU02DA9": {
+    "SU03162": {
       "file": "lib/surface-body-patch.js",
-      "byteOffset": 11689,
-      "line": 260,
-      "slotLine": 260,
+      "byteOffset": 12642,
+      "line": 279,
+      "slotLine": 279,
       "column": 5,
       "function": "prepare",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SURFACEBODY stopped') //#FSP:02DA9"
+      "source": "diag('SURFACEBODY stopped') //#FSP:03162"
     },
     "SUR016BC": {
       "file": "lib/surface-body.js",
