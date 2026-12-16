@@ -1030,6 +1030,11 @@ const WINDOW_WRITE_GUARD_PATCHED = Symbol.for('dsh.sessionFirstpaint.windowWrite
  * 「被包住」（正常）；找不到才是「掉链」（真异常）。两条都各有唯一码。
  */
 const LAYER = Symbol.for('dsh.sessionFirstpaint.writeGuardLayer')
+/**
+ * 旧键兼容（历史 write-guard 版本用它写 boolean）：读侧识别，保证 HMR 期间
+ * 「旧内层（legacy 标记）+ 新外层」也能被判为链上的一层，不误报 DETACH-LOST。
+ */
+const LEGACY_LAYER = Symbol.for('dsh.sessionFirstpaint.writeGuard.layer')
 
 /** 安装序号（**仅诊断用**：区分「哪一层」时不必看时间戳）。 */
 let installSeq = 0
@@ -1048,7 +1053,9 @@ function layerChainContains(live, target) {
   while (typeof cursor === 'function' && !seen.has(cursor)) {
     if (cursor === target) return true
     seen.add(cursor)
+    // canonical（对象，带 inner）优先；legacy 键用于 HMR 期间旧版本内层。
     const mark = Object.getOwnPropertyDescriptor(cursor, LAYER)?.value
+      ?? Object.getOwnPropertyDescriptor(cursor, LEGACY_LAYER)?.value
     cursor = typeof mark === 'object' && mark !== null ? mark.inner : undefined
   }
   return false
