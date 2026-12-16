@@ -127,6 +127,29 @@ else {
   if (coldHit?.stats?.cache?.hit !== true) console.log('DEBUG coldHit=' + JSON.stringify({ size: statSync(file).size, cache: coldHit?.stats?.cache, shells: coldHit?.shell?.length }))
   check('cold open before rewrite: hit', coldHit?.stats?.cache?.hit, true)
   check('cold open before rewrite: no rebuild', coldHit?.stats?.cache?.rebuildReason, undefined)
+  // 3d) 跨进程锁：lock 存在时带界等待后 fail-open，释放后恢复
+  const lockPath = cachePath + '.lock'
+  writeFileSync(lockPath, 'probe-lock')
+  const locked = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [], sourceId: 'probe-live' })
+  check('lock contention: fail-open locked', [locked?.ok, locked?.reason], [false, 'locked'])
+  rmSync(lockPath, { force: true })
+  const afterLock = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [], sourceId: 'probe-live' })
+  check('lock released: update resumes', afterLock?.ok, true)
+  // 3e) primary header 撕裂 + 有效 .bak：按备份 committed 边界恢复并继续
+  check('backup exists after committed update', statSync(cachePath + '.bak').size > 0, true)
+  {
+    const fd = openSync(cachePath, 'r+')
+    writeSync(fd, Buffer.alloc(120), 0, 120, 12)
+    closeSync(fd)
+    const next = mkEvent(events.length + 38)
+    appendFileSync(file, frame([next]))
+    const restored = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [next], sourceId: 'probe-live' })
+    check('torn primary + backup: update recovers', [restored?.ok, restored?.recoveredBytes > 0, restored?.appended >= 1], [true, true, true])
+    const restoredInspect = await vendored.inspectShellCache(file)
+    check('torn primary + backup: cache inspectable', [restoredInspect?.ok, restoredInspect?.lastSeq], [true, events.length + 38])
+    const restoredCold = await vendored.decodeShellForOpen(file, { sourceId: 'probe-live' })
+    check('torn primary + backup: cold open hit', restoredCold?.stats?.cache?.hit, true)
+  }
   // 4) 前缀改写（baseSize 前 4KB 内）+ 新 append → 锚失配，拒绝增量（不读全前缀）
   const fd = openSync(file, 'r+')
   const baseBefore = statSync(file).size
@@ -166,6 +189,18 @@ else {
     appendFileSync(file, frame([next]))
     const bad = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [next], sourceId: 'probe-live' })
     check('truncated committed payload: fail-open', [bad?.ok, bad?.reason], [false, 'layout-truncated'])
+  }
+  // 6c) 无备份 + primary 撕裂：fail-open，不伪成功
+  {
+    const cachePath3 = join(dir, '.firstpaint-shell.zst')
+    rmSync(cachePath3 + '.bak', { force: true })
+    const fd = openSync(cachePath3, 'r+')
+    writeSync(fd, Buffer.alloc(120), 0, 120, 12)
+    closeSync(fd)
+    const next = mkEvent(events.length + 39)
+    appendFileSync(file, frame([next]))
+    const bad = await vendored.updateShellCacheAppend({ filePath: file, sessionHeader: header, events: [next], sourceId: 'probe-live' })
+    check('torn primary without backup: fail-open', bad?.ok, false)
   }
   rmSync(dir, { recursive: true, force: true })
   console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
