@@ -744,11 +744,17 @@ async function loadHost() {
     const store = await import(`${base}/dsh-session-store/lib/index.js`)
     const title = await import(`${base}/dsh-session-title/lib/index.js`)
     const values = await import(`${base}/dsh-util-values/lib/index.js`)
+    let sessionData
+    let persistenceJsonl
+    let cordis
+    try { sessionData = await import(`${base}/dsh-session-data/lib/index.js`) } catch { /* rc 无该包 */ }
+    try { persistenceJsonl = await import(`${base}/dsh-session-persistence-jsonl/lib/index.js`) } catch { /* 可选 */ }
+    try { cordis = await import(`${base}/cordis/lib/index.js`) } catch { /* 可选 */ }
     let imageOffload = undefined
     try {
       imageOffload = await import(`${base}/dsh-compaction-image-offload/lib/index.js`)
     } catch { /* 没装该插件：只跑不含 image/offload 的用例 */ }
-    return { session, store, title, values, imageOffload }
+    return { session, store, title, values, imageOffload, sessionData, persistenceJsonl, cordis }
   } catch {
     return undefined
   }
@@ -955,7 +961,7 @@ if (host === undefined) {
 
   // ---- foldRequestHeader / requestContext / toolHistory ----
   if (typeof S.foldRequestHeader !== 'function') {
-    skip('foldRequestHeader（rc.1 无该导出；rc.2 覆盖）')
+    skip('foldRequestHeader（0.3.0-rc.1/rc.3 无该导出；仅 rc.2 有）')
   } else {
     let threw
     let provider
@@ -1145,11 +1151,35 @@ if (host === undefined) {
     push({ type: 'turn/end', time: 12 + seq, data: { turn, reason: { kind: 'completed' } } })
     const total = events.length
 
+    const DataCtor = host.sessionData?.ArraySessionData
+    const dataService = {
+      getState(data, key) {
+        const source = Array.isArray(data?.events) ? data.events : []
+        const headerEvent = [...source].reverse().find((event) => event?.type === 'request/header')
+        const contextEvent = [...source].reverse().find((event) => event?.type === 'request/context')
+        if (key === 'requestHeader') return { value: headerEvent?.data?.header ?? null, meta: {} }
+        if (key === 'requestContext') return { value: contextEvent?.data ?? null, meta: {} }
+        if (key === 'toolHistory') {
+          const tools = headerEvent?.data?.header?.tools ?? []
+          const ids = tools.map((_, index) => index)
+          return { value: { pool: tools, active: ids, available: tools.map((tool) => tool.name), history: { tools: ids, updates: [] }, declared: {} }, meta: {} }
+        }
+        return undefined
+      },
+      getStates(data, keys) { return keys.map((key) => this.getState(data, key)) },
+    }
     class InvariantStore {
       constructor() { this.map = new Map() }
       prepare(id, options) {
         const meta = options?.meta ?? { ...header, id }
-        const session = S.Session.create(id, options?.seed, meta, options?.inheritedEventCount, projections)
+        const seed = (options?.seed ?? []).map((event) => structuredClone(event))
+        let session
+        if (typeof DataCtor === 'function' && typeof S.Session?.fromData === 'function') {
+          const data = new DataCtor({ header: meta, inheritedEventCount: options?.inheritedEventCount ?? 0, events: seed }, dataService)
+          session = S.Session.fromData(data, { mode: 'create', projections })
+        } else {
+          session = S.Session.create(id, seed, meta, options?.inheritedEventCount, projections)
+        }
         session.header = meta
         this.map.set(id, session)
         return session
@@ -1176,21 +1206,36 @@ if (host === undefined) {
     if (st !== undefined && skeletonSeq >= 0) {
       check('T-04 eventAt(骨架 seq) 返回真身（含正文）',
         isDeepStrictEqual(live.eventAt(skeletonSeq), events[skeletonSeq]), true)
-      if (hostIsRc1) {
-        // rc.1 兼容 data 是测试夹具（非真实 SessionData），窗口化后 snapshotEvents 与夹具不同源；
-        // 该读面在 rc.2/真实 rc.1 SessionData 上由 remote-test 覆盖。
-        skip('T-04 snapshotEvents 读面（rc.1 兼容 data 夹具缺口）')
-      } else {
-        check('T-04 snapshotEvents 读面返回真身',
-          isDeepStrictEqual(live.snapshotEvents(st.boundary, total), events.slice(st.boundary, total)), true)
-      }
+      const t04Actual = live.snapshotEvents(st.boundary, total)
+      const t04Expected = events.slice(st.boundary, total)
+      // data/窗口读面可以是惰性视图；逐条物化后比较内容，壳化会在此失败。
+      check('T-04 snapshotEvents 读面返回真身', isDeepStrictEqual(Array.from(t04Actual), t04Expected), true)
       const derived = live.deriveMessages()
       const baseline = S.Session.create(
         'session-baseline', events.map((event) => structuredClone(event)),
         { ...header, id: 'session-baseline' }, undefined, projections,
       ).deriveMessages()
       check('T-04 deriveMessages 与未窗口化全量一致', isDeepStrictEqual(derived, baseline), true)
-      skip('requireStoredLog 出口（本测未起真实 persistence；由 probe-persistence / probe-e2e 覆盖）')
+      if (typeof host.persistenceJsonl?.JsonlSessionPersistence !== 'function' || host.cordis?.Context === undefined) {
+        skip('requireStoredLog 出口（宿主无 dsh-session-persistence-jsonl/cordis）')
+      } else {
+        const pdir = mkdtempSync(join(tmpdir(), 'firstpaint-persist-'))
+        try {
+          const pctx = new host.cordis.Context()
+          const persistence = new host.persistenceJsonl.JsonlSessionPersistence(pctx, { root: pdir })
+          const pheader = { version: 4, id: 'persist-contract', createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+          const handle = await persistence.create(pheader)
+          const storedSeed = events.slice(0, 5).map((event) => structuredClone(event))
+          await handle.append(storedSeed)
+          await handle.flush()
+          const stored = await persistence.requireStoredLog('persist-contract')
+          check('requireStoredLog 真实持久化出口返回已落盘事件',
+            Array.isArray(stored?.events) && stored.events.length === storedSeed.length && stored.events[0]?.seq === 0, true)
+          await handle.close()
+        } finally {
+          rmSync(pdir, { recursive: true, force: true })
+        }
+      }
       // ---- X-02 出口兜底：**不做可达性断言**（2026-12-13 裁决，方案 A）----
       //
       // ## `readStagedPrefixReal` 的 staged 窗口在生产路径上**不可达**
