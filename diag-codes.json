@@ -80,8 +80,8 @@
       "sha256": "66d2e4d3517b1eb17365268e5a823c137fc2bde2fdf19ab2f5fa6bde8b2daa0d"
     },
     "lib/memo-budget.js": {
-      "bytes": 80322,
-      "sha256": "09b0c8d1fce8845c47124a37133859341c10745311303b7e33353dd8b4bde633"
+      "bytes": 82877,
+      "sha256": "c9d9f55c282e88ec2a1482f2eb7e63551f5f7fe6cb5be7ff40a0c2b27c92b0b7"
     },
     "lib/packed-shell.js": {
       "bytes": 174134,
@@ -92,8 +92,8 @@
       "sha256": "dfde344775170577803f5ec4bc001b49a1552dc895c9d41bda2154aebfde3e30"
     },
     "lib/profile.js": {
-      "bytes": 166134,
-      "sha256": "3536cae2fac91a122654414905a854f2e2bc737dc21b80ccfa289068a3904b21"
+      "bytes": 169279,
+      "sha256": "fa47cac13c084533cdcc08aa39bc41774ca0a117d6a0736c04245f05015265b5"
     },
     "lib/query-fast.js": {
       "bytes": 110659,
@@ -136,8 +136,8 @@
       "sha256": "13e761db929a7e271bbb44e82317f4fc0d81d1982a3ba6a781909bf2f3d4df87"
     },
     "lib/slim-memo.js": {
-      "bytes": 17307,
-      "sha256": "1abf8aad89572c9fe68bf03bc5416b225cb25a83931a959119331130f517b4ff"
+      "bytes": 19253,
+      "sha256": "1e0e6ec9d2e36346ca2718b80a39e6308976acb2cfab5623792528f4d626ca32"
     },
     "lib/surface-body-patch.js": {
       "bytes": 11797,
@@ -590,1031 +590,1082 @@
       "reason": "SFP-CATCH-SUPPRESSED",
       "source": "diag(`SFP-CATCH-SUPPRESSED code=${code} total=${table[code]} detail=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:01E7D"
     },
-    "F0777D": {
+    "F071D7": {
       "file": "lib/profile.js",
-      "byteOffset": 30589,
-      "line": 718,
-      "slotLine": 718,
+      "byteOffset": 29143,
+      "line": 680,
+      "slotLine": 680,
+      "column": 5,
+      "function": "liveProfileTarget",
+      "kind": "throw",
+      "source": "throw error //#FSP:071D7"
+    },
+    "F07AC4": {
+      "file": "lib/profile.js",
+      "byteOffset": 31428,
+      "line": 735,
+      "slotLine": 735,
       "column": 3,
       "function": "noteShellCacheGap",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`[F0777D]  ${code} ${detail} at=lib/profile.js:${where} count=${count}`) //#FSP:0777D"
+      "source": "diag(`[F07AC4]  ${code} ${detail} at=lib/profile.js:${where} count=${count}`) //#FSP:07AC4"
     },
-    "F0ADA0": {
+    "F0B0E7": {
       "file": "lib/profile.js",
-      "byteOffset": 44448,
-      "line": 1012,
-      "slotLine": 1012,
+      "byteOffset": 45287,
+      "line": 1029,
+      "slotLine": 1029,
       "column": 5,
       "function": "isShellShape",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellWithRepair:shell-shape', { //#FSP:0ADA0"
+      "source": "throw new ProfileShellError('decodeShellWithRepair:shell-shape', { //#FSP:0B0E7"
     },
-    "F0B5DD": {
+    "F0B924": {
       "file": "lib/profile.js",
-      "byteOffset": 46557,
-      "line": 1052,
-      "slotLine": 1052,
+      "byteOffset": 47396,
+      "line": 1069,
+      "slotLine": 1069,
       "column": 5,
       "function": "pendingArtifactOf",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:0B5DD"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:0B924"
     },
-    "F0B714": {
+    "F0BA5B": {
       "file": "lib/profile.js",
-      "byteOffset": 46868,
-      "line": 1063,
-      "slotLine": 1063,
+      "byteOffset": 47707,
+      "line": 1080,
+      "slotLine": 1080,
       "column": 5,
       "function": "pendingArtifactOf",
       "kind": "throw",
-      "source": "throw shellFail('decodeShellArtifactImpl:stat', { id, via, reason: 'stat-error' }, error) //#FSP:0B714"
+      "source": "throw shellFail('decodeShellArtifactImpl:stat', { id, via, reason: 'stat-error' }, error) //#FSP:0BA5B"
     },
-    "F0B82F": {
+    "F0BB76": {
       "file": "lib/profile.js",
-      "byteOffset": 47151,
-      "line": 1067,
-      "slotLine": 1067,
+      "byteOffset": 47990,
+      "line": 1084,
+      "slotLine": 1084,
       "column": 5,
       "function": "pendingArtifactOf",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:0B82F"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:findLog', { //#FSP:0BB76"
     },
-    "F0B90D": {
+    "F0BC54": {
       "file": "lib/profile.js",
-      "byteOffset": 47373,
-      "line": 1074,
-      "slotLine": 1074,
+      "byteOffset": 48212,
+      "line": 1091,
+      "slotLine": 1091,
       "column": 3,
       "function": "pendingArtifactOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-PENDING id=${String(id)} via=${via} events=0`) //#FSP:0B90D"
+      "source": "diag(`SHELLDECODE-PENDING id=${String(id)} via=${via} events=0`) //#FSP:0BC54"
     },
-    "F0C263": {
+    "F0C5AA": {
       "file": "lib/profile.js",
-      "byteOffset": 49763,
-      "line": 1128,
-      "slotLine": 1128,
+      "byteOffset": 50602,
+      "line": 1145,
+      "slotLine": 1145,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-REBUILD reason=${cache.rebuildReason} id=${String(id)} via=${via}` //#FSP:0C263"
+      "source": "diag(`SHELLCACHE-REBUILD reason=${cache.rebuildReason} id=${String(id)} via=${via}` //#FSP:0C5AA"
     },
-    "F0C386": {
+    "F0C6CD": {
       "file": "lib/profile.js",
-      "byteOffset": 50054,
-      "line": 1133,
-      "slotLine": 1133,
+      "byteOffset": 50893,
+      "line": 1150,
+      "slotLine": 1150,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0C386"
+      "source": "diag( //#FSP:0C6CD"
     },
-    "F0C963": {
+    "F0CCAA": {
       "file": "lib/profile.js",
-      "byteOffset": 51555,
-      "line": 1160,
-      "slotLine": 1160,
+      "byteOffset": 52394,
+      "line": 1177,
+      "slotLine": 1177,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-SKIP reason=${reason} size=${cache.fileSize ?? '?'} id=${String(id)} via=${via}`) //#FSP:0C963"
+      "source": "diag(`SHELLCACHE-SKIP reason=${reason} size=${cache.fileSize ?? '?'} id=${String(id)} via=${via}`) //#FSP:0CCAA"
     },
-    "F0CA57": {
+    "F0CD9E": {
       "file": "lib/profile.js",
-      "byteOffset": 51799,
-      "line": 1165,
-      "slotLine": 1165,
+      "byteOffset": 52638,
+      "line": 1182,
+      "slotLine": 1182,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-SKIP reason=${cache.skipReason} id=${String(id)}${cache.skipError ? ` detail=${cache.skipError}` : ''} via=${via}`) //#FSP:0CA57"
+      "source": "diag(`SHELLCACHE-SKIP reason=${cache.skipReason} id=${String(id)}${cache.skipError ? ` detail=${cache.skipError}` : ''} via=${via}`) //#FSP:0CD9E"
     },
-    "F0CCC9": {
+    "F0D010": {
       "file": "lib/profile.js",
-      "byteOffset": 52425,
-      "line": 1174,
-      "slotLine": 1174,
+      "byteOffset": 53264,
+      "line": 1191,
+      "slotLine": 1191,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLCACHE-DEFERRED id=${String(id)} size=${cache.fileSize ?? '?'} via=${via}`) //#FSP:0CCC9"
+      "source": "diag(`SHELLCACHE-DEFERRED id=${String(id)} size=${cache.fileSize ?? '?'} via=${via}`) //#FSP:0D010"
     },
-    "F0CFBA": {
+    "F0D301": {
       "file": "lib/profile.js",
-      "byteOffset": 53178,
-      "line": 1187,
-      "slotLine": 1187,
+      "byteOffset": 54017,
+      "line": 1204,
+      "slotLine": 1204,
       "column": 5,
       "function": "reportShellCacheOutcome",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0CFBA"
+      "source": "diag( //#FSP:0D301"
     },
-    "F0E59F": {
+    "F0E8E6": {
       "file": "lib/profile.js",
-      "byteOffset": 58783,
-      "line": 1306,
-      "slotLine": 1306,
+      "byteOffset": 59622,
+      "line": 1323,
+      "slotLine": 1323,
       "column": 3,
       "function": "registerShellProvenanceFingerprint",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROVENANCE-REG key=${key.slice(0, 48)} source=${sourceId} by=fingerprint n=${provenanceRegistrations.length}`) //#FSP:0E59F"
+      "source": "diag(`PROVENANCE-REG key=${key.slice(0, 48)} source=${sourceId} by=fingerprint n=${provenanceRegistrations.length}`) //#FSP:0E8E6"
     },
-    "F0EACA": {
+    "F0EE11": {
       "file": "lib/profile.js",
-      "byteOffset": 60106,
-      "line": 1327,
-      "slotLine": 1327,
+      "byteOffset": 60945,
+      "line": 1344,
+      "slotLine": 1344,
       "column": 5,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`PROFILE-SKIP open-not-found on ${typeName(persistence)}`) //#FSP:0EACA"
+      "source": "diag(`PROFILE-SKIP open-not-found on ${typeName(persistence)}`) //#FSP:0EE11"
     },
-    "F0F30C": {
+    "F0F653": {
       "file": "lib/profile.js",
-      "byteOffset": 62220,
-      "line": 1364,
-      "slotLine": 1364,
+      "byteOffset": 63059,
+      "line": 1381,
+      "slotLine": 1381,
       "column": 5,
       "function": "installProfile",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-LOAD-DEDUPE-MISSING",
-      "source": "diag(`SFP-LOAD-DEDUPE-MISSING provided=${typeof loadDedupe} note=open(read) 将不去重（每次各解一遍）`) //#FSP:0F30C"
+      "source": "diag(`SFP-LOAD-DEDUPE-MISSING provided=${typeof loadDedupe} note=open(read) 将不去重（每次各解一遍）`) //#FSP:0F653"
     },
-    "F0FD3F": {
+    "F10086": {
       "file": "lib/profile.js",
-      "byteOffset": 64831,
-      "line": 1408,
-      "slotLine": 1408,
+      "byteOffset": 65670,
+      "line": 1425,
+      "slotLine": 1425,
       "column": 7,
       "function": "openCallerSample",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SHELLDECODE-WARM ok=module') //#FSP:0FD3F"
+      "source": "diag('SHELLDECODE-WARM ok=module') //#FSP:10086"
     },
-    "F0FD8B": {
+    "F100D2": {
       "file": "lib/profile.js",
-      "byteOffset": 64907,
-      "line": 1410,
-      "slotLine": 1410,
+      "byteOffset": 65746,
+      "line": 1427,
+      "slotLine": 1427,
       "column": 7,
       "function": "openCallerSample",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-WARM-FAILED phase=module msg=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:0FD8B"
+      "source": "diag(`SHELLDECODE-WARM-FAILED phase=module msg=${String(error?.message ?? error).slice(0, 160)}`) //#FSP:100D2"
     },
-    "F11063": {
+    "F113AA": {
       "file": "lib/profile.js",
-      "byteOffset": 69731,
-      "line": 1502,
-      "slotLine": 1502,
+      "byteOffset": 70570,
+      "line": 1519,
+      "slotLine": 1519,
       "column": 5,
       "function": "dropTrimmedMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=${shellGateReason} phase=install`) //#FSP:11063"
+      "source": "diag(`SHELLDECODE-SKIP reason=${shellGateReason} phase=install`) //#FSP:113AA"
     },
-    "F11140": {
+    "F11487": {
       "file": "lib/profile.js",
-      "byteOffset": 69952,
-      "line": 1505,
-      "slotLine": 1505,
+      "byteOffset": 70791,
+      "line": 1522,
+      "slotLine": 1522,
       "column": 5,
       "function": "dropTrimmedMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-LAZY-ARMED eventState=${EVENT_STATE_EXTENSIBLE} payload=extensible`) //#FSP:11140"
+      "source": "diag(`SHELLDECODE-LAZY-ARMED eventState=${EVENT_STATE_EXTENSIBLE} payload=extensible`) //#FSP:11487"
     },
-    "F13857": {
+    "F13B9E": {
       "file": "lib/profile.js",
-      "byteOffset": 79959,
-      "line": 1700,
-      "slotLine": 1700,
+      "byteOffset": 80798,
+      "line": 1717,
+      "slotLine": 1717,
       "column": 7,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-DENY ${idPart} ${msPart} by=${row.by === '' ? 'unknown' : row.by}${extra ?? ''}`) //#FSP:13857"
+      "source": "diag(`SHELLDECODE-DENY ${idPart} ${msPart} by=${row.by === '' ? 'unknown' : row.by}${extra ?? ''}`) //#FSP:13B9E"
     },
-    "F13A17": {
+    "F13D5E": {
       "file": "lib/profile.js",
-      "byteOffset": 80407,
-      "line": 1709,
-      "slotLine": 1709,
+      "byteOffset": 81246,
+      "line": 1726,
+      "slotLine": 1726,
       "column": 9,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-SHELL-ROUTE-OVERRIDE",
-      "source": "diag(`SFP-SHELL-ROUTE-OVERRIDE by=${by === '' ? 'unknown' : by}${extra ?? ''}`) //#FSP:13A17"
+      "source": "diag(`SFP-SHELL-ROUTE-OVERRIDE by=${by === '' ? 'unknown' : by}${extra ?? ''}`) //#FSP:13D5E"
     },
-    "F13AE6": {
+    "F13E2D": {
       "file": "lib/profile.js",
-      "byteOffset": 80614,
-      "line": 1714,
-      "slotLine": 1714,
+      "byteOffset": 81453,
+      "line": 1731,
+      "slotLine": 1731,
       "column": 9,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-CALLER by=${by === '' ? 'unknown' : by} n=1${extra ?? ''}`) //#FSP:13AE6"
+      "source": "diag(`SHELLDECODE-${kind}-CALLER by=${by === '' ? 'unknown' : by} n=1${extra ?? ''}`) //#FSP:13E2D"
     },
-    "F13BAD": {
+    "F13EF4": {
       "file": "lib/profile.js",
-      "byteOffset": 80813,
-      "line": 1717,
-      "slotLine": 1717,
+      "byteOffset": 81652,
+      "line": 1734,
+      "slotLine": 1734,
       "column": 9,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-ROUTE-LOG-CAP 明细上限 ${ROUTE_LOG_DETAIL_MAX} 条已到，其余签名只入 SUM`) //#FSP:13BAD"
+      "source": "diag(`SHELLDECODE-ROUTE-LOG-CAP 明细上限 ${ROUTE_LOG_DETAIL_MAX} 条已到，其余签名只入 SUM`) //#FSP:13EF4"
     },
-    "F13CB4": {
+    "F13FFB": {
       "file": "lib/profile.js",
-      "byteOffset": 81076,
-      "line": 1724,
-      "slotLine": 1724,
+      "byteOffset": 81915,
+      "line": 1741,
+      "slotLine": 1741,
       "column": 7,
       "function": "logRouteOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:13CB4"
+      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:13FFB"
     },
-    "F13E63": {
+    "F141AA": {
       "file": "lib/profile.js",
-      "byteOffset": 81507,
-      "line": 1733,
-      "slotLine": 1733,
+      "byteOffset": 82346,
+      "line": 1750,
+      "slotLine": 1750,
       "column": 7,
       "function": "flushRouteSummaries",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:13E63"
+      "source": "diag(`SHELLDECODE-${kind}-SUM by=${row.by === '' ? 'unknown' : row.by} n=${row.count}`) //#FSP:141AA"
     },
-    "F140B8": {
+    "F143FF": {
       "file": "lib/profile.js",
-      "byteOffset": 82104,
-      "line": 1743,
-      "slotLine": 1743,
+      "byteOffset": 82943,
+      "line": 1760,
+      "slotLine": 1760,
       "column": 7,
       "function": "flushRouteSummaries",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`[F140B8]  ${code} total=${acct[code]} at=lib/profile.js:flushRouteSummaries`) //#FSP:140B8"
+      "source": "diag(`[F143FF]  ${code} total=${acct[code]} at=lib/profile.js:flushRouteSummaries`) //#FSP:143FF"
     },
-    "F14625": {
+    "F1496C": {
       "file": "lib/profile.js",
-      "byteOffset": 83493,
-      "line": 1773,
-      "slotLine": 1773,
+      "byteOffset": 84332,
+      "line": 1790,
+      "slotLine": 1790,
       "column": 5,
       "function": "mb",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:14625"
+      "source": "diag(`SHELLPEAK phase=${phase} heap=${mb(now.heapUsed)}MB rss=+${mb(now.rss - state.baseRss)}MB total=${mb(state.maxHeap)}MB`) //#FSP:1496C"
     },
-    "F1511D": {
+    "F15464": {
       "file": "lib/profile.js",
-      "byteOffset": 86301,
-      "line": 1818,
-      "slotLine": 1818,
+      "byteOffset": 87140,
+      "line": 1835,
+      "slotLine": 1835,
       "column": 53,
       "function": "flushVendorWarnings",
       "kind": "diag",
       "callee": "diag",
-      "source": "for (const line of list.splice(0, list.length)) diag(String(line)) //#FSP:1511D"
+      "source": "for (const line of list.splice(0, list.length)) diag(String(line)) //#FSP:15464"
     },
-    "F161A5": {
+    "F164EC": {
       "file": "lib/profile.js",
-      "byteOffset": 90533,
-      "line": 1892,
-      "slotLine": 1892,
+      "byteOffset": 91372,
+      "line": 1909,
+      "slotLine": 1909,
       "column": 9,
       "function": "decodeShellArtifact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SLOW phase=decode via=${via} id=${String(id)} ms=${softMs} action=wait`) //#FSP:161A5"
+      "source": "diag(`SHELLDECODE-SLOW phase=decode via=${via} id=${String(id)} ms=${softMs} action=wait`) //#FSP:164EC"
     },
-    "F16627": {
+    "F1696E": {
       "file": "lib/profile.js",
-      "byteOffset": 91687,
-      "line": 1920,
-      "slotLine": 1920,
+      "byteOffset": 92526,
+      "line": 1937,
+      "slotLine": 1937,
       "column": 7,
       "function": "decodeShellArtifact",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16627"
+      "source": "diag( //#FSP:1696E"
     },
-    "F1670C": {
+    "F16A53": {
       "file": "lib/profile.js",
-      "byteOffset": 91916,
-      "line": 1925,
-      "slotLine": 1925,
+      "byteOffset": 92755,
+      "line": 1942,
+      "slotLine": 1942,
       "column": 7,
       "function": "decodeShellArtifact",
       "kind": "throw",
-      "source": "throw shellFail('decodeShellArtifact:decode', { id, via }, error) //#FSP:1670C"
+      "source": "throw shellFail('decodeShellArtifact:decode', { id, via }, error) //#FSP:16A53"
     },
-    "F17452": {
+    "F17799": {
       "file": "lib/profile.js",
-      "byteOffset": 95314,
-      "line": 1995,
-      "slotLine": 1995,
+      "byteOffset": 96153,
+      "line": 2012,
+      "slotLine": 2012,
       "column": 9,
       "function": "call",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REPAIR reason=no-shell useCache=false id=${String(id)} via=${via}`) //#FSP:17452"
+      "source": "diag(`SHELLDECODE-REPAIR reason=no-shell useCache=false id=${String(id)} via=${via}`) //#FSP:17799"
     },
-    "F1752B": {
+    "F17872": {
       "file": "lib/profile.js",
-      "byteOffset": 95531,
-      "line": 1998,
-      "slotLine": 1998,
+      "byteOffset": 96370,
+      "line": 2015,
+      "slotLine": 2015,
       "column": 9,
       "function": "call",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:1752B"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:17872"
     },
-    "F1767C": {
+    "F179C3": {
       "file": "lib/profile.js",
-      "byteOffset": 95868,
-      "line": 2006,
-      "slotLine": 2006,
+      "byteOffset": 96707,
+      "line": 2023,
+      "slotLine": 2023,
       "column": 49,
       "function": "call",
       "kind": "throw",
-      "source": "if (error instanceof ProfileShellError) throw error //#FSP:1767C"
+      "source": "if (error instanceof ProfileShellError) throw error //#FSP:179C3"
     },
-    "F176D1": {
+    "F17A18": {
       "file": "lib/profile.js",
-      "byteOffset": 95953,
-      "line": 2008,
-      "slotLine": 2008,
+      "byteOffset": 96792,
+      "line": 2025,
+      "slotLine": 2025,
       "column": 9,
       "function": "call",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:176D1"
+      "source": "diag( //#FSP:17A18"
     },
-    "F178D1": {
+    "F17C18": {
       "file": "lib/profile.js",
-      "byteOffset": 96465,
-      "line": 2017,
-      "slotLine": 2017,
+      "byteOffset": 97304,
+      "line": 2034,
+      "slotLine": 2034,
       "column": 13,
       "function": "call",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-RETRY reason=path-rotated id=${String(id)} via=${via} path=${String(next).slice(0, 160)}`) //#FSP:178D1"
+      "source": "diag(`SHELLDECODE-RETRY reason=path-rotated id=${String(id)} via=${via} path=${String(next).slice(0, 160)}`) //#FSP:17C18"
     },
-    "F17998": {
+    "F17CDF": {
       "file": "lib/profile.js",
-      "byteOffset": 96664,
-      "line": 2022,
-      "slotLine": 2022,
+      "byteOffset": 97503,
+      "line": 2039,
+      "slotLine": 2039,
       "column": 9,
       "function": "call",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:17998"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:17CDF"
     },
-    "F17A78": {
+    "F17DBF": {
       "file": "lib/profile.js",
-      "byteOffset": 96888,
-      "line": 2031,
-      "slotLine": 2031,
+      "byteOffset": 97727,
+      "line": 2048,
+      "slotLine": 2048,
       "column": 5,
       "function": "call",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:17A78"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:decode', { //#FSP:17DBF"
     },
-    "F17E1C": {
+    "F18163": {
       "file": "lib/profile.js",
-      "byteOffset": 97820,
-      "line": 2051,
-      "slotLine": 2051,
+      "byteOffset": 98659,
+      "line": 2068,
+      "slotLine": 2068,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:17E1C"
+      "source": "diag( //#FSP:18163"
     },
-    "F1979F": {
+    "F19AE6": {
       "file": "lib/profile.js",
-      "byteOffset": 104351,
-      "line": 2143,
-      "slotLine": 2143,
+      "byteOffset": 105190,
+      "line": 2160,
+      "slotLine": 2160,
       "column": 9,
       "function": "phaseMark",
       "kind": "throw",
-      "source": "throw new ProfileShellError('decodeShellArtifactImpl:lazy', { //#FSP:1979F"
+      "source": "throw new ProfileShellError('decodeShellArtifactImpl:lazy', { //#FSP:19AE6"
     },
-    "F1A0D8": {
+    "F1A41F": {
       "file": "lib/profile.js",
-      "byteOffset": 106712,
-      "line": 2180,
-      "slotLine": 2180,
+      "byteOffset": 107551,
+      "line": 2197,
+      "slotLine": 2197,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-LAZY id=${String(id)} via=${via} events=${events.length} eventState=${eventState} payload=extensible`) //#FSP:1A0D8"
+      "source": "diag(`SHELLDECODE-LAZY id=${String(id)} via=${via} events=${events.length} eventState=${eventState} payload=extensible`) //#FSP:1A41F"
     },
-    "F1A710": {
+    "F1AA57": {
       "file": "lib/profile.js",
-      "byteOffset": 108304,
-      "line": 2205,
-      "slotLine": 2205,
+      "byteOffset": 109143,
+      "line": 2222,
+      "slotLine": 2222,
       "column": 30,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "if (cover !== undefined) diag(`SURFACE-COVER nodes=${cover.nodes} covered=${cover.covered} missing=${cover.missing}`) //#FSP:1A710"
+      "source": "if (cover !== undefined) diag(`SURFACE-COVER nodes=${cover.nodes} covered=${cover.covered} missing=${cover.missing}`) //#FSP:1AA57"
     },
-    "F1A77E": {
+    "F1AAC5": {
       "file": "lib/profile.js",
-      "byteOffset": 108414,
-      "line": 2206,
-      "slotLine": 2206,
+      "byteOffset": 109253,
+      "line": 2223,
+      "slotLine": 2223,
       "column": 5,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1A77E"
+      "source": "diag( //#FSP:1AAC5"
     },
-    "F1AC42": {
+    "F1AF89": {
       "file": "lib/profile.js",
-      "byteOffset": 109634,
-      "line": 2220,
-      "slotLine": 2220,
+      "byteOffset": 110473,
+      "line": 2237,
+      "slotLine": 2237,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1AC42"
+      "source": "diag( //#FSP:1AF89"
     },
-    "F1AE68": {
+    "F1B1AF": {
       "file": "lib/profile.js",
-      "byteOffset": 110184,
-      "line": 2227,
-      "slotLine": 2227,
+      "byteOffset": 111023,
+      "line": 2244,
+      "slotLine": 2244,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1AE68"
+      "source": "diag( //#FSP:1B1AF"
     },
-    "F1AFCD": {
+    "F1B314": {
       "file": "lib/profile.js",
-      "byteOffset": 110541,
-      "line": 2233,
-      "slotLine": 2233,
+      "byteOffset": 111380,
+      "line": 2250,
+      "slotLine": 2250,
       "column": 7,
       "function": "phaseMark",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1AFCD"
+      "source": "diag( //#FSP:1B314"
     },
-    "F1BE87": {
+    "F1C1CE": {
       "file": "lib/profile.js",
-      "byteOffset": 114311,
-      "line": 2307,
-      "slotLine": 2307,
+      "byteOffset": 115150,
+      "line": 2324,
+      "slotLine": 2324,
       "column": 11,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new TypeError(`read offset must be a non-negative safe integer, got ${String(offset)}`) //#FSP:1BE87"
+      "source": "throw new TypeError(`read offset must be a non-negative safe integer, got ${String(offset)}`) //#FSP:1C1CE"
     },
-    "F1BF41": {
+    "F1C288": {
       "file": "lib/profile.js",
-      "byteOffset": 114497,
-      "line": 2310,
-      "slotLine": 2310,
+      "byteOffset": 115336,
+      "line": 2327,
+      "slotLine": 2327,
       "column": 11,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new TypeError(`read length must be a non-negative safe integer, got ${String(length)}`) //#FSP:1BF41"
+      "source": "throw new TypeError(`read length must be a non-negative safe integer, got ${String(length)}`) //#FSP:1C288"
     },
-    "F1C0D4": {
+    "F1C41B": {
       "file": "lib/profile.js",
-      "byteOffset": 114900,
-      "line": 2316,
-      "slotLine": 2316,
+      "byteOffset": 115739,
+      "line": 2333,
+      "slotLine": 2333,
       "column": 11,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: read() called after close() on the shell handle（句柄已关闭，事件数组已释放）') //#FSP:1C0D4"
+      "source": "throw new Error('session-firstpaint: read() called after close() on the shell handle（句柄已关闭，事件数组已释放）') //#FSP:1C41B"
     },
-    "F1CE19": {
+    "F1D160": {
       "file": "lib/profile.js",
-      "byteOffset": 118297,
-      "line": 2364,
-      "slotLine": 2364,
+      "byteOffset": 119136,
+      "line": 2381,
+      "slotLine": 2381,
       "column": 9,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: read-only shell handle does not support append（壳 seed 句柄只读）') //#FSP:1CE19"
+      "source": "throw new Error('session-firstpaint: read-only shell handle does not support append（壳 seed 句柄只读）') //#FSP:1D160"
     },
-    "F1CEBE": {
+    "F1D205": {
       "file": "lib/profile.js",
-      "byteOffset": 118462,
-      "line": 2367,
-      "slotLine": 2367,
+      "byteOffset": 119301,
+      "line": 2384,
+      "slotLine": 2384,
       "column": 9,
       "function": "openShell",
       "kind": "throw",
-      "source": "throw new Error('session-firstpaint: read-only shell handle does not support flush（壳 seed 句柄只读）') //#FSP:1CEBE"
+      "source": "throw new Error('session-firstpaint: read-only shell handle does not support flush（壳 seed 句柄只读）') //#FSP:1D205"
     },
-    "F1D32A": {
+    "F1D671": {
       "file": "lib/profile.js",
-      "byteOffset": 119594,
-      "line": 2382,
-      "slotLine": 2382,
+      "byteOffset": 120433,
+      "line": 2399,
+      "slotLine": 2399,
       "column": 9,
       "function": "openShell",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEPATH-CLOSE id=${String(id)} shim=yes forwarded=no lease=none`) //#FSP:1D32A"
+      "source": "diag(`WRITEPATH-CLOSE id=${String(id)} shim=yes forwarded=no lease=none`) //#FSP:1D671"
     },
-    "F1DF70": {
+    "F1E2B7": {
       "file": "lib/profile.js",
-      "byteOffset": 122736,
-      "line": 2444,
-      "slotLine": 2444,
+      "byteOffset": 123575,
+      "line": 2461,
+      "slotLine": 2461,
       "column": 5,
       "function": "phaseReq",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REQUIRE-PHASE id=${id} phase=${phase} ms=${(now() - startedAt).toFixed(0)}${extra}`) //#FSP:1DF70"
+      "source": "diag(`SHELLDECODE-REQUIRE-PHASE id=${id} phase=${phase} ms=${(now() - startedAt).toFixed(0)}${extra}`) //#FSP:1E2B7"
     },
-    "F1E0C7": {
+    "F1E40E": {
       "file": "lib/profile.js",
-      "byteOffset": 123079,
-      "line": 2452,
-      "slotLine": 2452,
+      "byteOffset": 123918,
+      "line": 2469,
+      "slotLine": 2469,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-REQUIRE-START id=${dbgId} via=requireStoredLog route=${options?.route ?? 'allow'}`) //#FSP:1E0C7"
+      "source": "diag(`SHELLDECODE-REQUIRE-START id=${dbgId} via=requireStoredLog route=${options?.route ?? 'allow'}`) //#FSP:1E40E"
     },
-    "F1E4CE": {
+    "F1E815": {
       "file": "lib/profile.js",
-      "byteOffset": 124110,
-      "line": 2469,
-      "slotLine": 2469,
+      "byteOffset": 124949,
+      "line": 2486,
+      "slotLine": 2486,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:pending', { //#FSP:1E4CE"
+      "source": "throw new ProfileShellError('requireShellStored:pending', { //#FSP:1E815"
     },
-    "F1E927": {
+    "F1EC6E": {
       "file": "lib/profile.js",
-      "byteOffset": 125223,
-      "line": 2488,
-      "slotLine": 2488,
+      "byteOffset": 126062,
+      "line": 2505,
+      "slotLine": 2505,
       "column": 7,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=stat id=${String(id)} ${String(error?.message ?? error).slice(0, 120)}`) //#FSP:1E927"
+      "source": "diag(`SHELLDECODE-SKIP reason=stat id=${String(id)} ${String(error?.message ?? error).slice(0, 120)}`) //#FSP:1EC6E"
     },
-    "F1E9A1": {
+    "F1ECE8": {
       "file": "lib/profile.js",
-      "byteOffset": 125345,
-      "line": 2489,
-      "slotLine": 2489,
+      "byteOffset": 126184,
+      "line": 2506,
+      "slotLine": 2506,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1E9A1"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1ECE8"
     },
-    "F1EB86": {
+    "F1EECD": {
       "file": "lib/profile.js",
-      "byteOffset": 125830,
-      "line": 2501,
-      "slotLine": 2501,
+      "byteOffset": 126669,
+      "line": 2518,
+      "slotLine": 2518,
       "column": 9,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1EB86"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1EECD"
     },
-    "F1ECFD": {
+    "F1F044": {
       "file": "lib/profile.js",
-      "byteOffset": 126205,
-      "line": 2509,
-      "slotLine": 2509,
+      "byteOffset": 127044,
+      "line": 2526,
+      "slotLine": 2526,
       "column": 7,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SHELLDECODE-SKIP reason=artifact-unreadable id=${String(id)} path=${String(file).slice(0, 160)}`) //#FSP:1ECFD"
+      "source": "diag(`SHELLDECODE-SKIP reason=artifact-unreadable id=${String(id)} path=${String(file).slice(0, 160)}`) //#FSP:1F044"
     },
-    "F1ED78": {
+    "F1F0BF": {
       "file": "lib/profile.js",
-      "byteOffset": 126328,
-      "line": 2510,
-      "slotLine": 2510,
+      "byteOffset": 127167,
+      "line": 2527,
+      "slotLine": 2527,
       "column": 7,
       "function": "requireShellStored",
       "kind": "throw",
-      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1ED78"
+      "source": "throw new ProfileShellError('requireShellStored:stat', { //#FSP:1F0BF"
     },
-    "F1EE5B": {
+    "F1F1A2": {
       "file": "lib/profile.js",
-      "byteOffset": 126555,
-      "line": 2517,
-      "slotLine": 2517,
+      "byteOffset": 127394,
+      "line": 2534,
+      "slotLine": 2534,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1EE5B"
+      "source": "diag( //#FSP:1F1A2"
     },
-    "F1EFEA": {
+    "F1F331": {
       "file": "lib/profile.js",
-      "byteOffset": 126954,
-      "line": 2524,
-      "slotLine": 2524,
+      "byteOffset": 127793,
+      "line": 2541,
+      "slotLine": 2541,
       "column": 5,
       "function": "requireShellStored",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1EFEA"
+      "source": "diag( //#FSP:1F331"
     },
-    "F21F7B": {
+    "F225B1": {
       "file": "lib/profile.js",
-      "byteOffset": 139131,
-      "line": 2731,
-      "slotLine": 2731,
+      "byteOffset": 140721,
+      "line": 2758,
+      "slotLine": 2758,
       "column": 9,
       "function": "heapDeltaMb",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:21F7B"
+      "source": "diag( //#FSP:225B1"
     },
-    "F22955": {
+    "F22F8B": {
       "file": "lib/profile.js",
-      "byteOffset": 141653,
-      "line": 2763,
-      "slotLine": 2763,
+      "byteOffset": 143243,
+      "line": 2790,
+      "slotLine": 2790,
       "column": 11,
       "function": "heapDeltaMb",
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-OPEN-SLOW",
-      "source": "diag(`SFP-OPEN-SLOW id=${key} ms=${totalMs.toFixed(0)} phase=${cycle.route ?? 'unknown'} decode=${cycle.decodeMs.toFixed(0)} io=${ioMs.toFixed(0)} by=${callerOfOpen(rawStack, cycle.route ?? 'full')}`) //#FSP:22955"
+      "source": "diag(`SFP-OPEN-SLOW id=${key} ms=${totalMs.toFixed(0)} phase=${cycle.route ?? 'unknown'} decode=${cycle.decodeMs.toFixed(0)} io=${ioMs.toFixed(0)} by=${callerOfOpen(rawStack, cycle.route ?? 'full')}`) //#FSP:22F8B"
     },
-    "F22F1B": {
+    "F23551": {
       "file": "lib/profile.js",
-      "byteOffset": 143131,
-      "line": 2796,
-      "slotLine": 2796,
+      "byteOffset": 144721,
+      "line": 2823,
+      "slotLine": 2823,
       "column": 9,
       "function": "isFullRead",
       "kind": "throw",
-      "source": "throw error //#FSP:22F1B"
+      "source": "throw error //#FSP:23551"
     },
-    "F23048": {
+    "F2367E": {
       "file": "lib/profile.js",
-      "byteOffset": 143432,
-      "line": 2803,
-      "slotLine": 2803,
+      "byteOffset": 145022,
+      "line": 2830,
+      "slotLine": 2830,
       "column": 13,
       "function": "isFullRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:23048"
+      "source": "diag( //#FSP:2367E"
     },
-    "F2388B": {
+    "F23EC1": {
       "file": "lib/profile.js",
-      "byteOffset": 145547,
-      "line": 2851,
-      "slotLine": 2851,
+      "byteOffset": 147137,
+      "line": 2878,
+      "slotLine": 2878,
       "column": 15,
       "function": "isFullRead",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2388B"
+      "source": "diag( //#FSP:23EC1"
     },
-    "F24E35": {
+    "F2546B": {
       "file": "lib/profile.js",
-      "byteOffset": 151093,
-      "line": 2951,
-      "slotLine": 2951,
+      "byteOffset": 152683,
+      "line": 2978,
+      "slotLine": 2978,
       "column": 7,
       "function": "restoreDesc",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SHELLCACHE-STATS-DISARM-SKIP owner 已被新一代接管（旧装配不动）') //#FSP:24E35"
+      "source": "diag('SHELLCACHE-STATS-DISARM-SKIP owner 已被新一代接管（旧装配不动）') //#FSP:2546B"
     },
-    "F250F7": {
+    "F2572D": {
       "file": "lib/profile.js",
-      "byteOffset": 151799,
-      "line": 2963,
-      "slotLine": 2963,
+      "byteOffset": 153389,
+      "line": 2990,
+      "slotLine": 2990,
       "column": 3,
       "function": "restoreDesc",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:250F7"
+      "source": "diag( //#FSP:2572D"
     },
-    "F25C99": {
+    "F262CF": {
       "file": "lib/profile.js",
-      "byteOffset": 154777,
-      "line": 3023,
-      "slotLine": 3023,
+      "byteOffset": 156367,
+      "line": 3050,
+      "slotLine": 3050,
       "column": 40,
       "function": "make",
       "kind": "throw",
-      "source": "if (typeof restore !== 'function') throw new Error('PROFILE-LIFECYCLE install returned no restore') //#FSP:25C99"
+      "source": "if (typeof restore !== 'function') throw new Error('PROFILE-LIFECYCLE install returned no restore') //#FSP:262CF"
     },
-    "F25D64": {
+    "F2639A": {
       "file": "lib/profile.js",
-      "byteOffset": 154980,
-      "line": 3026,
-      "slotLine": 3026,
+      "byteOffset": 156570,
+      "line": 3053,
+      "slotLine": 3053,
       "column": 67,
       "function": "make",
       "kind": "throw",
-      "source": "if (stats.openOwned || stats.requireOwned || stats.deepOwned) throw new Error('PROFILE-LIFECYCLE own layers not restored') //#FSP:25D64"
+      "source": "if (stats.openOwned || stats.requireOwned || stats.deepOwned) throw new Error('PROFILE-LIFECYCLE own layers not restored') //#FSP:2639A"
     },
-    "F25DF9": {
+    "F2642F": {
       "file": "lib/profile.js",
-      "byteOffset": 155129,
-      "line": 3027,
-      "slotLine": 3027,
+      "byteOffset": 156719,
+      "line": 3054,
+      "slotLine": 3054,
       "column": 76,
       "function": "make",
       "kind": "throw",
-      "source": "if (stats.patched.open || stats.patched.require || stats.patched.deep) throw new Error('PROFILE-LIFECYCLE PATCHED not cleared') //#FSP:25DF9"
+      "source": "if (stats.patched.open || stats.patched.require || stats.patched.deep) throw new Error('PROFILE-LIFECYCLE PATCHED not cleared') //#FSP:2642F"
     },
-    "F25E60": {
+    "F26496": {
       "file": "lib/profile.js",
-      "byteOffset": 155232,
-      "line": 3028,
-      "slotLine": 3028,
+      "byteOffset": 156822,
+      "line": 3055,
+      "slotLine": 3055,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE open not host implementation') //#FSP:25E60"
+      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE open not host implementation') //#FSP:26496"
     },
-    "F25EDF": {
+    "F26515": {
       "file": "lib/profile.js",
-      "byteOffset": 155359,
-      "line": 3029,
-      "slotLine": 3029,
+      "byteOffset": 156949,
+      "line": 3056,
+      "slotLine": 3056,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE requireStoredLog not host implementation') //#FSP:25EDF"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE requireStoredLog not host implementation') //#FSP:26515"
     },
-    "F25F64": {
+    "F2659A": {
       "file": "lib/profile.js",
-      "byteOffset": 155492,
-      "line": 3030,
-      "slotLine": 3030,
+      "byteOffset": 157082,
+      "line": 3057,
+      "slotLine": 3057,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE readStoredLog not host implementation') //#FSP:25F64"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE readStoredLog not host implementation') //#FSP:2659A"
     },
-    "F26142": {
+    "F26778": {
       "file": "lib/profile.js",
-      "byteOffset": 155970,
-      "line": 3037,
-      "slotLine": 3037,
+      "byteOffset": 157560,
+      "line": 3064,
+      "slotLine": 3064,
       "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "throw new Error('PROFILE-LIFECYCLE second restore changed skippedOuter ' + String(skippedAfterFirst) + '->' + String(statsSecond.skippedOuter)) //#FSP:26142"
+      "source": "throw new Error('PROFILE-LIFECYCLE second restore changed skippedOuter ' + String(skippedAfterFirst) + '->' + String(statsSecond.skippedOuter)) //#FSP:26778"
     },
-    "F26239": {
+    "F2686F": {
       "file": "lib/profile.js",
-      "byteOffset": 156217,
-      "line": 3039,
-      "slotLine": 3039,
+      "byteOffset": 157807,
+      "line": 3066,
+      "slotLine": 3066,
       "column": 85,
       "function": "make",
       "kind": "throw",
-      "source": "if (statsSecond.openOwned || statsSecond.requireOwned || statsSecond.deepOwned) throw new Error('PROFILE-LIFECYCLE second restore re-claimed a layer') //#FSP:26239"
+      "source": "if (statsSecond.openOwned || statsSecond.requireOwned || statsSecond.deepOwned) throw new Error('PROFILE-LIFECYCLE second restore re-claimed a layer') //#FSP:2686F"
     },
-    "F264E6": {
+    "F26B1C": {
       "file": "lib/profile.js",
-      "byteOffset": 156902,
-      "line": 3053,
-      "slotLine": 3053,
+      "byteOffset": 158492,
+      "line": 3080,
+      "slotLine": 3080,
       "column": 35,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== outerOpen) throw new Error('PROFILE-LIFECYCLE restore removed outer open') //#FSP:264E6"
+      "source": "if (proto.open !== outerOpen) throw new Error('PROFILE-LIFECYCLE restore removed outer open') //#FSP:26B1C"
     },
-    "F26563": {
+    "F26B99": {
       "file": "lib/profile.js",
-      "byteOffset": 157027,
-      "line": 3054,
-      "slotLine": 3054,
+      "byteOffset": 158617,
+      "line": 3081,
+      "slotLine": 3081,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE requireStoredLog skipped due to outer open') //#FSP:26563"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE requireStoredLog skipped due to outer open') //#FSP:26B99"
     },
-    "F265EA": {
+    "F26C20": {
       "file": "lib/profile.js",
-      "byteOffset": 157162,
-      "line": 3055,
-      "slotLine": 3055,
+      "byteOffset": 158752,
+      "line": 3082,
+      "slotLine": 3082,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE readStoredLog skipped due to outer open') //#FSP:265EA"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE readStoredLog skipped due to outer open') //#FSP:26C20"
     },
-    "F2668F": {
+    "F26CC5": {
       "file": "lib/profile.js",
-      "byteOffset": 157327,
-      "line": 3056,
-      "slotLine": 3056,
+      "byteOffset": 158917,
+      "line": 3083,
+      "slotLine": 3083,
       "column": 76,
       "function": "make",
       "kind": "throw",
-      "source": "if (stats.patched.open || stats.patched.require || stats.patched.deep) throw new Error('PROFILE-LIFECYCLE PATCHED not cleared with outer open') //#FSP:2668F"
+      "source": "if (stats.patched.open || stats.patched.require || stats.patched.deep) throw new Error('PROFILE-LIFECYCLE PATCHED not cleared with outer open') //#FSP:26CC5"
     },
-    "F26705": {
+    "F26D3B": {
       "file": "lib/profile.js",
-      "byteOffset": 157445,
-      "line": 3057,
-      "slotLine": 3057,
+      "byteOffset": 159035,
+      "line": 3084,
+      "slotLine": 3084,
       "column": 33,
       "function": "make",
       "kind": "throw",
-      "source": "if (stats.skippedOuter < 1) throw new Error('PROFILE-LIFECYCLE skippedOuter not counted') //#FSP:26705"
+      "source": "if (stats.skippedOuter < 1) throw new Error('PROFILE-LIFECYCLE skippedOuter not counted') //#FSP:26D3B"
     },
-    "F26884": {
+    "F26EBA": {
       "file": "lib/profile.js",
-      "byteOffset": 157828,
-      "line": 3063,
-      "slotLine": 3063,
+      "byteOffset": 159418,
+      "line": 3090,
+      "slotLine": 3090,
       "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "throw new Error('PROFILE-LIFECYCLE residual open did not pass through host implementation') //#FSP:26884"
+      "source": "throw new Error('PROFILE-LIFECYCLE residual open did not pass through host implementation') //#FSP:26EBA"
     },
-    "F26C78": {
+    "F272AE": {
       "file": "lib/profile.js",
-      "byteOffset": 158840,
-      "line": 3083,
-      "slotLine": 3083,
+      "byteOffset": 160430,
+      "line": 3110,
+      "slotLine": 3110,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE reinstall did not restore open to host') //#FSP:26C78"
+      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE reinstall did not restore open to host') //#FSP:272AE"
     },
-    "F26D01": {
+    "F27337": {
       "file": "lib/profile.js",
-      "byteOffset": 158977,
-      "line": 3084,
-      "slotLine": 3084,
+      "byteOffset": 160567,
+      "line": 3111,
+      "slotLine": 3111,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE reinstall did not restore requireStoredLog to host') //#FSP:26D01"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE reinstall did not restore requireStoredLog to host') //#FSP:27337"
     },
-    "F26D90": {
+    "F273C6": {
       "file": "lib/profile.js",
-      "byteOffset": 159120,
-      "line": 3085,
-      "slotLine": 3085,
+      "byteOffset": 160710,
+      "line": 3112,
+      "slotLine": 3112,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE reinstall did not restore readStoredLog to host') //#FSP:26D90"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE reinstall did not restore readStoredLog to host') //#FSP:273C6"
     },
-    "F27144": {
+    "F2777A": {
       "file": "lib/profile.js",
-      "byteOffset": 160068,
-      "line": 3103,
-      "slotLine": 3103,
+      "byteOffset": 161658,
+      "line": 3130,
+      "slotLine": 3130,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE cross memo: open not host') //#FSP:27144"
+      "source": "if (proto.open !== hostOpen) throw new Error('PROFILE-LIFECYCLE cross memo: open not host') //#FSP:2777A"
     },
-    "F271C0": {
+    "F277F6": {
       "file": "lib/profile.js",
-      "byteOffset": 160192,
-      "line": 3104,
-      "slotLine": 3104,
+      "byteOffset": 161782,
+      "line": 3131,
+      "slotLine": 3131,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE cross memo: requireStoredLog not host') //#FSP:271C0"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('PROFILE-LIFECYCLE cross memo: requireStoredLog not host') //#FSP:277F6"
     },
-    "F27242": {
+    "F27878": {
       "file": "lib/profile.js",
-      "byteOffset": 160322,
-      "line": 3105,
-      "slotLine": 3105,
+      "byteOffset": 161912,
+      "line": 3132,
+      "slotLine": 3132,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE cross memo: readStoredLog not host') //#FSP:27242"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('PROFILE-LIFECYCLE cross memo: readStoredLog not host') //#FSP:27878"
     },
-    "F27603": {
+    "F27C39": {
       "file": "lib/profile.js",
-      "byteOffset": 161283,
-      "line": 3124,
-      "slotLine": 3124,
+      "byteOffset": 162873,
+      "line": 3151,
+      "slotLine": 3151,
       "column": 28,
       "function": "make",
       "kind": "throw",
-      "source": "if (opened !== handle) throw new Error('PROFILE-LIFECYCLE open await stop changed result') //#FSP:27603"
+      "source": "if (opened !== handle) throw new Error('PROFILE-LIFECYCLE open await stop changed result') //#FSP:27C39"
     },
-    "F276E4": {
+    "F27D1A": {
       "file": "lib/profile.js",
-      "byteOffset": 161508,
-      "line": 3127,
-      "slotLine": 3127,
+      "byteOffset": 163098,
+      "line": 3154,
+      "slotLine": 3154,
       "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "throw new Error('PROFILE-LIFECYCLE open instrumented after stop') //#FSP:276E4"
+      "source": "throw new Error('PROFILE-LIFECYCLE open instrumented after stop') //#FSP:27D1A"
     },
-    "F27925": {
+    "F27F5B": {
       "file": "lib/profile.js",
-      "byteOffset": 162085,
-      "line": 3137,
-      "slotLine": 3137,
+      "byteOffset": 163675,
+      "line": 3164,
+      "slotLine": 3164,
       "column": 30,
       "function": "make",
       "kind": "throw",
-      "source": "if (required !== stored) throw new Error('PROFILE-LIFECYCLE require await stop changed result') //#FSP:27925"
+      "source": "if (required !== stored) throw new Error('PROFILE-LIFECYCLE require await stop changed result') //#FSP:27F5B"
     },
-    "F27D41": {
+    "F28124": {
       "file": "lib/profile.js",
-      "byteOffset": 163137,
-      "line": 3159,
-      "slotLine": 3159,
+      "byteOffset": 164132,
+      "line": 3173,
+      "slotLine": 3173,
+      "column": 43,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveProfileTarget(self) !== host) throw new Error('PROFILE-LIFECYCLE self-cycle did not fall back to host') //#FSP:28124"
+    },
+    "F28282": {
+      "file": "lib/profile.js",
+      "byteOffset": 164482,
+      "line": 3179,
+      "slotLine": 3179,
+      "column": 40,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveProfileTarget(a) !== host) throw new Error('PROFILE-LIFECYCLE two-node cycle did not fall back to host') //#FSP:28282"
+    },
+    "F28428": {
+      "file": "lib/profile.js",
+      "byteOffset": 164904,
+      "line": 3188,
+      "slotLine": 3188,
+      "column": 48,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveProfileTarget(chain[69]) !== host) throw new Error('PROFILE-LIFECYCLE deep chain did not stop at host') //#FSP:28428"
+    },
+    "F28557": {
+      "file": "lib/profile.js",
+      "byteOffset": 165207,
+      "line": 3193,
+      "slotLine": 3193,
+      "column": 52,
+      "function": "make",
+      "kind": "throw",
+      "reason": "SFP-LIVE-TARGET-UNRESOLVED",
+      "source": "if (deadCode !== 'SFP-LIVE-TARGET-UNRESOLVED') throw new Error('PROFILE-LIFECYCLE unresolved node did not fail closed: ' + String(deadCode)) //#FSP:28557"
+    },
+    "F2898A": {
+      "file": "lib/profile.js",
+      "byteOffset": 166282,
+      "line": 3215,
+      "slotLine": 3215,
       "column": 5,
       "function": "installQueryProbe",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-SKIP readSurface/readSession not found on ${typeName(sessionQuery)}`) //#FSP:27D41"
+      "source": "diag(`QUERY-SKIP readSurface/readSession not found on ${typeName(sessionQuery)}`) //#FSP:2898A"
     },
-    "F2826B": {
+    "F28EB4": {
       "file": "lib/profile.js",
-      "byteOffset": 164459,
-      "line": 3194,
-      "slotLine": 3194,
+      "byteOffset": 167604,
+      "line": 3250,
+      "slotLine": 3250,
       "column": 11,
       "function": "timed",
       "kind": "throw",
-      "source": "throw error //#FSP:2826B"
+      "source": "throw error //#FSP:28EB4"
     },
-    "F28322": {
+    "F28F6B": {
       "file": "lib/profile.js",
-      "byteOffset": 164642,
-      "line": 3204,
-      "slotLine": 3204,
+      "byteOffset": 167787,
+      "line": 3260,
+      "slotLine": 3260,
       "column": 5,
       "function": "timed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-SKIP no methods installed on ${typeName(sessionQuery)}`) //#FSP:28322"
+      "source": "diag(`QUERY-SKIP no methods installed on ${typeName(sessionQuery)}`) //#FSP:28F6B"
     },
-    "F2838F": {
+    "F28FD8": {
       "file": "lib/profile.js",
-      "byteOffset": 164751,
-      "line": 3208,
-      "slotLine": 3208,
+      "byteOffset": 167896,
+      "line": 3264,
+      "slotLine": 3264,
       "column": 3,
       "function": "timed",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`QUERY-ARMED ${installed.map(item => item.method).join('/')}`) //#FSP:2838F"
+      "source": "diag(`QUERY-ARMED ${installed.map(item => item.method).join('/')}`) //#FSP:28FD8"
     },
-    "F287DA": {
+    "F29423": {
       "file": "lib/profile.js",
-      "byteOffset": 165850,
-      "line": 3239,
-      "slotLine": 3239,
+      "byteOffset": 168995,
+      "line": 3295,
+      "slotLine": 3295,
       "column": 5,
       "function": "report",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:287DA"
+      "source": "diag( //#FSP:29423"
     },
     "FA01E53": {
       "file": "lib/fast-load.js",
@@ -4297,643 +4348,694 @@
       "callee": "diag",
       "source": "diag('LOAD-DEDUPE-ARMED open read single-flight') //#FSP:04A10"
     },
-    "M03364": {
+    "M021B2": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 13156,
-      "line": 272,
-      "slotLine": 272,
+      "byteOffset": 8626,
+      "line": 172,
+      "slotLine": 172,
+      "column": 5,
+      "function": "liveMemoTarget",
+      "kind": "throw",
+      "source": "throw error //#FSP:021B2"
+    },
+    "M03724": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 14116,
+      "line": 290,
+      "slotLine": 290,
       "column": 7,
       "function": "runMemoBudgetSelfChecks",
       "kind": "throw",
-      "source": "throw new Error('MEMO-SELFCHECK handoff-abort input=' + String(JSON.stringify(input)) + ' want=' + String(want) + ' got=' + String(got)) //#FSP:03364"
+      "source": "throw new Error('MEMO-SELFCHECK handoff-abort input=' + String(JSON.stringify(input)) + ' want=' + String(want) + ' got=' + String(got)) //#FSP:03724"
     },
-    "M03422": {
+    "M037E2": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 13346,
-      "line": 275,
-      "slotLine": 275,
+      "byteOffset": 14306,
+      "line": 293,
+      "slotLine": 293,
       "column": 31,
       "function": "runMemoBudgetSelfChecks",
       "kind": "throw",
-      "source": "if (MEMO_HANDOFF_MAX !== 2) throw new Error('MEMO-SELFCHECK handoff-max=' + String(MEMO_HANDOFF_MAX)) //#FSP:03422"
+      "source": "if (MEMO_HANDOFF_MAX !== 2) throw new Error('MEMO-SELFCHECK handoff-max=' + String(MEMO_HANDOFF_MAX)) //#FSP:037E2"
     },
-    "M034BA": {
+    "M0387A": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 13498,
-      "line": 276,
-      "slotLine": 276,
+      "byteOffset": 14458,
+      "line": 294,
+      "slotLine": 294,
       "column": 66,
       "function": "runMemoBudgetSelfChecks",
       "kind": "throw",
-      "source": "if (!(MEMO_HANDOFF_TTL_MS > 0 && MEMO_HANDOFF_TTL_MS <= 1000)) throw new Error('MEMO-SELFCHECK handoff-ttl=' + String(MEMO_HANDOFF_TTL_MS)) //#FSP:034BA"
+      "source": "if (!(MEMO_HANDOFF_TTL_MS > 0 && MEMO_HANDOFF_TTL_MS <= 1000)) throw new Error('MEMO-SELFCHECK handoff-ttl=' + String(MEMO_HANDOFF_TTL_MS)) //#FSP:0387A"
     },
-    "M03C4B": {
+    "M0400B": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 15435,
-      "line": 315,
-      "slotLine": 315,
+      "byteOffset": 16395,
+      "line": 333,
+      "slotLine": 333,
       "column": 57,
       "function": "make",
       "kind": "throw",
-      "source": "if (memoOpen === hostOpen || memoMemo === hostMemo) throw new Error('MEMO-LIFECYCLE install did not patch') //#FSP:03C4B"
+      "source": "if (memoOpen === hostOpen || memoMemo === hostMemo) throw new Error('MEMO-LIFECYCLE install did not patch') //#FSP:0400B"
     },
-    "M03DA0": {
+    "M04160": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 15776,
-      "line": 321,
-      "slotLine": 321,
+      "byteOffset": 16736,
+      "line": 339,
+      "slotLine": 339,
       "column": 35,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== outerOpen) throw new Error('MEMO-LIFECYCLE stop removed outer open') //#FSP:03DA0"
+      "source": "if (proto.open !== outerOpen) throw new Error('MEMO-LIFECYCLE stop removed outer open') //#FSP:04160"
     },
-    "M03E15": {
+    "M041D5": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 15893,
-      "line": 322,
-      "slotLine": 322,
+      "byteOffset": 16853,
+      "line": 340,
+      "slotLine": 340,
       "column": 47,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== outerMemo) throw new Error('MEMO-LIFECYCLE stop removed outer memoizeStoredLog') //#FSP:03E15"
+      "source": "if (proto.memoizeStoredLog !== outerMemo) throw new Error('MEMO-LIFECYCLE stop removed outer memoizeStoredLog') //#FSP:041D5"
     },
-    "M03E98": {
+    "M04258": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 16024,
-      "line": 323,
-      "slotLine": 323,
+      "byteOffset": 16984,
+      "line": 341,
+      "slotLine": 341,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE own requireStoredLog not restored') //#FSP:03E98"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE own requireStoredLog not restored') //#FSP:04258"
     },
-    "M03F13": {
+    "M042D3": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 16147,
-      "line": 324,
-      "slotLine": 324,
+      "byteOffset": 17107,
+      "line": 342,
+      "slotLine": 342,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE own readStoredLog not restored') //#FSP:03F13"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE own readStoredLog not restored') //#FSP:042D3"
     },
-    "M0409F": {
+    "M0445F": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 16543,
-      "line": 330,
-      "slotLine": 330,
-      "column": 7,
-      "function": "make",
-      "kind": "throw",
-      "source": "throw new Error('MEMO-LIFECYCLE residual open did not pass through host implementation') //#FSP:0409F"
-    },
-    "M041C9": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 16841,
-      "line": 334,
-      "slotLine": 334,
-      "column": 7,
-      "function": "make",
-      "kind": "throw",
-      "source": "throw new Error('MEMO-LIFECYCLE residual memoizeStoredLog did not pass through host implementation') //#FSP:041C9"
-    },
-    "M043D1": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 17361,
-      "line": 346,
-      "slotLine": 346,
-      "column": 34,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE own open not restored') //#FSP:043D1"
-    },
-    "M04443": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 17475,
-      "line": 347,
-      "slotLine": 347,
-      "column": 46,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE own memoizeStoredLog not restored') //#FSP:04443"
-    },
-    "M044C4": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 17604,
+      "byteOffset": 17503,
       "line": 348,
       "slotLine": 348,
-      "column": 49,
+      "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE own requireStoredLog not restored') //#FSP:044C4"
+      "source": "throw new Error('MEMO-LIFECYCLE residual open did not pass through host implementation') //#FSP:0445F"
     },
-    "M0453F": {
+    "M04589": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 17727,
-      "line": 349,
-      "slotLine": 349,
-      "column": 43,
+      "byteOffset": 17801,
+      "line": 352,
+      "slotLine": 352,
+      "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE own readStoredLog not restored') //#FSP:0453F"
+      "source": "throw new Error('MEMO-LIFECYCLE residual memoizeStoredLog did not pass through host implementation') //#FSP:04589"
     },
-    "M049E8": {
+    "M04791": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 18920,
-      "line": 372,
-      "slotLine": 372,
+      "byteOffset": 18321,
+      "line": 364,
+      "slotLine": 364,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE reinstall did not restore open to host') //#FSP:049E8"
+      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE own open not restored') //#FSP:04791"
     },
-    "M04A6B": {
+    "M04803": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 19051,
-      "line": 373,
-      "slotLine": 373,
+      "byteOffset": 18435,
+      "line": 365,
+      "slotLine": 365,
       "column": 46,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE reinstall did not restore memoizeStoredLog to host') //#FSP:04A6B"
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE own memoizeStoredLog not restored') //#FSP:04803"
     },
-    "M04AFD": {
+    "M04884": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 19197,
-      "line": 374,
-      "slotLine": 374,
+      "byteOffset": 18564,
+      "line": 366,
+      "slotLine": 366,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE reinstall did not restore requireStoredLog to host') //#FSP:04AFD"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE own requireStoredLog not restored') //#FSP:04884"
     },
-    "M04B89": {
+    "M048FF": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 19337,
-      "line": 375,
-      "slotLine": 375,
+      "byteOffset": 18687,
+      "line": 367,
+      "slotLine": 367,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE reinstall did not restore readStoredLog to host') //#FSP:04B89"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE own readStoredLog not restored') //#FSP:048FF"
     },
-    "M0500A": {
+    "M04DA8": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 20490,
-      "line": 398,
-      "slotLine": 398,
-      "column": 46,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE cross slim: memoizeStoredLog not host') //#FSP:0500A"
-    },
-    "M05080": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 20608,
-      "line": 399,
-      "slotLine": 399,
+      "byteOffset": 19880,
+      "line": 390,
+      "slotLine": 390,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE cross slim: open not host') //#FSP:05080"
+      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE reinstall did not restore open to host') //#FSP:04DA8"
     },
-    "M050F9": {
+    "M04E2B": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 20729,
-      "line": 400,
-      "slotLine": 400,
+      "byteOffset": 20011,
+      "line": 391,
+      "slotLine": 391,
+      "column": 46,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE reinstall did not restore memoizeStoredLog to host') //#FSP:04E2B"
+    },
+    "M04EBD": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 20157,
+      "line": 392,
+      "slotLine": 392,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE cross slim: requireStoredLog not host') //#FSP:050F9"
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE reinstall did not restore requireStoredLog to host') //#FSP:04EBD"
     },
-    "M05178": {
+    "M04F49": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 20856,
-      "line": 401,
-      "slotLine": 401,
+      "byteOffset": 20297,
+      "line": 393,
+      "slotLine": 393,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE cross slim: readStoredLog not host') //#FSP:05178"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE reinstall did not restore readStoredLog to host') //#FSP:04F49"
     },
-    "M05476": {
+    "M053CA": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 21622,
+      "byteOffset": 21450,
+      "line": 416,
+      "slotLine": 416,
+      "column": 46,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE cross slim: memoizeStoredLog not host') //#FSP:053CA"
+    },
+    "M05440": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 21568,
+      "line": 417,
+      "slotLine": 417,
+      "column": 34,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE cross slim: open not host') //#FSP:05440"
+    },
+    "M054B9": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 21689,
+      "line": 418,
+      "slotLine": 418,
+      "column": 49,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE cross slim: requireStoredLog not host') //#FSP:054B9"
+    },
+    "M05538": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 21816,
       "line": 419,
       "slotLine": 419,
-      "column": 34,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE cross profile: open not host') //#FSP:05476"
-    },
-    "M054EF": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 21743,
-      "line": 420,
-      "slotLine": 420,
-      "column": 46,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE cross profile: memoizeStoredLog not host') //#FSP:054EF"
-    },
-    "M05577": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 21879,
-      "line": 421,
-      "slotLine": 421,
-      "column": 49,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE cross profile: requireStoredLog not host') //#FSP:05577"
-    },
-    "M055F9": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 22009,
-      "line": 422,
-      "slotLine": 422,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE cross profile: readStoredLog not host') //#FSP:055F9"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE cross slim: readStoredLog not host') //#FSP:05538"
+    },
+    "M05836": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 22582,
+      "line": 437,
+      "slotLine": 437,
+      "column": 34,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE cross profile: open not host') //#FSP:05836"
+    },
+    "M058AF": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 22703,
+      "line": 438,
+      "slotLine": 438,
+      "column": 46,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE cross profile: memoizeStoredLog not host') //#FSP:058AF"
+    },
+    "M05937": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 22839,
+      "line": 439,
+      "slotLine": 439,
+      "column": 49,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE cross profile: requireStoredLog not host') //#FSP:05937"
     },
     "M059B9": {
       "file": "lib/memo-budget.js",
       "byteOffset": 22969,
-      "line": 444,
-      "slotLine": 444,
-      "column": 34,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE three-module: open not host') //#FSP:059B9"
-    },
-    "M05A31": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 23089,
-      "line": 445,
-      "slotLine": 445,
-      "column": 46,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE three-module: memoizeStoredLog not host') //#FSP:05A31"
-    },
-    "M05AB8": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 23224,
-      "line": 446,
-      "slotLine": 446,
-      "column": 49,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE three-module: requireStoredLog not host') //#FSP:05AB8"
-    },
-    "M05B39": {
-      "file": "lib/memo-budget.js",
-      "byteOffset": 23353,
-      "line": 447,
-      "slotLine": 447,
+      "line": 440,
+      "slotLine": 440,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE three-module: readStoredLog not host') //#FSP:05B39"
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE cross profile: readStoredLog not host') //#FSP:059B9"
     },
-    "M05F7D": {
+    "M05D79": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 24445,
-      "line": 467,
-      "slotLine": 467,
+      "byteOffset": 23929,
+      "line": 462,
+      "slotLine": 462,
+      "column": 34,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.open !== hostOpen) throw new Error('MEMO-LIFECYCLE three-module: open not host') //#FSP:05D79"
+    },
+    "M05DF1": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 24049,
+      "line": 463,
+      "slotLine": 463,
       "column": 46,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog === memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim did not wrap memo') //#FSP:05F7D"
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('MEMO-LIFECYCLE three-module: memoizeStoredLog not host') //#FSP:05DF1"
     },
-    "M0600B": {
+    "M05E78": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 24587,
-      "line": 468,
-      "slotLine": 468,
+      "byteOffset": 24184,
+      "line": 464,
+      "slotLine": 464,
+      "column": 49,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.requireStoredLog !== hostRequire) throw new Error('MEMO-LIFECYCLE three-module: requireStoredLog not host') //#FSP:05E78"
+    },
+    "M05EF9": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 24313,
+      "line": 465,
+      "slotLine": 465,
+      "column": 43,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.readStoredLog !== hostDeep) throw new Error('MEMO-LIFECYCLE three-module: readStoredLog not host') //#FSP:05EF9"
+    },
+    "M0633D": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 25405,
+      "line": 485,
+      "slotLine": 485,
+      "column": 46,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog === memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim did not wrap memo') //#FSP:0633D"
+    },
+    "M063CB": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 25547,
+      "line": 486,
+      "slotLine": 486,
       "column": 65,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog[SEMANTIC_ORIGINAL] !== memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim bypassed active memo layer') //#FSP:0600B"
+      "source": "if (proto.memoizeStoredLog[SEMANTIC_ORIGINAL] !== memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim bypassed active memo layer') //#FSP:063CB"
     },
-    "M060BC": {
+    "M0647C": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 24764,
-      "line": 469,
-      "slotLine": 469,
+      "byteOffset": 25724,
+      "line": 487,
+      "slotLine": 487,
       "column": 91,
       "function": "make",
       "kind": "throw",
-      "source": "if (typeof memoMemo[Symbol.for('dsh.sessionFirstpaint.memoD1Policy')] !== 'function') throw new Error('MEMO-LIFECYCLE formal: memo D1_POLICY missing on runtime lower') //#FSP:060BC"
+      "source": "if (typeof memoMemo[Symbol.for('dsh.sessionFirstpaint.memoD1Policy')] !== 'function') throw new Error('MEMO-LIFECYCLE formal: memo D1_POLICY missing on runtime lower') //#FSP:0647C"
     },
-    "M06203": {
+    "M065C3": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25091,
-      "line": 473,
-      "slotLine": 473,
+      "byteOffset": 26051,
+      "line": 491,
+      "slotLine": 491,
       "column": 47,
       "function": "make",
       "kind": "throw",
-      "source": "if (m1.stats().stored !== memoBefore + 1) throw new Error('MEMO-LIFECYCLE formal: memo budget did not record via slim chain') //#FSP:06203"
+      "source": "if (m1.stats().stored !== memoBefore + 1) throw new Error('MEMO-LIFECYCLE formal: memo budget did not record via slim chain') //#FSP:065C3"
     },
-    "M06292": {
+    "M06652": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25234,
-      "line": 474,
-      "slotLine": 474,
+      "byteOffset": 26194,
+      "line": 492,
+      "slotLine": 492,
       "column": 47,
       "function": "make",
       "kind": "throw",
-      "source": "if (s1.stats().stored !== slimBefore + 1) throw new Error('MEMO-LIFECYCLE formal: slim wrapper did not run') //#FSP:06292"
+      "source": "if (s1.stats().stored !== slimBefore + 1) throw new Error('MEMO-LIFECYCLE formal: slim wrapper did not run') //#FSP:06652"
     },
-    "M0635D": {
+    "M0671D": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25437,
-      "line": 476,
-      "slotLine": 476,
+      "byteOffset": 26397,
+      "line": 494,
+      "slotLine": 494,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open === memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile did not wrap open') //#FSP:0635D"
+      "source": "if (proto.open === memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile did not wrap open') //#FSP:0671D"
     },
-    "M063E2": {
+    "M067A2": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25570,
-      "line": 477,
-      "slotLine": 477,
+      "byteOffset": 26530,
+      "line": 495,
+      "slotLine": 495,
       "column": 53,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open[SEMANTIC_ORIGINAL] !== memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile open bypassed memo layer') //#FSP:063E2"
+      "source": "if (proto.open[SEMANTIC_ORIGINAL] !== memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile open bypassed memo layer') //#FSP:067A2"
     },
-    "M0647D": {
+    "M0683D": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25725,
-      "line": 478,
-      "slotLine": 478,
+      "byteOffset": 26685,
+      "line": 496,
+      "slotLine": 496,
       "column": 68,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog[SEMANTIC_ORIGINAL] !== memoRequire) throw new Error('MEMO-LIFECYCLE formal: profile require bypassed memo layer') //#FSP:0647D"
+      "source": "if (proto.requireStoredLog[SEMANTIC_ORIGINAL] !== memoRequire) throw new Error('MEMO-LIFECYCLE formal: profile require bypassed memo layer') //#FSP:0683D"
     },
-    "M06515": {
+    "M068D5": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 25877,
-      "line": 479,
-      "slotLine": 479,
+      "byteOffset": 26837,
+      "line": 497,
+      "slotLine": 497,
       "column": 62,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog[SEMANTIC_ORIGINAL] !== memoDeep) throw new Error('MEMO-LIFECYCLE formal: profile read bypassed memo layer') //#FSP:06515"
+      "source": "if (proto.readStoredLog[SEMANTIC_ORIGINAL] !== memoDeep) throw new Error('MEMO-LIFECYCLE formal: profile read bypassed memo layer') //#FSP:068D5"
     },
-    "M065A8": {
+    "M06968": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26024,
-      "line": 481,
-      "slotLine": 481,
+      "byteOffset": 26984,
+      "line": 499,
+      "slotLine": 499,
       "column": 46,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim stop lost active memo layer') //#FSP:065A8"
+      "source": "if (proto.memoizeStoredLog !== memoMemo) throw new Error('MEMO-LIFECYCLE formal: slim stop lost active memo layer') //#FSP:06968"
     },
-    "M066C1": {
+    "M06A81": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26305,
-      "line": 484,
-      "slotLine": 484,
+      "byteOffset": 27265,
+      "line": 502,
+      "slotLine": 502,
       "column": 48,
       "function": "make",
       "kind": "throw",
-      "source": "if (m1.stats().stored !== memoBefore2 + 1) throw new Error('MEMO-LIFECYCLE formal: memo inactive after slim stop') //#FSP:066C1"
+      "source": "if (m1.stats().stored !== memoBefore2 + 1) throw new Error('MEMO-LIFECYCLE formal: memo inactive after slim stop') //#FSP:06A81"
     },
-    "M06740": {
+    "M06B00": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26432,
-      "line": 486,
-      "slotLine": 486,
+      "byteOffset": 27392,
+      "line": 504,
+      "slotLine": 504,
       "column": 34,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.open !== memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo open') //#FSP:06740"
+      "source": "if (proto.open !== memoOpen) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo open') //#FSP:06B00"
     },
-    "M067CA": {
+    "M06B8A": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26570,
-      "line": 487,
-      "slotLine": 487,
+      "byteOffset": 27530,
+      "line": 505,
+      "slotLine": 505,
       "column": 49,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.requireStoredLog !== memoRequire) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo require') //#FSP:067CA"
+      "source": "if (proto.requireStoredLog !== memoRequire) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo require') //#FSP:06B8A"
     },
-    "M06851": {
+    "M06C11": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26705,
-      "line": 488,
-      "slotLine": 488,
+      "byteOffset": 27665,
+      "line": 506,
+      "slotLine": 506,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.readStoredLog !== memoDeep) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo read') //#FSP:06851"
+      "source": "if (proto.readStoredLog !== memoDeep) throw new Error('MEMO-LIFECYCLE formal: profile stop lost active memo read') //#FSP:06C11"
     },
-    "M0695D": {
+    "M06D1D": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 26973,
-      "line": 492,
-      "slotLine": 492,
+      "byteOffset": 27933,
+      "line": 510,
+      "slotLine": 510,
       "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "throw new Error('MEMO-LIFECYCLE formal: final stop not host') //#FSP:0695D"
+      "source": "throw new Error('MEMO-LIFECYCLE formal: final stop not host') //#FSP:06D1D"
     },
-    "M06E3C": {
+    "M071FC": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 28220,
-      "line": 516,
-      "slotLine": 516,
+      "byteOffset": 29180,
+      "line": 534,
+      "slotLine": 534,
       "column": 41,
       "function": "make",
       "kind": "throw",
-      "source": "if (s1.stats().stored !== s1Before) throw new Error('MEMO-LIFECYCLE stale slim executed after stop') //#FSP:06E3C"
+      "source": "if (s1.stats().stored !== s1Before) throw new Error('MEMO-LIFECYCLE stale slim executed after stop') //#FSP:071FC"
     },
-    "M06EB2": {
+    "M07272": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 28338,
-      "line": 517,
-      "slotLine": 517,
+      "byteOffset": 29298,
+      "line": 535,
+      "slotLine": 535,
       "column": 41,
       "function": "make",
       "kind": "throw",
-      "source": "if (m1.stats().stored !== m1Before) throw new Error('MEMO-LIFECYCLE stale memo executed after stop') //#FSP:06EB2"
+      "source": "if (m1.stats().stored !== m1Before) throw new Error('MEMO-LIFECYCLE stale memo executed after stop') //#FSP:07272"
     },
-    "M06F2C": {
+    "M072EC": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 28460,
-      "line": 518,
-      "slotLine": 518,
+      "byteOffset": 29420,
+      "line": 536,
+      "slotLine": 536,
       "column": 45,
       "function": "make",
       "kind": "throw",
-      "source": "if (s2.stats().stored !== s2Before + 1) throw new Error('MEMO-LIFECYCLE active new slim did not run') //#FSP:06F2C"
+      "source": "if (s2.stats().stored !== s2Before + 1) throw new Error('MEMO-LIFECYCLE active new slim did not run') //#FSP:072EC"
     },
-    "M06FA3": {
+    "M07363": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 28579,
-      "line": 519,
-      "slotLine": 519,
+      "byteOffset": 29539,
+      "line": 537,
+      "slotLine": 537,
       "column": 45,
       "function": "make",
       "kind": "throw",
-      "source": "if (m2.stats().stored !== m2Before + 1) throw new Error('MEMO-LIFECYCLE active new memo did not run') //#FSP:06FA3"
+      "source": "if (m2.stats().stored !== m2Before + 1) throw new Error('MEMO-LIFECYCLE active new memo did not run') //#FSP:07363"
     },
-    "M070AE": {
+    "M0746E": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 28846,
-      "line": 524,
-      "slotLine": 524,
+      "byteOffset": 29806,
+      "line": 542,
+      "slotLine": 542,
       "column": 7,
       "function": "make",
       "kind": "throw",
-      "source": "throw new Error('MEMO-LIFECYCLE stale-chain cleanup not host') //#FSP:070AE"
+      "source": "throw new Error('MEMO-LIFECYCLE stale-chain cleanup not host') //#FSP:0746E"
     },
-    "M075BC": {
+    "M0797C": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 30140,
-      "line": 552,
-      "slotLine": 552,
+      "byteOffset": 31100,
+      "line": 570,
+      "slotLine": 570,
       "column": 35,
       "function": "make",
       "kind": "throw",
-      "source": "if (handle.read !== hostRead) throw new Error('MEMO-LIFECYCLE open stop still attached handoff read') //#FSP:075BC"
+      "source": "if (handle.read !== hostRead) throw new Error('MEMO-LIFECYCLE open stop still attached handoff read') //#FSP:0797C"
     },
-    "M0763B": {
+    "M079FB": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 30267,
-      "line": 553,
-      "slotLine": 553,
+      "byteOffset": 31227,
+      "line": 571,
+      "slotLine": 571,
       "column": 43,
       "function": "make",
       "kind": "throw",
-      "source": "if (mb.stats().handoffCaptured !== 0) throw new Error('MEMO-LIFECYCLE handoff captured after stop') //#FSP:0763B"
+      "source": "if (mb.stats().handoffCaptured !== 0) throw new Error('MEMO-LIFECYCLE handoff captured after stop') //#FSP:079FB"
     },
-    "M076AE": {
+    "M07A6E": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 30382,
-      "line": 554,
-      "slotLine": 554,
+      "byteOffset": 31342,
+      "line": 572,
+      "slotLine": 572,
       "column": 41,
       "function": "make",
       "kind": "throw",
-      "source": "if (mb.stats().handoffActive !== 0) throw new Error('MEMO-LIFECYCLE handoff slot left active after stop') //#FSP:076AE"
+      "source": "if (mb.stats().handoffActive !== 0) throw new Error('MEMO-LIFECYCLE handoff slot left active after stop') //#FSP:07A6E"
     },
-    "M08E9B": {
+    "M07C74": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 36507,
-      "line": 703,
-      "slotLine": 703,
+      "byteOffset": 31860,
+      "line": 583,
+      "slotLine": 583,
+      "column": 40,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveMemoTarget(self) !== host) throw new Error('MEMO-LIFECYCLE self-cycle did not fall back to host') //#FSP:07C74"
+    },
+    "M07DCC": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 32204,
+      "line": 589,
+      "slotLine": 589,
+      "column": 37,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveMemoTarget(a) !== host) throw new Error('MEMO-LIFECYCLE two-node cycle did not fall back to host') //#FSP:07DCC"
+    },
+    "M07F6C": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 32620,
+      "line": 598,
+      "slotLine": 598,
+      "column": 45,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveMemoTarget(chain[69]) !== host) throw new Error('MEMO-LIFECYCLE deep chain did not stop at host') //#FSP:07F6C"
+    },
+    "M08095": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 32917,
+      "line": 603,
+      "slotLine": 603,
+      "column": 52,
+      "function": "make",
+      "kind": "throw",
+      "reason": "SFP-LIVE-TARGET-UNRESOLVED",
+      "source": "if (deadCode !== 'SFP-LIVE-TARGET-UNRESOLVED') throw new Error('MEMO-LIFECYCLE unresolved node did not fail closed: ' + String(deadCode)) //#FSP:08095"
+    },
+    "M09896": {
+      "file": "lib/memo-budget.js",
+      "byteOffset": 39062,
+      "line": 751,
+      "slotLine": 751,
       "column": 5,
       "function": "installMemoBudget",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`MEMOBUDGET-SKIP memoizeStoredLog-not-found chain=${chain}`) //#FSP:08E9B"
+      "source": "diag(`MEMOBUDGET-SKIP memoizeStoredLog-not-found chain=${chain}`) //#FSP:09896"
     },
-    "M0A1B7": {
+    "M0ABB2": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 41399,
-      "line": 799,
-      "slotLine": 799,
+      "byteOffset": 43954,
+      "line": 847,
+      "slotLine": 847,
       "column": 31,
       "function": "diag",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag: (line) => { try { diag(line) } catch { /* 诊断失败不影响视图 */ } }, //#FSP:0A1B7"
+      "source": "diag: (line) => { try { diag(line) } catch { /* 诊断失败不影响视图 */ } }, //#FSP:0ABB2"
     },
-    "M0A946": {
+    "M0B341": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 43334,
-      "line": 841,
-      "slotLine": 841,
+      "byteOffset": 45889,
+      "line": 889,
+      "slotLine": 889,
       "column": 15,
       "function": "get",
       "kind": "throw",
-      "source": "throw new Error(`MEMO-TAIL-MISS id=${id} got=${Array.isArray(tail) ? tail.length : 'none'} want=${length - boundary}`) //#FSP:0A946"
+      "source": "throw new Error(`MEMO-TAIL-MISS id=${id} got=${Array.isArray(tail) ? tail.length : 'none'} want=${length - boundary}`) //#FSP:0B341"
     },
-    "M0AC81": {
+    "M0B67C": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 44161,
-      "line": 855,
-      "slotLine": 855,
+      "byteOffset": 46716,
+      "line": 903,
+      "slotLine": 903,
       "column": 11,
       "function": "get",
       "kind": "throw",
-      "source": "throw new Error(`MEMO-SPARSE-MISS id=${id} seq=${index} got=${Array.isArray(one) ? one.length : 'none'}`) //#FSP:0AC81"
+      "source": "throw new Error(`MEMO-SPARSE-MISS id=${id} seq=${index} got=${Array.isArray(one) ? one.length : 'none'}`) //#FSP:0B67C"
     },
-    "M0B9A3": {
+    "M0C39E": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 47523,
-      "line": 936,
-      "slotLine": 936,
+      "byteOffset": 50078,
+      "line": 984,
+      "slotLine": 984,
       "column": 7,
       "function": "adoptExisting",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0B9A3"
+      "source": "diag( //#FSP:0C39E"
     },
-    "M0CB3B": {
+    "M0D536": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 52027,
-      "line": 1032,
-      "slotLine": 1032,
+      "byteOffset": 54582,
+      "line": 1080,
+      "slotLine": 1080,
       "column": 5,
       "function": "relievePressure",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0CB3B"
+      "source": "diag( //#FSP:0D536"
     },
-    "M0D9B7": {
+    "M0E3B2": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 55735,
-      "line": 1124,
-      "slotLine": 1124,
+      "byteOffset": 58290,
+      "line": 1172,
+      "slotLine": 1172,
       "column": 7,
       "function": "dropMemoOnReadMiss",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('MEMO-TAIL-DROPPED reason=' + reason + ' id=' + id + ' dropped=' + memoTailDropped + ' removed=' + (removed ? 1 : 0) + ' at=lib/memo-budget.js:dropMemoOnReadMiss') //#FSP:0D9B7"
+      "source": "diag('MEMO-TAIL-DROPPED reason=' + reason + ' id=' + id + ' dropped=' + memoTailDropped + ' removed=' + (removed ? 1 : 0) + ' at=lib/memo-budget.js:dropMemoOnReadMiss') //#FSP:0E3B2"
     },
-    "M0E6C5": {
+    "M0F0C0": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 59077,
-      "line": 1184,
-      "slotLine": 1184,
+      "byteOffset": 61632,
+      "line": 1232,
+      "slotLine": 1232,
       "column": 7,
       "function": "memoizeStoredLog",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0E6C5"
+      "source": "diag( //#FSP:0F0C0"
     },
-    "M0FA66": {
+    "M10461": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 64102,
-      "line": 1281,
-      "slotLine": 1281,
+      "byteOffset": 66657,
+      "line": 1329,
+      "slotLine": 1329,
       "column": 7,
       "function": "sweepIdle",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0FA66"
+      "source": "diag( //#FSP:10461"
     },
-    "M12139": {
+    "M12B34": {
       "file": "lib/memo-budget.js",
-      "byteOffset": 74041,
-      "line": 1475,
-      "slotLine": 1475,
+      "byteOffset": 76596,
+      "line": 1523,
+      "slotLine": 1523,
       "column": 3,
       "function": "patchOpenHandoff",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:12139"
+      "source": "diag( //#FSP:12B34"
     },
     "P093C1": {
       "file": "lib/packed-shell.js",
@@ -6466,89 +6568,130 @@
       "kind": "throw",
       "source": "throw new Error(where + ': full-length array of ' + total //#FSP:03FC7"
     },
-    "SL01FBF": {
+    "SL01EF7": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 8127,
-      "line": 177,
-      "slotLine": 177,
+      "byteOffset": 7927,
+      "line": 164,
+      "slotLine": 164,
+      "column": 5,
+      "function": "liveSlimMemoTarget",
+      "kind": "throw",
+      "source": "throw error //#FSP:01EF7"
+    },
+    "SL02306": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 8966,
+      "line": 194,
+      "slotLine": 194,
       "column": 5,
       "function": "installSlimMemo",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SLIMMEMO-SKIP memoizeStoredLog-not-found') //#FSP:01FBF"
+      "source": "diag('SLIMMEMO-SKIP memoizeStoredLog-not-found') //#FSP:02306"
     },
-    "SL0333C": {
+    "SL03683": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 13116,
-      "line": 269,
-      "slotLine": 269,
+      "byteOffset": 13955,
+      "line": 286,
+      "slotLine": 286,
       "column": 7,
       "function": "memoizeStoredLog",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`SLIMMEMO-FALLBACK id=${String(id).slice(0, 16)} ${String(error)}`) //#FSP:0333C"
+      "source": "diag(`SLIMMEMO-FALLBACK id=${String(id).slice(0, 16)} ${String(error)}`) //#FSP:03683"
     },
-    "SL0385C": {
+    "SL03BA3": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 14428,
-      "line": 306,
-      "slotLine": 306,
+      "byteOffset": 15267,
+      "line": 323,
+      "slotLine": 323,
       "column": 3,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('SLIMMEMO-ARMED coldLogMemo 存瘦身事件（省正文，展示时按需回盘）') //#FSP:0385C"
+      "source": "diag('SLIMMEMO-ARMED coldLogMemo 存瘦身事件（省正文，展示时按需回盘）') //#FSP:03BA3"
     },
-    "SL0390F": {
+    "SL03C56": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 14607,
-      "line": 310,
-      "slotLine": 310,
+      "byteOffset": 15446,
+      "line": 327,
+      "slotLine": 327,
       "column": 5,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0390F"
+      "source": "diag( //#FSP:03C56"
     },
-    "SL03EF8": {
+    "SL0423F": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 16120,
-      "line": 354,
-      "slotLine": 354,
+      "byteOffset": 16959,
+      "line": 371,
+      "slotLine": 371,
       "column": 46,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog === hostMemo) throw new Error('SLIM-LIFECYCLE install did not patch') //#FSP:03EF8"
+      "source": "if (proto.memoizeStoredLog === hostMemo) throw new Error('SLIM-LIFECYCLE install did not patch') //#FSP:0423F"
     },
-    "SL03F77": {
+    "SL042BE": {
       "file": "lib/slim-memo.js",
-      "byteOffset": 16247,
-      "line": 356,
-      "slotLine": 356,
-      "column": 46,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('SLIM-LIFECYCLE stop did not restore host') //#FSP:03F77"
-    },
-    "SL04191": {
-      "file": "lib/slim-memo.js",
-      "byteOffset": 16785,
-      "line": 367,
-      "slotLine": 367,
-      "column": 43,
-      "function": "make",
-      "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== outer) throw new Error('SLIM-LIFECYCLE stop removed outer layer') //#FSP:04191"
-    },
-    "SL04311": {
-      "file": "lib/slim-memo.js",
-      "byteOffset": 17169,
+      "byteOffset": 17086,
       "line": 373,
       "slotLine": 373,
       "column": 46,
       "function": "make",
       "kind": "throw",
-      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('SLIM-LIFECYCLE reinstall did not restore host') //#FSP:04311"
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('SLIM-LIFECYCLE stop did not restore host') //#FSP:042BE"
+    },
+    "SL044D8": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 17624,
+      "line": 384,
+      "slotLine": 384,
+      "column": 43,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog !== outer) throw new Error('SLIM-LIFECYCLE stop removed outer layer') //#FSP:044D8"
+    },
+    "SL04658": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 18008,
+      "line": 390,
+      "slotLine": 390,
+      "column": 46,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (proto.memoizeStoredLog !== hostMemo) throw new Error('SLIM-LIFECYCLE reinstall did not restore host') //#FSP:04658"
+    },
+    "SL047FF": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 18431,
+      "line": 399,
+      "slotLine": 399,
+      "column": 44,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveSlimMemoTarget(self) !== host) throw new Error('SLIM-LIFECYCLE self-cycle did not fall back to host') //#FSP:047FF"
+    },
+    "SL0495B": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 18779,
+      "line": 405,
+      "slotLine": 405,
+      "column": 41,
+      "function": "make",
+      "kind": "throw",
+      "source": "if (liveSlimMemoTarget(a) !== host) throw new Error('SLIM-LIFECYCLE two-node cycle did not fall back to host') //#FSP:0495B"
+    },
+    "SL04A91": {
+      "file": "lib/slim-memo.js",
+      "byteOffset": 19089,
+      "line": 410,
+      "slotLine": 410,
+      "column": 52,
+      "function": "make",
+      "kind": "throw",
+      "reason": "SFP-LIVE-TARGET-UNRESOLVED",
+      "source": "if (deadCode !== 'SFP-LIVE-TARGET-UNRESOLVED') throw new Error('SLIM-LIFECYCLE unresolved node did not fail closed: ' + String(deadCode)) //#FSP:04A91"
     },
     "SU019D9": {
       "file": "lib/surface-body-patch.js",
@@ -10705,7 +10848,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/profile.js:2216"
+        "lib/profile.js:2233"
       ]
     },
     "SFP-DECOMPACT-NO-RECORD": {
@@ -11013,12 +11156,28 @@
         "lib/list-artifacts-cache.js:346"
       ]
     },
+    "SFP-LIVE-TARGET-UNRESOLVED": {
+      "declared": false,
+      "count": 10,
+      "sites": [
+        "lib/memo-budget.js:135",
+        "lib/memo-budget.js:141",
+        "lib/memo-budget.js:576",
+        "lib/memo-budget.js:603",
+        "lib/profile.js:644",
+        "lib/profile.js:650",
+        "lib/profile.js:3193",
+        "lib/slim-memo.js:128",
+        "lib/slim-memo.js:134",
+        "lib/slim-memo.js:410"
+      ]
+    },
     "SFP-LOAD-DEDUPE-MISSING": {
       "declared": true,
       "count": 2,
       "sites": [
         "index.js:3903",
-        "lib/profile.js:1364"
+        "lib/profile.js:1381"
       ]
     },
     "SFP-LOG-SHAPE-UNEXPECTED": {
@@ -11065,9 +11224,9 @@
       "declared": true,
       "count": 3,
       "sites": [
-        "lib/profile.js:2675",
-        "lib/profile.js:2763",
-        "lib/profile.js:2764"
+        "lib/profile.js:2702",
+        "lib/profile.js:2790",
+        "lib/profile.js:2791"
       ]
     },
     "SFP-PACKED": {
@@ -11798,7 +11957,7 @@
       "declared": true,
       "count": 1,
       "sites": [
-        "lib/profile.js:1709"
+        "lib/profile.js:1726"
       ]
     },
     "SFP-SHELL-SHAPE-LEGIT-EMPTY": {
