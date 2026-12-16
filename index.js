@@ -247,6 +247,64 @@ function markShellDecodeUnavailable(reason, error) {
  * @param {{ sourceId?: string, signal?: AbortSignal }} [options] - 原样透传给 vendor。
  * @returns {Promise<object | undefined>} `{ header, shell, stats }` 或 undefined。
  */
+// ---- 壳缓存实时增量更新（v6）：写成功后后台刷新 sidecar，绝不阻塞宿主写盘 ----
+let liveShellCacheVendorPromise
+const liveShellCacheQueues = new Map()
+const liveShellCacheStats = { scheduled: 0, ok: 0, failed: 0, skipped: 0, noPath: 0 }
+
+async function liveShellCacheVendored() {
+  if (shellModulePromise !== undefined) return shellModulePromise
+  if (liveShellCacheVendorPromise === undefined) {
+    liveShellCacheVendorPromise = import('./lib/vendor/persistence-jsonl.js')
+      .then(async (mod) => await mod.loadVendored(SHELL_HOST_ROOT))
+      .catch(() => undefined)
+  }
+  return liveShellCacheVendorPromise
+}
+
+/**
+ * 写盘成功后的壳缓存刷新（后台、按 session 串行、fail-open）：
+ * - isMaterialized=false：用本次全量内存事件写 v6 首份缓存（不读源前缀）；
+ * - 否则：updateShellCacheAppend 只处理 append 后缀（不读前缀）。
+ */
+export function scheduleLiveShellCacheRefresh({ store, header, events, isMaterialized, diag: diagFn }) {
+  const sessionId = header?.id
+  if (typeof sessionId !== 'string' || sessionId === '' || !Array.isArray(events) || events.length === 0) return
+  liveShellCacheStats.scheduled += 1
+  const run = async () => {
+    try {
+      if (store === null || typeof store !== 'object' || typeof store.findLog !== 'function') {
+        liveShellCacheStats.noPath += 1
+        return
+      }
+      const resolved = await store.findLog(sessionId)
+      const filePath = resolved?.currentPath ?? resolved?.sourcePath
+      if (typeof filePath !== 'string' || filePath === '') { liveShellCacheStats.noPath += 1; return }
+      const vendored = await liveShellCacheVendored()
+      if (vendored === undefined || vendored === null) { liveShellCacheStats.failed += 1; return }
+      const result = isMaterialized === false
+        ? await vendored.writeShellCacheFull?.({ filePath, sessionHeader: header, events, sourceId: sessionId })
+        : await vendored.updateShellCacheAppend?.({ filePath, sessionHeader: header, events, sourceId: sessionId })
+      if (result?.ok === true) {
+        if (result.skipped === true) liveShellCacheStats.skipped += 1
+        else liveShellCacheStats.ok += 1
+      } else {
+        liveShellCacheStats.failed += 1
+        if (typeof diagFn === 'function' && result?.reason !== 'missing') {
+          diagFn('SHELLCACHE-LIVE-SKIP id=' + sessionId + ' reason=' + String(result?.reason ?? 'no-result'))
+        }
+      }
+    } catch (error) {
+      liveShellCacheStats.failed += 1
+      if (typeof diagFn === 'function') diagFn('SHELLCACHE-LIVE-FAIL id=' + sessionId + ' detail=' + String(error?.message ?? error).slice(0, 160))
+    }
+  }
+  const previous = liveShellCacheQueues.get(sessionId) ?? Promise.resolve()
+  const next = previous.then(run, run)
+  liveShellCacheQueues.set(sessionId, next)
+  next.finally(() => { if (liveShellCacheQueues.get(sessionId) === next) liveShellCacheQueues.delete(sessionId) })
+  setImmediate(() => { void next })
+}
 export async function shellDecodeForOpen(filePath, options) {
   if (SHELL_HOST_ROOT === undefined) {
     // 根因修复见 `resolveHostModulesRoot`（resourcesPath 优先，多候选）。
@@ -5076,6 +5134,10 @@ export function apply(ctx, config) {
         const postcheck = typeof header?.id === 'string'
           ? await postcheckOf(this, header.id, fixed)
           : { ok: true }
+        // 实时壳缓存：写成功后后台增量刷新 sidecar（不 await、不阻塞宿主写盘）。
+        if (typeof header?.id === 'string') {
+          try { scheduleLiveShellCacheRefresh({ store: this, header, events: fixed, isMaterialized, diag }) } catch { /* fail-open */ }
+        }
         // W3（2026-12-13 裁决）：本次写盘自检通过 → 清除该会话的失败记录（生命周期闭环）。
         if (typeof header?.id === 'string' && postcheck.ok === true) clearPostcheckFailure(header.id)
         return attachWriteReceipt(result, postcheck)
@@ -5090,6 +5152,10 @@ export function apply(ctx, config) {
         const postcheck = typeof meta?.id === 'string'
           ? await postcheckOf(this, meta.id, fixed)
           : { ok: true }
+        // 实时壳缓存：首次整份落盘后，用**本次内存事件**写 v6 缓存（不读源前缀）。
+        if (typeof meta?.id === 'string') {
+          try { scheduleLiveShellCacheRefresh({ store: this, header: meta, events: fixed, isMaterialized: false, diag }) } catch { /* fail-open */ }
+        }
         // W3（2026-12-13 裁决）：同 persistBatch —— 自检通过即清除失败记录。
         if (typeof meta?.id === 'string' && postcheck.ok === true) clearPostcheckFailure(meta.id)
         return attachWriteReceipt(result, postcheck)
