@@ -55,7 +55,7 @@ const make = (prefixEnd = 5) => createHybridContainer({
   check('rebase 后仍保留逻辑截断', c.length, 3)
   check('rebase 后隐藏前缀仍不可见', c[3], undefined)
   c.length = 5
-  check('扩回物理长度可恢复', [c.length, c[3]?.seq], [5, 3])
+  check('扩回物理长度不复活被截断旧事件', [c.length, c[3]], [5, undefined])
 }
 
 // 4) descriptor: 枚举不 readAt，但 get() 能拿到值
