@@ -67,8 +67,12 @@ function makeContainer({ prefixEnd, prefix = [], tail = [], mutate = undefined, 
   check(Reflect.set(container, 4, ev(4)) === true && container.length === 5, '3a 未切换尾写合法追加位成功', String(container.length))
   check(container.realAtState(5).version > beforeTailVersion, '3b 尾写推进 truthVersion', '')
   check(mutations.includes('write-index-tail'), '3c 尾写调 onMutate', JSON.stringify(mutations))
-  check(Reflect.set(container, 6, ev(6)) === false && container.length === 5, '3d 尾写越界拒绝（不造空洞）', String(container.length))
-  check(Reflect.defineProperty(container, '7', { value: ev(7) }) === false, '3e defineProperty 越界拒绝', '')
+  let outOfRange
+  try { Reflect.set(container, 6, ev(6)) } catch (error) { outOfRange = error }
+  check(outOfRange?.name === 'RangeError' && container.length === 5, '3d 尾写越界以显式 RangeError 拒绝（不造空洞）', String(container.length))
+  let defineOut
+  try { Reflect.defineProperty(container, '7', { value: ev(7) }) } catch (error) { defineOut = error }
+  check(defineOut?.name === 'RangeError', '3e defineProperty 越界以显式 RangeError 拒绝', '')
   // 写时切换后的真数组分支
   const target = [ev(0), ev(1)]
   state.target = target
@@ -76,7 +80,9 @@ function makeContainer({ prefixEnd, prefix = [], tail = [], mutate = undefined, 
   check(Reflect.set(container, 0, { ...ev(0), time: 1234 }) === true, '3f 切换后覆盖已有槽位成功', '')
   check(container.realAtState(0).version > beforeTargetVersion, '3g 切换后写推进 truthVersion', '')
   check(mutations.includes('write-index-target'), '3h 切换后写调 onMutate', JSON.stringify(mutations))
-  check(Reflect.set(container, 5, ev(5)) === false && target.length === 2, '3i 切换后越界拒绝（target 不变长）', JSON.stringify(target.length))
+  let switchedOut
+  try { Reflect.set(container, 5, ev(5)) } catch (error) { switchedOut = error }
+  check(switchedOut?.name === 'RangeError' && target.length === 2, '3i 切换后越界以显式 RangeError 拒绝（target 不变长）', JSON.stringify(target.length))
 }
 
 // ---- 4. pushItems：非法 seq 显式失败，合法 unknown 仍幂等忽略 ----
