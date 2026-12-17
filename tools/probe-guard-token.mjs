@@ -62,9 +62,10 @@ function stateOf(meter) { return meter[STATE_KEY] }
   check('entry 刷新 warmState', state.entries[0].warmState?.generation === 2)
   check('entry 不持有 session 强引用', state.entries[0].session === undefined && state.entries[0].guard === undefined)
   meter.states.delete(session)
-  let lossCode
-  try { meter.measure(session) } catch (error) { lossCode = error?.code }
-  check('state loss fail-closed 到 g2 代', lossCode === 'SFP-TOKEN-MEASURE-STATE-LOST', String(lossCode))
+  let lossFallback
+  let lossError
+  try { lossFallback = meter.measure(session) } catch (error) { lossError = error }
+  check('state loss 不抛、走有界回退', lossError === undefined && lossFallback?.totalTokens === 0, String(lossError?.code ?? lossError?.message))
   meter.states.set(session, { generation: 3 })
   uninstallTokenMeterShellGuards(owner1)
   check('旧 owner 迟到 stop 不拆新 wrapper', meter.measure !== undefined && meter[STATE_KEY] !== undefined)
@@ -117,10 +118,10 @@ function stateOf(meter) { return meter[STATE_KEY] }
   const A = makeSession('s-reentrant-a')
   const B = makeSession('s-reentrant-b')
   meter.states.set(A, { a: 1 }); meter.states.set(B, { b: 1 })
-  let nestedCode
+  let nestedFallback
   const original = function originalMeasure(sessionArg) {
     if (sessionArg === A) {
-      try { meter.measure(B) } catch (error) { nestedCode = error?.code }
+      try { nestedFallback = meter.measure(B) } catch { nestedFallback = undefined }
     }
     return 'ok'
   }
@@ -130,7 +131,7 @@ function stateOf(meter) { return meter[STATE_KEY] }
   meter.states.delete(B)
   const result = meter.measure(A)
   check('A 正常完成（递归窗口不误伤自身）', result === 'ok')
-  check('B 的 state loss 仍 fail-closed', nestedCode === 'SFP-TOKEN-MEASURE-STATE-LOST', String(nestedCode))
+  check('B 的 state loss 走自己的有界回退', nestedFallback?.totalTokens === 0, String(nestedFallback))
   uninstallTokenMeterShellGuards()
 }
 
