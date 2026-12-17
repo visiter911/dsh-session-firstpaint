@@ -59,16 +59,24 @@ function ChannelCallback(c) { for (let i = 0; i < c.length; i += 1) if (c[i] ===
 {
   // rebasePrefix 只许**缩小** prefixEnd（rebaseTail 约束）。因此起点用 prefixEnd=3、tail=[e3,e4]，
   // 先把 length 截到 2 —— 此时 e0..e2 在列存前缀、可见长度 2；再 rebase 回 3 让 tail 重新接上。
+  // **语义变更（2026-12-18，7cb6964 preserve in-place provenance）**：
+  // 截断期（logicalLength 生效）直接 rebase 现在被**显式拒绝**（SFP-COMPACT-REBASE-TRUNCATED），
+  // 以免把隐藏区间 [2,5) 与新 tail 混成半状态。旧断言「截断后立刻 rebase 成功」与该新保护冲突。
   const c = makeC(3, [ev(3), ev(4)])
   check('2a 初始 length=5', c.length, 5)
+  const rebaseBefore = codeOf(() => c.rebasePrefix(3, [ev(3), ev(4)]))
+  check('2a2 未截断时 rebase 被拒（总长不放大）', rebaseBefore !== 'NO-THROW', true)
   c.length = 2
   check('2b 截断到 2', c.length, 2)
-  const r = c.rebasePrefix(3, [ev(3), ev(4)])
-  check('2c rebasePrefix(3,[e3,e4]) 接受', [r?.prefixEnd, r?.tailLength], [3, 2])
-  check('2d rebase 后 length=5', c.length, 5)
-  check('2e seq3/seq4 可见', [c[3]?.seq, c[4]?.seq], [3, 4])
-  check('2f seq===下标', seqOk(c), true)
-  check('2g 无 undefined 槽', ChannelCallback(c), true)
+  const truncated = codeOf(() => c.rebasePrefix(3, [ev(3), ev(4)]))
+  check('2c 截断期 rebase 被显式拒绝（REBASE-TRUNCATED）', truncated, 'SFP-COMPACT-REBASE-TRUNCATED')
+  check('2d 拒绝后长度不变（无半状态）', c.length, 2)
+  check('2g 拒绝后无 undefined 槽', ChannelCallback(c), true)
+  // 恢复（length 回到原长）后再 rebase 才是合法序列
+  c.length = 5
+  const ok = c.rebasePrefix(3, [ev(3), ev(4)])
+  check('2e 恢复后 rebase 接受', [ok?.prefixEnd, ok?.tailLength], [3, 2])
+  check('2f 恢复后 seq===下标', seqOk(c), true)
 }
 
 // ============ 3) 骨架事件 sort/fill/shift/splice 后 isSkeletonEvent 保真 ============
