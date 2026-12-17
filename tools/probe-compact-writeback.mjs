@@ -88,6 +88,9 @@ const HOST_URL = pathToFileURL(HOST.endsWith('/') ? HOST : `${HOST}/`).href
 mod.cordis = await import(`${HOST_URL}cordis/lib/index.js`)
 mod.backend = await import(`${HOST_URL}dsh-session-persistence-jsonl/lib/index.js`)
 mod.session = await import(`${HOST_URL}dsh-session/lib/index.js`)
+mod.store = await import(`${HOST_URL}dsh-session-store/lib/index.js`)
+let modData
+ try { modData = await import(`${HOST_URL}dsh-session-data/lib/index.js`) } catch { /* 旧宿主 */ }
 mod.compact = await import(`${LIB}compact-log.js`)
 mod.rangeReader = await import(`${LIB}range-reader.js`)
 mod.writeGuard = await import(`${LIB}write-guard.js`)
@@ -104,7 +107,7 @@ async function makeEnv(tag) {
   const root = tmpRoot(tag)
   const ctx = new mod.cordis.Context()
   await mod.backend.apply(ctx, { root, listConcurrency: 2 })
-  return { root, persistence: ctx.get('sessionPersistence'), store: new mod.session.SessionStore(ctx), ctx }
+  return { root, persistence: ctx.get('sessionPersistence'), store: new (mod.store?.SessionStore ?? mod.session.SessionStore)(ctx), ctx }
 }
 
 /**
@@ -114,6 +117,19 @@ async function makeEnv(tag) {
  * @param {string} id - 会话 id。
  * @returns {string} 路径。
  */
+const dataService = { getState() { return undefined }, getStates() { return [] } }
+/** rc3: prepare(data,{mode}); 旧宿主: prepare(id,{seed,meta})。 */
+function prepareSession(store, id, options) {
+  const SessionClass = mod.store?.Session ?? mod.session.Session
+  if (typeof modData?.ArraySessionData === 'function' && typeof SessionClass?.fromData === 'function') {
+    const meta = options.meta ?? { version: 4, id, createdAt: Date.now(), cwd: 'C:/tmp', isSeeded: false }
+    const events = (options.seed ?? []).map((event) => structuredClone(event))
+    const data = new modData.ArraySessionData({ header: { ...meta, id }, inheritedEventCount: options.inheritedEventCount ?? 0, events }, dataService)
+    return store.prepare(data, { mode: options.mode ?? 'create' })
+  }
+  return store.prepare(id, options)
+}
+
 function logPathOf(root, id) {
   return join(root, '--C-tmp--', id, 'session.v4.jsonl.zstd')
 }
@@ -195,6 +211,30 @@ function fixture() {
   }
   events.push(ev('step/end', { turn: 1, step: 1 }), ev('turn/end', { turn: 1, reason: { kind: 'completed' } }))
   return { events, shadowedSeq: 3, visibleSeq: 5 }
+}
+
+/**
+ * 120×3000 裸列存有损事件夹具（供 window-core 复用；不含 surfaceOp，正文足够长让 CompactLog 降损）。
+ * 注意：这是列存 Materialize 夹具，不是合法 v4 持久化行；写盘测试请用 fixture() + 真实 SessionData。
+ * @returns {{ events: object[], shadowedSeq: number, visibleSeq: number }} 事件。
+ */
+export function stressFixture() {
+  const text = 'X'.repeat(3000)
+  const events = []
+  for (let i = 0; i < 120; i += 1) {
+    events.push({
+      type: 'user/message',
+      seq: i,
+      time: 2000 + i,
+      data: {
+        id: `stress-${i}`,
+        role: 'user',
+        source: { kind: 'user' },
+        content: [{ type: 'text', text: `LOSSY-${text}` }],
+      },
+    })
+  }
+  return { events, shadowedSeq: -1, visibleSeq: -1 }
 }
 
 /**
@@ -312,9 +352,11 @@ console.log('阶段 1：写盘守卫的列存判据（必须 O(1)，且绝不静
 console.log('='.repeat(96))
 
 const fx = fixture()
-const store = mod.compact.CompactLog.fromEvents(fx.events)
-const columnized = fx.events.map((_, seq) => store.materialize(seq))
-const loss = lossiness(fx.events, columnized)
+const stress = stressFixture()
+const store = mod.compact.CompactLog.fromEvents(stress.events)
+const stressColumns = stress.events.map((_, seq) => store.materialize(seq))
+const loss = lossiness(stress.events, stressColumns)
+const columnized = fx.events.map((_, seq) => mod.compact.CompactLog.fromEvents(fx.events).materialize(seq))
 
 // ---- T0：列存确实有损（否则后面的断言全是空的） ----
 assert(
@@ -362,7 +404,7 @@ assert(
   const parentLines = readLines(parentPath).events
   const childId = 's-wb-fork'
   const cold = await readCold(env, 's-wb-parent2')
-  const session = env.store.prepare(childId, {
+  const session = prepareSession(env.store, childId, {
     seed: cold.events.map((event) => structuredClone(event)),
     meta: { version: 4, id: childId, createdAt: Date.now(), cwd: 'C:/tmp', isSeeded: true },
     inheritedEventCount: fx.events.length,
@@ -436,7 +478,7 @@ assert(
   const path = await persist(env, id, fx.events)
   const before = readLines(path).events
   const cold = await readCold(env, id)
-  const session = env.store.prepare(id, {
+  const session = prepareSession(env.store, id, {
     seed: cold.events,
     meta: cold.header,
     inheritedEventCount: 0,
@@ -496,7 +538,7 @@ assert(
 {
   const env = await makeEnv('wb-refuse')
   const id = 's-wb-refuse'
-  const session = env.store.prepare(id, {
+  const session = prepareSession(env.store, id, {
     seed: fx.events.map((event) => structuredClone(event)),
     meta: { version: 4, id, createdAt: Date.now(), cwd: 'C:/tmp', isSeeded: false },
     inheritedEventCount: 0,
@@ -552,7 +594,7 @@ assert(
   const id = 's-wb-o1'
   await persist(env, id, fx.events)
   const cold = await readCold(env, id)
-  const session = env.store.prepare(id, {
+  const session = prepareSession(env.store, id, {
     seed: cold.events,
     meta: cold.header,
     inheritedEventCount: 0,
