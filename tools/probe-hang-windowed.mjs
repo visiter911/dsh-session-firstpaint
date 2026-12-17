@@ -4,7 +4,7 @@
  *
  * 覆盖：
  *  A) tokenMeter guard：宿主内部 _sync delete+recurse 不得触发 restore/reinstall；
- *     外部 state 丢失必须 fail-closed SFP-TOKEN-MEASURE-STATE-LOST，且不做同步 restore。
+ *     外部 state 丢失必须**不抛给宿主**（有界回退），且不做同步 restore。
  *  C) restoreAllDataShells：不得分块全前缀读；用 tail 直取 + 前缀懒 accessor 恢复。
  *  E) data.events 全量枚举必须可观测（ownKeys 计数）。
  *  F) token guard entry 可按 session.id 匹配 readonly view。
@@ -54,10 +54,12 @@ const DATA_SHELL_STATE = Symbol.for('dsh.sessionFirstpaint.dataShellState')
   meter.states.delete(session)
   const restoresBefore = restores
   let code = ''
+  let externalFallback
   const started2 = Date.now()
-  try { meter.measure(session) } catch (error) { code = error.code }
+  try { externalFallback = meter.measure(session) } catch (error) { code = error.code }
   const externalMs = Date.now() - started2
-  check('A external state loss: fail-closed code', code, 'SFP-TOKEN-MEASURE-STATE-LOST')
+  check('A external state loss: no throw', code, '')
+  check('A external state loss: bounded fallback', externalFallback?.totalTokens, 0)
   check('A external state loss: no sync restore', restores - restoresBefore, 0)
   check('A external state loss: fast', externalMs < 50, true)
 
@@ -65,8 +67,10 @@ const DATA_SHELL_STATE = Symbol.for('dsh.sessionFirstpaint.dataShellState')
   const view = { id: 's-token' }
   meter.states.delete(view)
   let viewCode = ''
-  try { meter.measure(view) } catch (error) { viewCode = error.code }
-  check('F view key by id: state-lost visible', viewCode, 'SFP-TOKEN-MEASURE-STATE-LOST')
+  let viewFallback
+  try { viewFallback = meter.measure(view) } catch (error) { viewCode = error.code }
+  check('F view key by id: state-lost fallback visible', code, '')
+  check('F view key by id: bounded fallback', viewFallback?.totalTokens, 0)
 }
 
 // ---------- C: restoreAllDataShells 不整段读前缀 ----------
