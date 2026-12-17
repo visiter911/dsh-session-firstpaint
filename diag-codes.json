@@ -12,8 +12,8 @@
       "sha256": "95d4af1e08d27930995721e62d43119549386f4a9b45892e67d8991467f1fa19"
     },
     "lib/compact-container.js": {
-      "bytes": 134186,
-      "sha256": "912972b7af962ac087c52f08e150c2ea3f6af40490a14e4b050521ebbf4593fb"
+      "bytes": 136353,
+      "sha256": "c625b7e852a24ccd0a9b8d87a2170ad11c372cfa0cb41615e9a236503b32890c"
     },
     "lib/compact-log.js": {
       "bytes": 166277,
@@ -141,126 +141,126 @@
     }
   },
   "codes": {
-    "C08582": {
+    "C08587": {
       "file": "lib/compact-container.js",
-      "byteOffset": 34178,
+      "byteOffset": 34183,
       "line": 609,
       "slotLine": 609,
       "column": 5,
       "function": "fail",
       "kind": "throw",
-      "source": "throw compactError(code, at, { ...detail, counts }) //#FSP:08582"
+      "source": "throw compactError(code, at, { ...detail, counts }) //#FSP:08587"
     },
-    "C0B61F": {
+    "C0B634": {
       "file": "lib/compact-container.js",
-      "byteOffset": 46623,
+      "byteOffset": 46644,
       "line": 842,
       "slotLine": 842,
       "column": 85,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (error === null || typeof error !== 'object' || error.needsFetch !== true) throw error //#FSP:0B61F"
+      "source": "if (error === null || typeof error !== 'object' || error.needsFetch !== true) throw error //#FSP:0B634"
     },
-    "C0B9A7": {
+    "C0B9BC": {
       "file": "lib/compact-container.js",
-      "byteOffset": 47527,
+      "byteOffset": 47548,
       "line": 856,
       "slotLine": 856,
       "column": 45,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (typeof fetchRange === 'function') throw error //#FSP:0B9A7"
+      "source": "if (typeof fetchRange === 'function') throw error //#FSP:0B9BC"
     },
-    "C0BA17": {
+    "C0BA2C": {
       "file": "lib/compact-container.js",
-      "byteOffset": 47639,
+      "byteOffset": 47660,
       "line": 857,
       "slotLine": 857,
       "column": 88,
       "function": "readAt",
       "kind": "throw",
-      "source": "if (typeof fetch !== 'function' || typeof active.materializeFrom !== 'function') throw error //#FSP:0BA17"
+      "source": "if (typeof fetch !== 'function' || typeof active.materializeFrom !== 'function') throw error //#FSP:0BA2C"
     },
-    "C0BAE3": {
+    "C0BAF8": {
       "file": "lib/compact-container.js",
-      "byteOffset": 47843,
+      "byteOffset": 47864,
       "line": 861,
       "slotLine": 861,
       "column": 9,
       "function": "readAt",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:0BAE3"
+      "source": "throw new Error( //#FSP:0BAF8"
     },
-    "C0DDF6": {
+    "C0DE0B": {
       "file": "lib/compact-container.js",
-      "byteOffset": 56822,
+      "byteOffset": 56843,
       "line": 1026,
       "slotLine": 1026,
       "column": 7,
       "function": "settle",
       "kind": "throw",
-      "source": "throw error //#FSP:0DDF6"
+      "source": "throw error //#FSP:0DE0B"
     },
-    "C14D6E": {
+    "C14D83": {
       "file": "lib/compact-container.js",
-      "byteOffset": 85358,
+      "byteOffset": 85379,
       "line": 1575,
       "slotLine": 1575,
       "column": 9,
       "function": "scheduleRest",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:14D6E"
+      "source": "diag( //#FSP:14D83"
     },
-    "C19663": {
+    "C19835": {
       "file": "lib/compact-container.js",
-      "byteOffset": 104035,
-      "line": 1924,
-      "slotLine": 1924,
+      "byteOffset": 104501,
+      "line": 1928,
+      "slotLine": 1928,
       "column": 7,
       "function": "pinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:19663"
+      "source": "throw new TypeError(\"pinSeqs expects an iterable of integer seqs\") //#FSP:19835"
     },
-    "C19E2E": {
+    "C1A000": {
       "file": "lib/compact-container.js",
-      "byteOffset": 106030,
-      "line": 1976,
-      "slotLine": 1976,
+      "byteOffset": 106496,
+      "line": 1980,
+      "slotLine": 1980,
       "column": 7,
       "function": "unpinSeqs",
       "kind": "throw",
-      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:19E2E"
+      "source": "throw new TypeError(\"unpinSeqs expects an iterable of integer seqs\") //#FSP:1A000"
     },
-    "C1CDBD": {
+    "C1CF8F": {
       "file": "lib/compact-container.js",
-      "byteOffset": 118205,
-      "line": 2250,
-      "slotLine": 2250,
+      "byteOffset": 118671,
+      "line": 2254,
+      "slotLine": 2254,
       "column": 45,
       "function": "reduce",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1CDBD"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1CF8F"
     },
-    "C1CF5E": {
+    "C1D130": {
       "file": "lib/compact-container.js",
-      "byteOffset": 118622,
-      "line": 2258,
-      "slotLine": 2258,
+      "byteOffset": 119088,
+      "line": 2262,
+      "slotLine": 2262,
       "column": 45,
       "function": "reduceRight",
       "kind": "throw",
-      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1CF5E"
+      "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1D130"
     },
-    "C1DB31": {
+    "C1DD03": {
       "file": "lib/compact-container.js",
-      "byteOffset": 121649,
-      "line": 2322,
-      "slotLine": 2322,
+      "byteOffset": 122115,
+      "line": 2326,
+      "slotLine": 2326,
       "column": 9,
       "function": "join",
       "kind": "throw",
-      "source": "throw new TypeError('Cannot convert a Symbol value to a string') //#FSP:1DB31"
+      "source": "throw new TypeError('Cannot convert a Symbol value to a string') //#FSP:1DD03"
     },
     "CA02672": {
       "file": "lib/catalog-fast.js",
@@ -10430,8 +10430,8 @@
       "count": 3,
       "sites": [
         "lib/compact-container.js:500",
-        "lib/compact-container.js:1846",
-        "lib/compact-container.js:1858"
+        "lib/compact-container.js:1850",
+        "lib/compact-container.js:1862"
       ]
     },
     "SFP-COMPACT-DECOMPACT-REQUESTED": {
@@ -10467,8 +10467,8 @@
         "lib/compact-container.js:730",
         "lib/compact-container.js:750",
         "lib/compact-container.js:952",
-        "lib/compact-container.js:2084",
-        "lib/compact-container.js:2089"
+        "lib/compact-container.js:2088",
+        "lib/compact-container.js:2093"
       ]
     },
     "SFP-COMPACT-MODE-UPGRADED": {
@@ -10505,7 +10505,7 @@
         "index.js:5149",
         "lib/compact-container.js:116",
         "lib/compact-container.js:453",
-        "lib/compact-container.js:2087",
+        "lib/compact-container.js:2091",
         "lib/write-guard.js:134",
         "lib/write-guard.js:3227"
       ]
@@ -10524,7 +10524,7 @@
         "lib/compact-container.js:122",
         "lib/compact-container.js:494",
         "lib/compact-container.js:1727",
-        "lib/compact-container.js:1824",
+        "lib/compact-container.js:1828",
         "lib/windowed-log.js:7872",
         "lib/windowed-log.js:8047",
         "lib/windowed-log.js:8050"
@@ -10576,7 +10576,7 @@
       "sites": [
         "lib/compact-container.js:124",
         "lib/compact-container.js:510",
-        "lib/compact-container.js:2007"
+        "lib/compact-container.js:2011"
       ]
     },
     "SFP-COMPACT-TIME-INVALID": {
@@ -10961,7 +10961,7 @@
       "declared": false,
       "count": 1,
       "sites": [
-        "lib/compact-container.js:1940"
+        "lib/compact-container.js:1944"
       ]
     },
     "SFP-KEEP-EVENTS-PINNED-ONLY": {
@@ -12090,7 +12090,7 @@
       "declared": false,
       "count": 10,
       "sites": [
-        "lib/compact-container.js:2376",
+        "lib/compact-container.js:2391",
         "lib/windowed-log.js:3279",
         "lib/windowed-log.js:3669",
         "lib/windowed-log.js:3715",
