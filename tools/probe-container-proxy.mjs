@@ -18,6 +18,24 @@ const container = createHybridContainer({
   prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {},
 })
 
+// 0) 枚举不物化正文；spread/JSON 显式读取
+{
+  const beforeReads = container.compactStats.reads
+  const keys = Object.keys(container)
+  const afterKeys = container.compactStats.reads
+  const forIn = []
+  for (const key in container) forIn.push(key)
+  const afterForIn = container.compactStats.reads
+  const spread = { ...container }
+  const afterSpread = container.compactStats.reads
+  check('Object.keys 返回索引且不 readAt', [keys, afterKeys - beforeReads], [['0','1','2','3','4'], 0])
+  check('for...in 不 readAt', [forIn, afterForIn - afterKeys], [['0','1','2','3','4'], 0])
+  check('spread 显式逐条读取（size 条）', [Object.keys(spread).length, afterSpread - afterForIn], [5, 5])
+  const beforeDesc = container.compactStats.reads
+  const desc = Object.getOwnPropertyDescriptor(container, '0')
+  check('索引描述符不 readAt（value 可为 undefined）', [desc.value, desc.enumerable, container.compactStats.reads - beforeDesc], [undefined, true, 0])
+}
+
 // 1) canonical array index only
 check('canonical [1] 读取 seq1', container[1]?.seq, 1)
 check('前导零 [01] 不当索引', container['01'], undefined)
@@ -35,8 +53,12 @@ check('2^32-2 是索引（越界返回 undefined）', container[String(2 ** 32 -
 check('2^32-1 不是数组索引', ['4294967295' in container, container['4294967295']], [false, undefined])
 check('delete 非索引 [01] 成功且不删槽位1', [Reflect.deleteProperty(container, '01'), container[1]?.seq], [true, 1])
 check('delete 后 [01] 不再存在', '01' in container, false)
-check('delete canonical [1] 显式失败', Reflect.deleteProperty(container, '1'), false)
-check('delete 后 [1] 仍存在', container[1]?.seq, 1)
+check('delete canonical [1] 安全 no-op 返回 true', Reflect.deleteProperty(container, '1'), true)
+check('delete 后 [1] 仍存在（无洞）', container[1]?.seq, 1)
+let deleteThrew = false
+try { delete container[1] } catch { deleteThrew = true }
+check('strict delete 索引不抛 trap TypeError', deleteThrew, false)
+check('delete no-op 计数可见', container.compactStats.deleteIndexNoop >= 1, true)
 
 // 2) compactStats 深拷贝
 {
@@ -76,6 +98,17 @@ check('includes NaN 不误伤（容器内无 NaN）', container.includes(NaN), f
   const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
   check('JSON.stringify 按数组内容序列化', JSON.stringify(c), JSON.stringify([ev(0), ev(1), ev(2), ev(3), ev(4)]))
   check('Object.keys 包含全部索引且不含 length', Object.keys(c), ['0','1','2','3','4'])
+}
+
+// 2c) 长度截断进入 prefix：逻辑隐藏、可恢复、不抛
+{
+  const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
+  c.length = 1
+  check('length 截断进 prefix 不抛且长度=1', [c.length, c[0]?.seq, c[1]], [1, 0, undefined])
+  c.length = 5
+  check('length 恢复物理长度后前缀可读', [c.length, c[1]?.seq, c[4]?.seq], [5, 1, 4])
+  c.length = 2
+  check('prefix 截断后末尾追加推进逻辑长度', [Reflect.set(c, '2', ev(2)), c.length, c[2]?.seq], [true, 3, 2])
 }
 
 // 3) 旧项现状
