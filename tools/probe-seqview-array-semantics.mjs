@@ -87,7 +87,11 @@ for (const [label, make] of IMPLS) {
   const before = seqs(view.slice(0))
   ok(label + ' pop() === undefined', view.pop(), undefined)
   ok(label + ' shift() === undefined', view.shift(), undefined)
-  ok(label + ' splice() === []', seqs(view.splice(1, 2)), [])
+  // **语义变更（2026-12-17，fix/seqview-args）**：原生 splice 即使不改数组也返回被删除元素；
+  // 旧断言要求 `[]`，把"只读 ⇒ 什么都没删"这个 bug 写死了。现按原生语义校验返回值，
+  // 同时校验视图**本身**没有变化（只读边界仍成立）。
+  ok(label + ' splice(1,2) returns removed elems', seqs(view.splice(1, 2)), [1, 2])
+  ok(label + ' splice(1,undefined) returns [] (0 deleted)', seqs(view.splice(1, undefined)), [])
   ok(label + ' fill() returns view', view.fill(9), view)
   ok(label + ' sort() returns view', view.sort(), view)
   ok(label + ' copyWithin() returns view', view.copyWithin(0, 1), view)
