@@ -57,6 +57,7 @@ const HOST_ROOT = pathToFileURL(process.env.DSH_HOST_MODULES
   ?? join(process.env.LOCALAPPDATA ?? join(USER_HOME, 'AppData', 'Local'),
     'Programs', 'DeepSeek Harness', 'resources', 'app', 'dsh', 'node_modules', '@deepseek-ai')).href
 const HOST_SESSION = `${HOST_ROOT}/dsh-session/lib/index.js`
+const HOST_STORE = `${HOST_ROOT}/dsh-session-store/lib/index.js`
 const HOST_SURFACE = `${HOST_ROOT}/dsh-session/lib/types/surface.js`
 const HOST_TITLE = `${HOST_ROOT}/dsh-session-title/lib/index.js`
 
@@ -487,7 +488,7 @@ async function probe(prefix, host, surfaceHost, titleHost) {
 
   check('SurfaceManager 增量 fold（含 === 同一性）', () => {
     const { SurfaceManager } = surfaceHost
-    if (SurfaceManager === undefined) throw new Error('宿主 surface 子路径没有导出 SurfaceManager')
+    if (SurfaceManager === undefined) return 'SKIP SurfaceManager-not-exported（rc3 capability；不是插件失败）'
     const manager = new SurfaceManager(view, 0, [])
     const nodes = manager.nodes
     const expected = host.foldSurface([...baseline], []).nodes
@@ -660,7 +661,14 @@ async function main() {
   const prefixes = process.argv.slice(2)
   if (prefixes.length === 0) prefixes.push('c6fe563f')
 
-  const host = await import(HOST_SESSION)
+  let host = await import(HOST_SESSION)
+// rc3: foldSurface 已迁到 dsh-session-store；capability 探测，不假定旧导出。
+if (typeof host.foldSurface !== 'function') {
+  try {
+    const storeMod = await import(HOST_STORE)
+    if (typeof storeMod.foldSurface === 'function') host = { ...host, foldSurface: storeMod.foldSurface }
+  } catch { /* capability probe only */ }
+}
   const surfaceHost = await import(HOST_SURFACE)
   const titleHost = await import(HOST_TITLE)
 

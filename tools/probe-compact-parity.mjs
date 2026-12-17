@@ -192,6 +192,8 @@ function arrayDiff(name, a, b) {
 const cordis = await import(`${HOST_URL}cordis/lib/index.js`)
 const backend = await import(`${HOST_URL}dsh-session-persistence-jsonl/lib/index.js`)
 const S = await import(`${HOST_URL}dsh-session/lib/index.js`)
+const SStore = await import(`${HOST_URL}dsh-session-store/lib/index.js`)
+const SessionStore = S.SessionStore ?? SStore.SessionStore
 const windowedLog = await import(`${LIB_URL}windowed-log.js`)
 const rangeReader = await import(`${LIB_URL}range-reader.js`)
 const slim = await import(`${LIB_URL}slim-events.js`)
@@ -380,7 +382,7 @@ const TMP_ROOT = mkdtempSync(join(tmpdir(), 'fp-parity-'))
 const ctx = new cordis.Context()
 await backend.apply(ctx, { root: TMP_ROOT, listConcurrency: 2 })
 const persistence = ctx.get('sessionPersistence')
-const store = new S.SessionStore(ctx)
+const store = new SessionStore(ctx)
 
 /** 会话头（三态共用，`createdAt` 固定 → header 才能逐字节比）。 */
 const META = { version: 4, id: SESSION_ID, createdAt: FIXED_TIME, cwd: FIXED_CWD, isSeeded: false }
