@@ -85,15 +85,15 @@ const handle = sfMod.installQueryFastPath({
 })
 await new Promise((r) => setTimeout(r, 100))
 
-// 触发 N 次 readSession（memo 命中路径）
+// 触发 N 次 readSession（memo 命中路径）。
+// 注意：memo 现在有**字节预算**（4MB）+ 超大会话跳过完整 events，因此不可能把 8×2000 条
+// 全部缓存；要触发命中必须在**同一条仍被缓存时**立即重复读，而不是整轮读完再重读。
 const afterInstall = measure() - base
 const t0 = Date.now()
 for (let s = 0; s < SESSIONS; s += 1) {
-  try { await sessionQuery.readSession('memo-s' + s) } catch (e) { diags.push('ERR:' + e.message.slice(0, 80)) }
-}
-// 再打一轮（命中 memo）
-for (let s = 0; s < SESSIONS; s += 1) {
-  try { await sessionQuery.readSession('memo-s' + s) } catch (e) { diags.push('ERR2:' + e.message.slice(0, 80)) }
+  const id = 'memo-s' + s
+  try { await sessionQuery.readSession(id) } catch (e) { diags.push('ERR:' + e.message.slice(0, 80)) }
+  try { await sessionQuery.readSession(id) } catch (e) { diags.push('ERR2:' + e.message.slice(0, 80)) }
 }
 const ms = Date.now() - t0
 const afterCalls = measure() - base
@@ -119,7 +119,15 @@ const chk = (label, actual, expected) => {
   const ok = JSON.stringify(actual) === JSON.stringify(expected)
   assertions.push((ok ? 'PASS ' : 'FAIL ') + label + (ok ? '' : ' expected=' + JSON.stringify(expected) + ' actual=' + JSON.stringify(actual)))
 }
-chk('memo 命中路径确实发生（memoHitLines>0）', memoHits > 0, true)
+const memoSnap = sfMod.readSessionRepairMemoSnapshot()
+const hugeSkipExpected = N > memoSnap.limits.maxCachedEvents
+if (hugeSkipExpected) {
+  // 超大会话按设计不缓存完整 repaired.events（只留 handledSeqs）：命中数应为 0，且 hugeSkips 可见。
+  chk('超大会话按预算跳过完整 events（memoHitLines=0）', memoHits, 0)
+  chk('超大跳过计数可见', memoSnap.hugeSkips > 0, true)
+} else {
+  chk('memo 命中路径确实发生（memoHitLines>0）', memoHits > 0, true)
+}
 chk('每条会话占用 >= 事件本体（不可能是空 memo）', (afterCalls / SESSIONS) > 0, true)
 // 上限：cap=8 时 16 个会话的稳态必须与 8 个接近（淘汰生效）
 assertions.push('#INFO steady=' + MB(afterCalls) + 'MB perSession=' + Number(((afterCalls / SESSIONS) / 1024).toFixed(1)) + 'KB')
