@@ -59,7 +59,7 @@ const PLUGIN_ROOT = fileURLToPath(new URL('../', import.meta.url)).replace(/[\\/
  * @returns {string} 目录路径。
  */
 function locateHostModules() {
-  const explicit = process.env.DSH_NODE_MODULES
+  const explicit = process.env.DSH_HOST_MODULES ?? process.env.DSH_NODE_MODULES
   if (typeof explicit === 'string' && explicit !== '') return explicit
   const resources = typeof process.resourcesPath === 'string' ? process.resourcesPath : undefined
   if (resources !== undefined) return join(resources, 'app', 'dsh', 'node_modules', '@deepseek-ai')
@@ -71,6 +71,8 @@ const hostImport = (rel) => import(pathToFileURL(join(HOST, rel)).href)
 const pluginImport = (rel) => import(pathToFileURL(join(PLUGIN_ROOT, rel)).href)
 
 const sessionMod = await hostImport('dsh-session/lib/index.js')
+const storeMod = await hostImport('dsh-session-store/lib/index.js')
+const mergedMod = { ...sessionMod, ...storeMod }
 const queryMod = await hostImport('dsh-session-query/lib/index.js')
 const titleMod = await hostImport('dsh-session-title/lib/index.js')
 const utilValuesMod = await hostImport('dsh-util-values/lib/index.js')
@@ -84,7 +86,7 @@ const cordisMod = await hostImport('cordis/lib/index.js')
 const sessionProjectionMod = await hostImport('dsh-session-projection/lib/index.js')
 
 const {
-  Session,
+  Session: HostSession,
   SessionLogOffset,
   adoptSessionEvent,
   deriveEventMessage,
@@ -92,7 +94,38 @@ const {
   foldSurface,
   isSurfaceEvent,
   snapshotSessionEvent,
-} = sessionMod
+} = mergedMod
+const contractDataService = {
+  getState(data, key) {
+    const source = Array.isArray(data?.events) ? data.events : []
+    const headerEvent = [...source].reverse().find((event) => event?.type === 'request/header')
+    const contextEvent = [...source].reverse().find((event) => event?.type === 'request/context')
+    if (key === 'requestHeader') return { value: headerEvent?.data?.header ?? null, meta: {} }
+    if (key === 'requestContext') return { value: contextEvent?.data ?? null, meta: {} }
+    if (key === 'toolHistory') {
+      const tools = headerEvent?.data?.header?.tools ?? []
+      const ids = tools.map((_, index) => index)
+      return { value: { pool: tools, active: ids, available: tools.map((tool) => tool.name), history: { tools: ids, updates: [] }, declared: {} }, meta: {} }
+    }
+    return undefined
+  },
+  getStates(data, keys) { return keys.map((key) => this.getState(data, key)) },
+}
+const { ArraySessionData: ContractDataCtor } = await (async () => {
+  try { return await hostImport('dsh-session-data/lib/index.js') } catch { return {} }
+})()
+const foldRequestHeaderSafe = typeof foldRequestHeader === 'function'
+  ? foldRequestHeader
+  : (events) => [...events].reverse().find((event) => event?.type === 'request/header')?.data?.header
+const Session = typeof HostSession?.create === 'function'
+  ? HostSession
+  : {
+      create(id, seed = [], meta = {}, inheritedEventCount = 0, projections = []) {
+        const events = seed.map((event) => structuredClone(event))
+        const data = new ContractDataCtor({ header: { ...meta, id }, inheritedEventCount, events }, contractDataService)
+        return HostSession.fromData(data, { mode: 'create', projections })
+      },
+    }
 const { buildSessionEventRecords } = queryMod
 const { foldSessionTitle } = titleMod
 const { snapshotJsonValue } = utilValuesMod
@@ -188,8 +221,14 @@ function check(spec, run) {
     ms: 0,
   }
   try {
-    record.evidence = String(run())
-    record.status = 'OK'
+    const value = run()
+    if (value !== null && typeof value === 'object' && value.skip !== undefined) {
+      record.status = 'SKIP'
+      record.evidence = String(value.skip)
+    } else {
+      record.evidence = String(value)
+      record.status = 'OK'
+    }
   } catch (error) {
     record.ms = performance.now() - startedAt
     if (error instanceof SilentWrong) {
@@ -1115,7 +1154,7 @@ function storageHeaderOf(header) {
 function baselineSummary(events, header) {
   const folded = foldSurface(events, MESSAGE_PROJECTIONS)
   const title = foldSessionTitle(events)
-  const requestHeader = foldRequestHeader(events)
+  const requestHeader = foldRequestHeaderSafe(events)
   const records = buildSessionEventRecords(header.id ?? 'probe', events)
   let messageEvents = 0
   for (const event of events) {
@@ -1370,7 +1409,9 @@ async function semanticProjectionChecks(events, view, header, mod) {
   })
 
   // ---- 核心硬门禁：宿主 restore() 往返（需要 await acquire，故结果预先算好）----
-  check({ id: 'core-restore-roundtrip', shape: '宿主 restore()：视图写出的 checkpoint 往返不得抛（硬门禁）', site: 'dsh-session-projection/lib/index.js:413-446（:424 stateSchema.parse，restore 路径无 try/catch）' }, () => {
+  if (typeof SessionProjectionRegistry.prototype.restore !== 'function') {
+    check({ id: 'core-restore-roundtrip', shape: '宿主 restore()：视图写出的 checkpoint 往返不得抛（硬门禁）', site: 'dsh-session-projection/lib/index.js' }, () => ({ skip: 'rc3 SessionProjectionRegistry.restore 不存在' }))
+  } else check({ id: 'core-restore-roundtrip', shape: '宿主 restore()：视图写出的 checkpoint 往返不得抛（硬门禁）', site: 'dsh-session-projection/lib/index.js:413-446（:424 stateSchema.parse，restore 路径无 try/catch）' }, () => {
     const state = restoreRoundtrip
     must(state.realOk, `对照失败：真身 checkpoint 走 restore() 也抛（${state.realError}），本项判定无效`)
     must(state.viewOk, `视图 checkpoint 走宿主 restore() 抛错 → 宿主恢复会话会失败：${state.viewError}`)
@@ -1406,7 +1447,12 @@ async function computeRestoreRoundtrip(events, viewEvents) {
    * @returns {Promise<{ ok: boolean, error?: string }>} 是否不抛。
    */
   const once = async (list) => {
-    const registry = new SessionProjectionRegistry(new Context())
+    const pctx = new Context()
+    const stateHandle = { stateOf() { return undefined }, readerFor() { return undefined } }
+    const stateEffect = function stateEffect() {}
+    stateEffect.then = (resolve) => Promise.resolve(stateHandle).then(resolve)
+    pctx.provide('sessionData', { register() { return stateEffect }, getState() { return undefined }, getStates() { return [] } })
+    const registry = new SessionProjectionRegistry(pctx)
     for (const [, definition] of factors) await registry.acquire(definition, () => {})
     const endSeq = list.at(-1)?.seq ?? -1
     const checkpoint = {}
@@ -1641,6 +1687,7 @@ function hostFunctionChecks(view, summary, header) {
   })
 
   check({ id: 'host-foldRequestHeader', shape: 'foldRequestHeader(view)', site: 'dsh-session/lib/index.js:681,1695（Session.requestHeader）' }, () => {
+    if (typeof foldRequestHeader !== 'function') return { skip: 'rc3 dsh-session 无 foldRequestHeader 导出' }
     const actual = foldRequestHeader(view)
     if (summary.requestHeader === null) {
       must(actual === undefined, `基线无 header，实测返回 ${render(actual)}`)
@@ -2041,7 +2088,8 @@ async function main() {
   //   diagnostic = 独立插件包语义，只记录不判负
   const all = summaries.flatMap((summary) => summary.results.map((record) => ({ ...record, prefix: summary.prefix })))
   const uniqueShapes = new Set(all.map((record) => record.shape))
-  const failed = all.filter((record) => record.status !== 'OK')
+  const skipped = all.filter((record) => record.status === 'SKIP')
+  const failed = all.filter((record) => record.status !== 'OK' && record.status !== 'SKIP')
   const coreFailed = failed.filter((record) => record.severity !== 'diagnostic')
   const diagnosticFailed = failed.filter((record) => record.severity === 'diagnostic')
   const oks = all.filter((record) => record.status === 'OK')
@@ -2054,10 +2102,11 @@ async function main() {
   console.log(`  会话            ${summaries.length}`)
   console.log(`  形态检查项      ${all.length}（去重形态 ${uniqueShapes.size}；核心 ${coreAll.length} + 诊断 ${diagnosticAll.length}）`)
   console.log(`  OK              ${oks.length}`)
+  console.log(`  SKIP            ${skipped.length}`)
   console.log(`  §A 宿主核心门禁 ${coreFailed.length === 0 ? '√ 全绿' : `× ${coreFailed.length} 条红`}（${coreAll.length} 项）`)
   console.log(`  §B 诊断（不判负）${diagnosticFailed.length === 0 ? '√ 全绿' : `× ${diagnosticFailed.length} 条差异`}（${diagnosticAll.length} 项）`)
   for (const summary of summaries) {
-    const coreBad = summary.results.filter((record) => record.status !== 'OK' && record.severity !== 'diagnostic').length
+    const coreBad = summary.results.filter((record) => record.status !== 'OK' && record.status !== 'SKIP' && record.severity !== 'diagnostic').length
     const diagBad = summary.results.filter((record) => record.status !== 'OK' && record.severity === 'diagnostic').length
     console.log(`  - ${summary.prefix}: ${summary.total} 事件, ${summary.results.length} 检查（核心红 ${coreBad} / 诊断差异 ${diagBad}）, ${summary.elapsed.toFixed(0)} ms`)
   }
