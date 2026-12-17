@@ -84,7 +84,13 @@ const msg = (i) => ({ id: `m-${i}`, role: 'assistant', source: model, content: [
   const log = CompactLog.fromEvents(events)
   // L4：非整数 seq
   check('⑤ L4 materialize(1.5) → undefined', log.materialize(1.5) === undefined, String(log.materialize(1.5)))
-  check('⑤ L4 view.at(1.5) → undefined', log.asView().at(1.5) === undefined, String(log.asView().at(1.5)))
+  // **语义变更（2026-12-17，fix/seqview-asview）**：`Array.prototype.at` 走
+// ToIntegerOrInfinity，`at(1.5)` → 元素 1（旧断言按「非整数即 undefined」写死，与原生不符）。
+// `materialize(1.5)` 保持 undefined 不变（那是内部下标契约，不是 Array 语义）。
+check('⑤ L4 view.at(1.5) → 元素 1（Array.at 语义）', log.asView().at(1.5)?.seq === 1, String(log.asView().at(1.5)?.seq))
+check('⑤ L4 view.at("1") → 元素 1（ToNumber 强制）', log.asView().at('1')?.seq === 1, String(log.asView().at('1')?.seq))
+check('⑤ L4 view.at(NaN) → 元素 0（NaN→0）', log.asView().at(NaN)?.seq === 0, String(log.asView().at(NaN)?.seq))
+check('⑤ L4 view.at(-0.5) → 元素 0', log.asView().at(-0.5)?.seq === 0, String(log.asView().at(-0.5)?.seq))
   // L10：稠密 seq 断言
   let denseThrew = false
   try { CompactLog.fromEvents([{ type: 'step/start', seq: 5, time: 1, data: {} }]) } catch (e) { denseThrew = String(e?.code).includes('SEQ-NOT-DENSE') }
