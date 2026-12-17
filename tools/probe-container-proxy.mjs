@@ -26,11 +26,11 @@ check('非整数串 [1.0] 不当索引', container['1.0'], undefined)
 check('canonical in 为 true', '1' in container, true)
 check('前导零 in 为 false', '01' in container, false)
 check('非整数 in 为 false', '1.0' in container, false)
-check('ownKeys 只暴露 length', Object.keys(container), [])
+check('ownKeys 初始暴露 0..4 索引（length 非枚举）', Object.keys(container), ['0','1','2','3','4'])
 check('getOwnPropertyDescriptor(01) undefined', Object.getOwnPropertyDescriptor(container, '01'), undefined)
 check('Reflect.set [01] 作为普通属性写入', Reflect.set(container, '01', { hacked: true }), true)
 check('[01] 可读回，且没有写槽位1', [container['01']?.hacked, container[1]?.seq], [true, 1])
-check('[01] 自己成为普通自有属性', ['01' in container, Object.keys(container)], [true, ['01']])
+check('[01] 自己成为普通自有属性', ['01' in container, Object.keys(container).includes('01')], [true, true])
 check('2^32-2 是索引（越界返回 undefined）', container[String(2 ** 32 - 2)], undefined)
 check('2^32-1 不是数组索引', ['4294967295' in container, container['4294967295']], [false, undefined])
 check('delete 非索引 [01] 成功且不删槽位1', [Reflect.deleteProperty(container, '01'), container[1]?.seq], [true, 1])
@@ -52,6 +52,30 @@ check('delete 后 [1] 仍存在', container[1]?.seq, 1)
   check('compactStats evictedByType 深拷贝不污染内部', after.evictedByType.hack, undefined)
   check('compactStats realAtByState 深拷贝不污染内部', after.realAtByState.real, beforeReal)
   check('compactStats 内部 evictedByType 仅原键', Object.keys(after.evictedByType).length, beforeEvictKeys)
+}
+
+// 2b) includes SameValueZero / 写契约 / 序列化
+check('includes 命中已有事件', container.includes(container[2]), true)
+check('includes 未命中普通对象', container.includes({}), false)
+check('includes NaN 不误伤（容器内无 NaN）', container.includes(NaN), false)
+{
+  const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
+  check('set 追加位 c[5]=event 扩容成功', [Reflect.set(c, '5', ev(5)), c.length, c[5]?.seq], [true, 6, 5])
+  let sparseError
+  try { Reflect.set(c, '9', ev(9)) } catch (error) { sparseError = error }
+  check('set 空洞位 c[9] 明确 RangeError（非 trap falsish）', [sparseError?.constructor?.name, /sparse index/u.test(String(sparseError?.message))], ['RangeError', true])
+  check('defineProperty 普通字符串键可用', [Reflect.defineProperty(c, 'meta', { value: 1, configurable: true, writable: true, enumerable: true }), c.meta], [true, 1])
+  check('defineProperty Symbol 键可用', (() => { const sym = Symbol('s'); return [Reflect.defineProperty(c, sym, { value: 2, configurable: true }), c[sym]] })(), [true, 2])
+  check('普通 Symbol 赋值可用', (() => { const sym = Symbol('t'); c[sym] = 3; return c[sym] })(), 3)
+  check('length 截断到 tail 内成功', [Reflect.set(c, 'length', 3), c.length], [true, 3])
+  let lengthError
+  try { Reflect.set(c, 'length', 3) ; Reflect.set(c, 'length', 7) } catch (error) { lengthError = error }
+  check('length 扩容明确 RangeError', [lengthError?.constructor?.name, /sparse length expansion/u.test(String(lengthError?.message))], ['RangeError', true])
+}
+{
+  const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
+  check('JSON.stringify 按数组内容序列化', JSON.stringify(c), JSON.stringify([ev(0), ev(1), ev(2), ev(3), ev(4)]))
+  check('Object.keys 包含全部索引且不含 length', Object.keys(c), ['0','1','2','3','4'])
 }
 
 // 3) 旧项现状
