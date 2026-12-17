@@ -124,8 +124,8 @@
       "sha256": "470e5ce1c01381c6d8cf2e647e82d8451f42b82b7721d7b8104b6c9749ca6e1c"
     },
     "lib/title-fast.js": {
-      "bytes": 19732,
-      "sha256": "62855db323c43008d563ca172b49e951081bdd841925f309d3081755b36c0e32"
+      "bytes": 22948,
+      "sha256": "9a1be2ac759b79e7ea34177e182cff45030077bb15e9290e5c45efeb976e745d"
     },
     "lib/utils.js": {
       "bytes": 8607,
@@ -6905,69 +6905,79 @@
       "kind": "throw",
       "source": "throw error //#FSP:08696"
     },
-    "TI00DAF": {
+    "TI01858": {
       "file": "lib/title-fast.js",
-      "byteOffset": 3503,
-      "line": 79,
-      "slotLine": 79,
+      "byteOffset": 6232,
+      "line": 149,
+      "slotLine": 149,
       "column": 5,
       "function": "copySource",
       "kind": "throw",
-      "source": "throw new TypeError('title source is not an object') //#FSP:00DAF"
+      "source": "throw new TypeError('title source is not an object') //#FSP:01858"
     },
-    "TI00F31": {
+    "TI019DA": {
       "file": "lib/title-fast.js",
-      "byteOffset": 3889,
-      "line": 90,
-      "slotLine": 90,
+      "byteOffset": 6618,
+      "line": 160,
+      "slotLine": 160,
       "column": 7,
       "function": "copySource",
       "kind": "throw",
-      "source": "throw new TypeError(`unknown title source kind: ${String(source.kind)}`) //#FSP:00F31"
+      "source": "throw new TypeError(`unknown title source kind: ${String(source.kind)}`) //#FSP:019DA"
     },
-    "TI0329E": {
+    "TI03CFA": {
       "file": "lib/title-fast.js",
-      "byteOffset": 12958,
-      "line": 269,
-      "slotLine": 269,
+      "byteOffset": 15610,
+      "line": 338,
+      "slotLine": 338,
       "column": 13,
       "function": "patchService",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`TITLE-FAST-HIT hits=${counters.hits} seq=${String(lookup.snapshot?.eventSeq)} total=${String(session?.log?.length)}`) //#FSP:0329E"
+      "source": "diag(`TITLE-FAST-HIT hits=${counters.hits} seq=${String(lookup.snapshot?.eventSeq)} total=${String(session?.log?.length)}`) //#FSP:03CFA"
     },
-    "TI03421": {
+    "TI03E7D": {
       "file": "lib/title-fast.js",
-      "byteOffset": 13345,
-      "line": 276,
-      "slotLine": 276,
+      "byteOffset": 15997,
+      "line": 345,
+      "slotLine": 345,
       "column": 11,
       "function": "patchService",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`TITLE-FAST-MISS misses=${counters.misses} seq=${String(session?.seq)}`) //#FSP:03421"
+      "source": "diag(`TITLE-FAST-MISS misses=${counters.misses} seq=${String(session?.seq)}`) //#FSP:03E7D"
     },
-    "TI049C2": {
+    "TI04BEE": {
       "file": "lib/title-fast.js",
-      "byteOffset": 18882,
-      "line": 387,
-      "slotLine": 387,
+      "byteOffset": 19438,
+      "line": 411,
+      "slotLine": 411,
+      "column": 11,
+      "function": "release",
+      "kind": "throw",
+      "source": "throw error //#FSP:04BEE"
+    },
+    "TI05652": {
+      "file": "lib/title-fast.js",
+      "byteOffset": 22098,
+      "line": 472,
+      "slotLine": 472,
       "column": 13,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`TITLE-FAST on service=${patchedServiceName}（列存会话按稀疏索引直取最后一条 title）`) //#FSP:049C2"
+      "source": "diag(`TITLE-FAST on service=${patchedServiceName}（列存会话按稀疏索引直取最后一条 title）`) //#FSP:05652"
     },
-    "TI04B2D": {
+    "TI057BD": {
       "file": "lib/title-fast.js",
-      "byteOffset": 19245,
-      "line": 399,
-      "slotLine": 399,
+      "byteOffset": 22461,
+      "line": 484,
+      "slotLine": 484,
       "column": 5,
       "function": "restore",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`TITLE-FAST on service=${patchedServiceName}（列存会话按稀疏索引直取最后一条 title）`) //#FSP:04B2D"
+      "source": "diag(`TITLE-FAST on service=${patchedServiceName}（列存会话按稀疏索引直取最后一条 title）`) //#FSP:057BD"
     },
     "V05097": {
       "file": "lib/compact-view.js",
