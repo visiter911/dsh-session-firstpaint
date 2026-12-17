@@ -64,19 +64,23 @@ function ChannelCallback(c) { for (let i = 0; i < c.length; i += 1) if (c[i] ===
   // 以免把隐藏区间 [2,5) 与新 tail 混成半状态。旧断言「截断后立刻 rebase 成功」与该新保护冲突。
   const c = makeC(3, [ev(3), ev(4)])
   check('2a 初始 length=5', c.length, 5)
+  // 683c6a3 之后：未截断、且总长不放大（3+2=5 == 旧总长 5）的 rebase 是**合法**的。
   const rebaseBefore = codeOf(() => c.rebasePrefix(3, [ev(3), ev(4)]))
-  check('2a2 未截断时 rebase 被拒（总长不放大）', rebaseBefore !== 'NO-THROW', true)
+  check('2a2 未截断且总长不变时 rebase 合法', rebaseBefore, 'NO-THROW')
   c.length = 2
   check('2b 截断到 2', c.length, 2)
   const truncated = codeOf(() => c.rebasePrefix(3, [ev(3), ev(4)]))
   check('2c 截断期 rebase 被显式拒绝（REBASE-TRUNCATED）', truncated, 'SFP-COMPACT-REBASE-TRUNCATED')
   check('2d 拒绝后长度不变（无半状态）', c.length, 2)
   check('2g 拒绝后无 undefined 槽', ChannelCallback(c), true)
-  // 恢复（length 回到原长）后再 rebase 才是合法序列
-  c.length = 5
-  const ok = c.rebasePrefix(3, [ev(3), ev(4)])
-  check('2e 恢复后 rebase 接受', [ok?.prefixEnd, ok?.tailLength], [3, 2])
-  check('2f 恢复后 seq===下标', seqOk(c), true)
+  // 恢复：683c6a3 后「在截断基础上扩回原长」同样被拒（length expansion creates holes），
+  // 所以合法路径是**重建**一个未截断的容器再做 rebase（这正是实现期望的「恢复/重建」）。
+  const fresh = makeC(3, [ev(3), ev(4)])
+  check('2e 重建容器初始 length=5', fresh.length, 5)
+  const ok = fresh.rebasePrefix(3, [ev(3), ev(4)])
+  check('2e2 重建后 rebase 接受', [ok?.prefixEnd, ok?.tailLength], [3, 2])
+  check('2f 重建后 seq===下标', seqOk(fresh), true)
+  check('2f2 截断容器扩长仍被拒', codeOf(() => { c.length = 5 }) !== 'NO-THROW', true)
 }
 
 // ============ 3) 骨架事件 sort/fill/shift/splice 后 isSkeletonEvent 保真 ============
