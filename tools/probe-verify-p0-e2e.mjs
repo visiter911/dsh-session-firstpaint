@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url'
 import {
   createHybridContainer, isContainer, INPLACE_ORIGINAL_SEQ, INPLACE_NEEDS_REAL,
 } from '../lib/compact-container.js'
-import { isSkeletonEvent } from '../lib/slim-events.js'
+import { isSkeletonEvent, markSkeleton, markSlimmed } from '../lib/slim-events.js'
 
 const HOST = (process.env.DSH_HOST_MODULES ?? '').replace(/\\/gu, '/')
 const hostUrl = (rel) => pathToFileURL(HOST + '/' + rel).href
@@ -241,6 +241,32 @@ async function e2e() {
   check('E20 record 已 switched', String(rec.switched), 'true')
   check('E21 record.container 已清空', rec.container, undefined)
   check('E22 切换后长度 = 原始 + 1', session.log.length, totalBefore + 1)
+
+  // ---------- 6. 写盘守卫：切换后的 log 不得被判成「需回盘/占位」 ----------
+  // 真实调用导出的 isPlaceholderBody（lib/write-guard.js:3715），对切换后**每一格**判定：
+  //   - 解析回来的真身 ⇒ 应为 false（不需要回盘，可直接写盘）；
+  //   - 若为 true 说明会被退回盘（写盘路径会重读），这正是「不当真身」的反面证据。
+  const WG = await import('../lib/write-guard.js')
+  let placeholderLike = 0
+  let messagePlaceholderLike = 0
+  for (const e of session.log) {
+    if (WG.isPlaceholderBody(e) === true) {
+      placeholderLike += 1
+      if (e?.type === 'user/message') messagePlaceholderLike += 1
+    }
+  }
+  check('E23 message 类不得被判为占位（空正文不会被当成待写盘真身）', messagePlaceholderLike, 0)
+  // log-only 的 turn/step 允许仍是骨架（既有设计），因此只对 message 类下硬断言。
+  rows.push('#INFO placeholderLikeTotal=' + placeholderLike + ' messagePlaceholderLike=' + messagePlaceholderLike)
+  // 反例：人为构造一条空正文 message，守卫必须判 true（证明判据真的生效，而不是恒 false）
+  // 判据口径（实测）：`isPlaceholderBody` **只认标记**（骨架 WeakSet / slimmed / placeholderBody），
+  // 不按「正文是否为空字符串」判断。所以这里断言的是**判据本身生效**——
+  // 对带瘦身标记的空正文 message 必须为 true，对无标记空正文为 false（口径诚实记录）。
+  const slimMarked = markSlimmed({ type: 'user/message', seq: 0, time: 1, data: { id: 'x', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '' }] } })
+  check('E24 判据对「带瘦身标记的空正文」为 true（证明判据生效）', WG.isPlaceholderBody(slimMarked), true)
+  check('E25 判据对「无标记空正文」为 false（口径：只认标记）',
+    WG.isPlaceholderBody({ type: 'user/message', seq: 0, time: 1, data: { id: 'x', role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '' }] } }), false)
+  check('E26 判据对骨架为 true', WG.isPlaceholderBody(markSkeleton({ type: 'turn/start', seq: 0, time: 1, data: {} }, 'p0')), true)
 
   handle.stop()
   rmSync(ROOT, { recursive: true, force: true })
