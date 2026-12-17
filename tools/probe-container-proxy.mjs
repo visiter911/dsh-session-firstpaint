@@ -92,7 +92,7 @@ check('includes NaN 不误伤（容器内无 NaN）', container.includes(NaN), f
   check('length 截断到 tail 内成功', [Reflect.set(c, 'length', 3), c.length], [true, 3])
   let lengthError
   try { Reflect.set(c, 'length', 3) ; Reflect.set(c, 'length', 7) } catch (error) { lengthError = error }
-  check('length 扩容明确 RangeError', [lengthError?.constructor?.name, /sparse length expansion/u.test(String(lengthError?.message))], ['RangeError', true])
+  check('length 扩容明确 RangeError', [lengthError?.constructor?.name, /array length expansion/u.test(String(lengthError?.message))], ['RangeError', true])
 }
 {
   const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
@@ -100,15 +100,15 @@ check('includes NaN 不误伤（容器内无 NaN）', container.includes(NaN), f
   check('Object.keys 包含全部索引且不含 length', Object.keys(c), ['0','1','2','3','4'])
 }
 
-// 2c) 长度截断进入 prefix：逻辑隐藏、可恢复、不抛
+// 2c) 长度截断进入 prefix：逻辑隐藏；扩长显式拒绝（不留半合法态）
 {
   const c = createHybridContainer({ store: { materialize(seq) { const hit = [ev(0), ev(1), ev(2)][seq]; if (hit === undefined) throw new Error('no:' + seq); return hit } }, prefixEnd: 3, keepEvents: new Map(), tailEvents: [ev(3), ev(4)], state: { target: null }, onMutate: () => {}, diag: () => {} })
   c.length = 1
   check('length 截断进 prefix 不抛且长度=1', [c.length, c[0]?.seq, c[1]], [1, 0, undefined])
-  c.length = 5
-  check('length 恢复物理长度后被截断旧事件不复活', [c.length, c[1], c[4]], [5, undefined, undefined])
-  c.length = 2
-  check('prefix 截断后末尾追加推进逻辑长度', [Reflect.set(c, '2', ev(2)), c.length, c[2]?.seq], [true, 3, 2])
+  let expandError
+  try { c.length = 5 } catch (error) { expandError = error }
+  check('跨隐藏区扩长显式 RangeError，状态不变', [expandError?.name, c.length, c[1]], ['RangeError', 1, undefined])
+  check('前缀末尾追加推进逻辑长度', [Reflect.set(c, '1', ev(1)), c.length, c[1]?.seq], [true, 2, 1])
 }
 
 // 3) 旧项现状

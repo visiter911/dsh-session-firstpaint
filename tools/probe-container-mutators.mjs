@@ -60,9 +60,10 @@ const seqOk = (c) => Array.from({ length: c.length }, (_, i) => c[i]?.seq === i)
   c.length = 3
   c.push(ev(3))
   c.push(ev(4))
-  c.length = 7
-  check('扩回物理长度不复活旧 5/6', [c.length, c[5], c[6]], [7, undefined, undefined])
-  check('重新 push 后 5 才可见', [Reflect.set(c, '5', ev(5)), c[5]?.seq], [true, 5])
+  let expandError
+  try { c.length = 7 } catch (error) { expandError = error }
+  check('跨隐藏区扩长显式拒绝且不复活旧 5/6', [expandError?.name, c.length, c[5], c[6]], ['RangeError', 5, undefined, undefined])
+  check('重新 push 后 5 才可见', [Reflect.set(c, '5', ev(5)), c.length, c[5]?.seq], [true, 6, 5])
 }
 
 // 5) sort 遇到 evicted/不可读前缀：原子失败，不半改

@@ -47,15 +47,12 @@ const make = (prefixEnd = 5) => createHybridContainer({
   check('跨 prefix/tail push 全部可见且连续', [c.length, c[1]?.seq, c[2]?.seq, c[3]?.seq], [4, 1, 2, 3])
 }
 
-// 3) rebase 保留 logicalLength，不静默恢复截断
+// 3) rebase 清除逻辑截断，新 boundary/tail 立即可见
 {
   const c = make(5)
   c.length = 3
   c.rebaseTail(2, [ev(2), ev(3), ev(4)])
-  check('rebase 后仍保留逻辑截断', c.length, 3)
-  check('rebase 后隐藏前缀仍不可见', c[3], undefined)
-  c.length = 5
-  check('扩回物理长度不复活被截断旧事件', [c.length, c[3]], [5, undefined])
+  check('rebase 后新 boundary/tail 可见', [c.length, c[3]?.seq, c[4]?.seq], [5, 3, 4])
 }
 
 // 4) descriptor: 枚举不 readAt，但 get() 能拿到值
