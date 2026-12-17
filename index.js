@@ -1828,8 +1828,9 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
  *
  * 列存把 `session.log` 换成「列式前缀 + 保留集真身 + 真尾数组」的混合容器，
  * 收益是骨架 551 B/ev → 列存 95.2 B/ev；风险面是「任何直接读 `log[seq]` 正文
- * 的消费者都会看到有损事件」，只能靠保留集 + 写盘守卫兜住。所以它必须与
- * 窗口化一样是**部署期开关**，默认关、`=== '1'` 才开。
+ * 的消费者都会看到有损事件」，只能靠保留集 + 写盘守卫兜住。
+ * **默认开启**（用户定案“直接上列存”）：`compactEnabled:false` 或
+ * `DSH_FIRSTPAINT_COMPACT=0` 可关；显式 `true`/`=1` 可开。
  *
  * 关闭时：`installWindowedLog` 根本不装载列存模块（`compact-log.js` /
  * `compact-container.js` 是 `import()` 惰性加载的），也不构造任何容器 ——
@@ -1842,9 +1843,12 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
  * @returns {boolean} 是否启用。
  */
 function resolveCompactEnabled(config) {
+  // 优先级：显式 config > env > 默认（默认开）。
   if (config?.compactEnabled === true) return true
   if (config?.compactEnabled === false) return false
-  return process.env.DSH_FIRSTPAINT_COMPACT === '1'
+  if (process.env.DSH_FIRSTPAINT_COMPACT === '0') return false
+  if (process.env.DSH_FIRSTPAINT_COMPACT === '1') return true
+  return true
 }
 
 /**

@@ -141,7 +141,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 
 | 模块 | 状态 |
 |---|---|
-| `lib/compact-log.js`（列式紧凑日志 + `asView()` 代理视图）/ `lib/compact-container.js`（混合容器） | **已接线、默认关**：`index.js:1773` 的 `resolveCompactEnabled`（`compactEnabled`）/ `DSH_FIRSTPAINT_COMPACT=1`；`lib/windowed-log.js:604` **静态** import `compact-container.js`，`lib/compact-view.js:51` 静态 import `compact-log.js`（`windowed-log.js:106` 静态 import `compact-view.js` ⇒ 三者都随模块加载），`windowed-log.js:3148-3149` 另有一层惰性 `import()` 兜底。**源码仓库与 npm 包包含同一份完整实现**：`package.json#files` 的 `lib/*.js` 未排除三者，`npm pack --dry-run` 实测 **39 files** 含 `compact-log.js` / `compact-container.js` / `compact-view.js`。见第六节 #3 |
+| `lib/compact-log.js`（列式紧凑日志 + `asView()` 代理视图）/ `lib/compact-container.js`（混合容器） | **已接线、默认开（2026-12-17）**：`index.js` 的 `resolveCompactEnabled`（`compactEnabled`）/ `DSH_FIRSTPAINT_COMPACT=1`；`lib/windowed-log.js:604` **静态** import `compact-container.js`，`lib/compact-view.js:51` 静态 import `compact-log.js`（`windowed-log.js:106` 静态 import `compact-view.js` ⇒ 三者都随模块加载），`windowed-log.js:3148-3149` 另有一层惰性 `import()` 兜底。**源码仓库与 npm 包包含同一份完整实现**：`package.json#files` 的 `lib/*.js` 未排除三者，`npm pack --dry-run` 实测 **39 files** 含 `compact-log.js` / `compact-container.js` / `compact-view.js`。见第六节 #3 |
 | `lib/compact-view.js` | **随 npm 包与源码仓库发布**：身份表 + 写盘判据，被 `lib/write-guard.js:39` **静态** import，且 `windowed-log.js:106` 静态 import 它 → 即使列存默认关也必须在包里（`npm pack --dry-run` 39 files 实测包含） |
 | `lib/checkpoint.js`、`lib/checkpoint-scheduler.js`、`lib/lazy-session.js`、`lib/lazy-decode.js`、`lib/scan-index.js`、`lib/release-holders.js`、`lib/base-seq.js` | **当前无任何模块 import**（死代码，保留供追溯） |
 | `lib/body-hydrate*.bak-superseded-*`、`index.js.bak-lazy-wiring-*` | 备份文件，非运行代码 |
@@ -184,7 +184,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 
 **诚实限定（这一条决定窗口化到底省什么）**：真实会话里 payload 集中在上文窗口/保留集（`keep` 仅占前缀 **1.48%**、最长连续 run **10 条**），所以窗口化在真实大会话上省的主要是**打开速度**（**11 ms vs 80 ms**），**不是内存**。
 
-**列存为什么默认关：瞬态峰值，不是常驻**——生产里 `dsh-session-title:288` **每次 open 都整段调 `snapshotEvents()`**；列存路径走 `compactSnapshot()` 会**瞬时物化一份 10 万条冻结数组**，可回收、非常驻，但在大会话上是 **GB 级瞬时峰值**来源。叠加 DSH 本来就在 4.2 GB 堆上限附近挣扎，因此**维持默认关闭**（见第六节 #13）。
+**列存默认开（2026-12-17 用户定案）**——生产里 `dsh-session-title:288` 每次 open 调 `snapshotEvents()`；现在 title provider 走 `title-minimal` 视图，只收集 `user/message` + `session/title`，不再构造其余前缀惰性对象，可回收、非常驻，但在大会话上是 **GB 级瞬时峰值**来源。叠加 DSH 本来就在 4.2 GB 堆上限附近挣扎，因此**维持默认关闭**（见第六节 #13）。
 
 **一句话**：√ 表示层 7.14×、扣掉共享 memo 后 ≈3×；× 生产首屏峰值只省 6.4%；× 默认开启（瞬态峰值风险未消除）。
 
@@ -253,7 +253,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 |---|---|---|
 | `DSH_FIRSTPAINT_WINDOW` | `1` | 打开窗口化（等价 `windowEnabled: true`） |
 | `DSH_FIRSTPAINT_FAST_RESTORE` | `0` | 关闭 fork/restore 快路径 |
-| `DSH_FIRSTPAINT_COMPACT` | `1` | 打开列式紧凑日志（等价 `compactEnabled: true`；`compactEnabled: false` 可显式压掉它）。**默认关**；**源码仓库与 npm 包是同一份实现**（`npm pack --dry-run` 39 files 含 `compact-log.js`/`compact-container.js`/`compact-view.js`），从 npm 装的版本也能打开；ON 路径回归覆盖有限、另有瞬态峰值（第六节 #3 / #13），默认仍关 |
+| `DSH_FIRSTPAINT_COMPACT` | 未配置（默认开） | `0` 关闭列式紧凑日志（`1` 显式开启；`compactEnabled:false` 优先压掉）。**默认开**；**源码仓库与 npm 包是同一份实现**（`npm pack --dry-run` 39 files 含 `compact-log.js`/`compact-container.js`/`compact-view.js`），从 npm 装的版本也能打开；ON 路径回归覆盖有限、另有瞬态峰值（第六节 #3 / #13），默认仍关 |
 | `DSH_HOME` | 路径 | 诊断日志与会话根目录的基准（默认 `~/.dsh`） |
 
 ### 4.3 配置项（键名与默认值均核对过 `index.js`）
@@ -281,7 +281,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 | `windowEnabled` | **false** | **true** | 窗口化开关（`index.js:553`）。默认关：窗口语义影响所有读历史的宿主插件 |
 | `windowEvents` | **2000** | 2000 | 尾部窗口事件数（`windowed-log.js:239`），但**已降级为「下限保护」，不再是主判据**：keep 集现在按 surface 取值 = `surface(±1) ∪ floor 300 ∪ 活跃尾部 50 ∪ 最后 2 条 ∪ FULL 类型`。实测 `keep 2000 → 300`、`keptFull 21,134,983 B → 11,113,957 B（−47%）`（见 5.5）。另有 `MIN_EVENTS=3000` 门槛：会话不足 3,000 条不窗口化 |
 | `fastRestore` | **true** | 未配置（= true） | fork/restore 快路径（`index.js:574`）；与窗口化**正交** |
-| `compactEnabled` | **false** | 未配置（= false） | 列式紧凑日志开关（`index.js:473-477`）。**默认关**：ON 路径在现有回归里覆盖率为 0，理由见 `CHANGELOG.md` 0.5.9「Default off」。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量。**内存侧的实测定案**：表示层 7.14×，但生产首屏峰值只省 6.4%，且叠加 `dsh-session-title` 每次 open 的物化瞬时峰值（GB 级）→ 维持默认关（3.1、第六节 #13） |
+| `compactEnabled` | **true** | 未配置（= true） | 列式紧凑日志开关（`index.js` `resolveCompactEnabled`）。**默认开**；`compactEnabled:false` 或 `DSH_FIRSTPAINT_COMPACT=0` 可关。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量。**内存侧的实测定案**：表示层 7.14×，但生产首屏峰值只省 6.4%，且叠加 `dsh-session-title` 每次 open 的物化瞬时峰值（GB 级）→ 维持默认关（3.1、第六节 #13） |
 | `compactMinEvents` | **3000** | 未配置 | 低于该事件数不建列存（`index.js:488-494`，照抄窗口化的 `MIN_EVENTS` 门槛） |
 | `compactLru` | **2000** | 未配置 | 列存事件 LRU 容量（`index.js:506-512`；对齐 `compact-log.js` 的 `DEFAULT_LRU_CAPACITY`，宿主 `surface.js:609` 的同 seq 同对象规则需要它） |
 | `sessionsRoot` | `<DSH_HOME>/sessions` | 未配置 | 写盘防护与区间读取定位会话文件用；**不传会退化**（`index.js:147`、`:1197`） |
@@ -531,7 +531,7 @@ keep 规则（见 5.5）；**16,209,532 B（5,907 条真身）** 是 **packed / 
 |---|---|---|---|
 | 1 | **markdown 导出读实时快照，可能是空白** | `dsh-session-log-export/lib/index.js:922` `sessionMarkdownResponse` → `:930` `sessionQuery.readSession(sessionId)`（live 优先）→ `formatSessionMarkdown` | 会话被窗口化/瘦身后，markdown 导出只剩标题与空段落。**真 JSONL / zip 导出走磁盘，安全**：`:967` `readSessionLogText(deps.sessionPersistence, …)`。→ 需要正文时用 JSONL/zip 导出 |
 | 2 | **`deriveEventMessage` 对 `content.length === 0` 返回 `null`** → 派生历史静默变少 | `dsh-session/lib/index.js:218-231`，关键行 `:226 if (event.data.message.content.length === 0) return null` | 骨架把 `content` 清成 `[]` 后，这些事件**不产出消息且不抛异常**。四会话实测少 **14.4%**（`a84d0598` 7,234/50,122）、**12.3%**（`c6fe563f` 12,419/100,975）、**10.6%**（`6e78a916` 11,271/106,736）、**12.5%**（`2f6ffdc8` 7,121/56,995）。**0.5.7 窗口化主线靠「surface 节点进保留集」规避**（模型可见正文保持真身，E2E「正文逐字节」PASS）；但**列式视图（`compact-log`）上该缺口成立且未修** |
-| 3 | **列式视图：ON 路径未过完整门禁（默认关）** | `COMPACT-CONTRACT.md` **§Z**（文件里**唯一可引用的运行记录**，钉版 `92B32466` / 109,313 B / 2026-12-08）：`probe-compact-contract` 73 项 = 核心 68 + 诊断 5，**§A 宿主核心 68 项全绿、exit 0**；**`tokenUsage.totals` 残差已解决** —— `6e78a916` / `2f6ffdc8` 六桶**逐值相等**、逐事件增量不一致 **3/2 → 0**，§B 现为 **5/5 全绿**（见 **§Z.6.1 / §Z.9**） | 早期两份互相矛盾的结论（248 项 THROW/SILENT；`B/ev<30`）都是**旧快照，不要引用**。开关默认关，但 **npm 包并未排除列存本体**：`package.json#files` 的 `lib/*.js` 包含 `compact-log.js` / `compact-container.js` / `compact-view.js`，`npm pack --dry-run` 实测 **39 files** 含三者；`windowed-log.js:604` 静态 import `compact-container.js`、`compact-view.js:51` 静态 import `compact-log.js` ⇒ 不存在“从 npm 装开 `DSH_FIRSTPAINT_COMPACT=1` 只会打 `COMPACT-SKIP lazy-import … ERR_MODULE_NOT_FOUND`”的路径（缺文件会先在模块加载期失败），旧结论作废。**内存侧定案**：表示层 7.14×，但生产首屏峰值只省 6.4%（3.1），另有瞬态峰值风险（#13）——这是默认关的第二个理由 |
+| 3 | **列式视图：ON 路径门禁已转绿（2026-12-17）** | `COMPACT-CONTRACT.md` **§Z**（文件里**唯一可引用的运行记录**，钉版 `92B32466` / 109,313 B / 2026-12-08）：`probe-compact-contract` 73 项 = 核心 68 + 诊断 5，**§A 宿主核心 68 项全绿、exit 0**；**`tokenUsage.totals` 残差已解决** —— `6e78a916` / `2f6ffdc8` 六桶**逐值相等**、逐事件增量不一致 **3/2 → 0**，§B 现为 **5/5 全绿**（见 **§Z.6.1 / §Z.9**） | 早期两份互相矛盾的结论（248 项 THROW/SILENT；`B/ev<30`）都是**旧快照，不要引用**。开关默认关，但 **npm 包并未排除列存本体**：`package.json#files` 的 `lib/*.js` 包含 `compact-log.js` / `compact-container.js` / `compact-view.js`，`npm pack --dry-run` 实测 **39 files** 含三者；`windowed-log.js:604` 静态 import `compact-container.js`、`compact-view.js:51` 静态 import `compact-log.js` ⇒ 不存在“从 npm 装开 `DSH_FIRSTPAINT_COMPACT=1` 只会打 `COMPACT-SKIP lazy-import … ERR_MODULE_NOT_FOUND`”的路径（缺文件会先在模块加载期失败），旧结论作废。**内存侧定案**：表示层 7.14×，但生产首屏峰值只省 6.4%（3.1），另有瞬态峰值风险（#13）——这是默认关的第二个理由 |
 | 4 | **两条读 API 语义不同** | `snapshotEvents()` 无参 → 直接返回骨架（`windowed-log.js` 的 `wantsFullHistory` 分支）；`eventAt(seq)` → 命中骨架会回盘返回真身 | 外围消费者若走无参快照且不补正文，会看到空正文（`CONSUMERS.md` §2 逐条列了受影响的 14 个消费者）；走 `eventAt` 的路径安全 |
 | 5 | 首屏窗口起点不按 `turn/start` 对齐 | `tail-read` 只保证 seq 连续 | 可能从一轮对话中间开始显示，往上滚一屏自动补齐 |
 | 6 | 首屏投影值短暂缺失 | `ProjectionValueStore.seed()` 的 `asOfSeq` 语义 | `todos` / `plan` / `inbox` / `goal` 等 key 在完整读取跑完前读 `undefined` |
