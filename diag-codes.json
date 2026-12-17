@@ -12,8 +12,8 @@
       "sha256": "95d4af1e08d27930995721e62d43119549386f4a9b45892e67d8991467f1fa19"
     },
     "lib/compact-container.js": {
-      "bytes": 136971,
-      "sha256": "3ace93cdd7b944fecec6e7d3d4731db9f71be8f93d52fd45c8cfe1c708fb64cc"
+      "bytes": 139316,
+      "sha256": "664ef2c84167c3c97d8ae76a37dc2068b4549a23bbdc39bd997aaa9d00e8f171"
     },
     "lib/compact-log.js": {
       "bytes": 166658,
@@ -252,15 +252,65 @@
       "kind": "throw",
       "source": "if (total === 0 && rest.length === 0) throw new TypeError('Reduce of empty log with no initial value') //#FSP:1D39A"
     },
-    "C1DF6D": {
+    "C1E0B3": {
       "file": "lib/compact-container.js",
-      "byteOffset": 122733,
-      "line": 2344,
-      "slotLine": 2344,
+      "byteOffset": 123059,
+      "line": 2351,
+      "slotLine": 2351,
       "column": 9,
       "function": "join",
       "kind": "throw",
-      "source": "throw new TypeError('Cannot convert a Symbol value to a string') //#FSP:1DF6D"
+      "source": "throw new TypeError('Cannot convert a Symbol value to a string') //#FSP:1E0B3"
+    },
+    "C1EADA": {
+      "file": "lib/compact-container.js",
+      "byteOffset": 125658,
+      "line": 2406,
+      "slotLine": 2406,
+      "column": 7,
+      "function": "setLength",
+      "kind": "throw",
+      "source": "throw new RangeError('compact-container: invalid array length ' + String(nextLength)) //#FSP:1EADA"
+    },
+    "C1EBB0": {
+      "file": "lib/compact-container.js",
+      "byteOffset": 125872,
+      "line": 2411,
+      "slotLine": 2411,
+      "column": 7,
+      "function": "setLength",
+      "kind": "throw",
+      "source": "throw new RangeError('compact-container: sparse length expansion creates holes (unsupported)') //#FSP:1EBB0"
+    },
+    "C1ED08": {
+      "file": "lib/compact-container.js",
+      "byteOffset": 126216,
+      "line": 2421,
+      "slotLine": 2421,
+      "column": 7,
+      "function": "setLength",
+      "kind": "throw",
+      "source": "throw new RangeError('compact-container: cannot truncate into columnar prefix') //#FSP:1ED08"
+    },
+    "C20AEC": {
+      "file": "lib/compact-container.js",
+      "byteOffset": 133868,
+      "line": 2562,
+      "slotLine": 2562,
+      "column": 31,
+      "function": "set",
+      "kind": "throw",
+      "source": "if (index > size()) throw new RangeError('compact-container: sparse index write creates holes (unsupported)') //#FSP:20AEC"
+    },
+    "C20F1C": {
+      "file": "lib/compact-container.js",
+      "byteOffset": 134940,
+      "line": 2582,
+      "slotLine": 2582,
+      "column": 31,
+      "function": "defineProperty",
+      "kind": "throw",
+      "source": "if (index > size()) throw new RangeError('compact-container: sparse index define creates holes (unsupported)') //#FSP:20F1C"
     },
     "CA02672": {
       "file": "lib/catalog-fast.js",
@@ -12133,7 +12183,7 @@
       "declared": false,
       "count": 10,
       "sites": [
-        "lib/compact-container.js:2409",
+        "lib/compact-container.js:2449",
         "lib/windowed-log.js:3279",
         "lib/windowed-log.js:3669",
         "lib/windowed-log.js:3715",
