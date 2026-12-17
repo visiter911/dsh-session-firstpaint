@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.6.0 (2026-12-18)
+
+**发布树**：main `2668e5b`。本节只记 v0.5.9 以来的发布级变化与证据边界；旧版本历史不改。
+
+**证据等级（严格区分）**：
+- **真机已验证** = 真实 DSH 桌面进程 + 真实会话副本上的结果；
+- **宿主模块离线验证** = 在 Node 进程里加载拆包后的 rc3 宿主模块 + 真实 jsonl 后端/真实 Session 数据，但不是 DSH 桌面进程；
+- **离线 probe 通过** = 本仓库探针全绿，不构成真机验收；
+- **未验证** = 没有对应证据。
+
+### 主要变化
+
+| # | 变化 | 证据等级 |
+|---|---|---|
+| 1 | **0.3.0-rc.1 适配**：Session 入口三探、`fromData` 适配、`prepare` 形状、宿主符号 `asar-require`、`readEvents`(async) 接入、`hostSymbols` 注入。 | 历史真机已验证（0.3.0 适配段：`865267e` … `2090738`）；0.6.0 当前树未重新真机验证 |
+| 2 | **columnar compact 默认开**（2026-12-17 用户定案）：`compactEnabled:true` 默认；`compactEnabled:false` 或 `DSH_FIRSTPAINT_COMPACT=0` 可关闭（env 只有精确 `'1'` 才显式开，false 优先）。 | 离线 probe 通过；0.6.0 未在真实 DSH 进程验证 |
+| 3 | **读路径最小交付/红线**：删除块读、20k 次正文读消除、P0 `scanDetail` TDZ / `readEventsV030` / empty-content 三态、`PAYLOAD_SURFACE_UNKNOWN` fail-closed 方向、history-cap / surface-body 按需回盘。 | 部分历史真机已验证（三条 P0 归零、`prepareNodeBodyReads=0`）；0.6.0 当前树未重新真机验证 |
+| 4 | **容器/就地切换/seq/状态机**：`compact-container` canonical 索引、length/隐藏区间、`push/setLength`、原子 `shift/unshift/splice/fill/copyWithin/sort/reverse` 与 `seq=下标` 重绑、P0 in-place 真身来源 `INPLACE_ORIGINAL_SEQ`/`INPLACE_NEEDS_REAL`、`refreshBoundary`/`rebasePrefix` 与截断拒绝/补满后 settle。 | 宿主模块离线验证 + 离线 probe 通过；不是 DSH 桌面进程 |
+| 5 | **P0 写盘真身解析**：in-place target 的裸列存有损事件按 originalSeq 解析；真实 rc3 `SessionData`/`SessionStore.prepare` fixture；真实 jsonl backend + 真 `installWriteGuard` 往返；补不到真身整批拒绝。 | 宿主模块离线验证（真实后端，仅 Node 进程）；0.6.0 未在真实 DSH 进程验证 |
+| 6 | **标题 provider**：title-minimal 只收集 `user/message` + `session/title`；ALS 作用域过滤 provider 视图，避免并发/await 串扰；title-fast 生命周期修复。 | 离线 probe 通过；`collectSessionTitleMessages` 在 rc3 未导出，未做真实函数级对拍 |
+| 7 | **token guard / HMR / 缓存**：tokenUsage 列共享编码；HMR 双装/原型补丁恢复；memo 字节预算、真 LRU、超大会话跳过；query-fast repair memo 生命周期与 stop 释放。 | 离线 probe 通过；0.6.0 未重新真机验证 |
+| 8 | **write guard / torn-tail / cache**：写守卫分层与 O(1) 前缀判据、torn-tail 边界处理、cache 失效/上限/回退、range-reader 负缓存修正。 | 离线 probe 通过；部分历史真机已验证（empty-content 拒写归零）；0.6.0 当前树未重新真机验证 |
+
+### 0.6.0 验证边界（必须一起读）
+
+- 本发布树**没有在真实 DSH 桌面进程内运行过**。目前可用的证据是：离线 `test.mjs` / probe、以及“宿主模块离线进程”（rc3 拆包模块 + 真实 jsonl 后端/真实 SessionData），两者都不等于真机验收。
+- **`.107` 真机验证只覆盖到历史 0.3.0-rc.1 适配段**（README A 表；对应早期 `865267e` … `2090738` 与 0.5.8 候选树），**不覆盖** `0.6.0` 当前树 `2668e5b`。
+- 真实 DSH 进程内未验证的项包括：columnar compact 默认开的生产路径、in-place 切换后的真实 session.log/surfaceManager 联动、真实 write guard 全链路、title provider 并发、token guard/HMR 双装。
+- 真实会话 contract 探针使用本机会话 `0241cfa5`：核心 `73` 项中 **71 OK / 2 SKIP**；SKIP 是 rc3 缺少 `foldRequestHeader` 与 `SessionProjectionRegistry.restore` 对照，不是通过。
+- 107/.107 的历史真机数字仍按 README A 表与 `DECISIONS.md` 留档；本发布不把旧数字扩写成 0.6.0 结论。
+
+### 已知残余（不要当成已修）
+
+- **`PAYLOAD_SURFACE_UNKNOWN` 表外类型空正文缺口**：surface 判定表外的类型仍可能在列存物化后交出空正文；当前策略是已知类型 fail-closed，表外类型尚未闭合。真实写盘前必须依赖写守卫/真身解析，不能把空正文当真身。
+- **descriptor/value 语义**：`compact-container` 索引描述符使用 accessor（`get()` 惰性取值），`Object.getOwnPropertyDescriptor(c,0).value` 仍是 `undefined`；直接读 `.value` 的复制工具会拿不到事件，需走 `get()`/spread/显式读取。
+- **readonly / no-op / no-hole 取舍**：容器拒绝稀疏写、长度扩长、canonical 索引 delete 为安全 no-op（数据保留），`shift/splice` 等就地方法会重绑 `seq` 或整体切 target；这些与原生数组语义有差异，属于无洞/seq=下标契约的有意取舍。
+- **未在真实 DSH 进程内验证**：本发布不能被引用为“0.6.0 真机通过”；真实加载后仍需按 README 的 A/B/C 分级重新取证。
+- **历史样本失效**：`c6fe563f` 已被 DSH 轮转删除，旧首屏/内存数字仅作留档，不是 0.6.0 基线。
+
 ## 2026-12-14（0.3.0-rc.1 适配与性能处理，本地主线，未发布）
 
 **Not released.** `package.json` 仍是 `0.5.9`。本节只记「改了什么 + 证据等级」。
