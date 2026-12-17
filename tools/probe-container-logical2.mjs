@@ -25,14 +25,14 @@ const make = (prefixEnd = 0, tailEvents = [ev(0), ev(1)]) => createHybridContain
   check('forEach/map 不出现 undefined 元素', (() => { const seen = []; c.forEach((v) => seen.push(v?.seq)); return [seen, c.map((v) => v?.seq)] })(), [[0,1],[0,1]])
 }
 
-// 2) 截断后 rebase 清除隐藏区间，新 tail 可见
+// 2) 截断存在时 rebase 显式拒绝（不复活旧 tail、不清 hidden）
 {
   const c = make(5, [ev(5), ev(6)])
   c.length = 2
-  check('截断后 length2', c.length, 2)
-  c.rebasePrefix(3, [ev(3), ev(4)])
-  check('rebase 后新 boundary/tail 可见', [c.length, c[3]?.seq, c[4]?.seq], [5, 3, 4])
-  check('rebase 后旧隐藏状态清除（新前缀 seq2 可见）', [c[2]?.seq, c[5]], [2, undefined])
+  let error
+  try { c.rebasePrefix(3, [ev(3), ev(4)]) } catch (e) { error = e }
+  check('截断存在时 rebase 显式 REBASE-TRUNCATED', error?.code, 'SFP-COMPACT-REBASE-TRUNCATED')
+  check('拒绝后 length/隐藏状态不变', [c.length, c[2], c[5]], [2, undefined, undefined])
 }
 
 // 3) 骨架标记在就地搬位后仍保真

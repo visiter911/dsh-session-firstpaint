@@ -47,12 +47,13 @@ const make = (prefixEnd = 5) => createHybridContainer({
   check('跨 prefix/tail push 全部可见且连续', [c.length, c[1]?.seq, c[2]?.seq, c[3]?.seq], [4, 1, 2, 3])
 }
 
-// 3) rebase 清除逻辑截断，新 boundary/tail 立即可见
+// 3) 截断存在时 rebase 显式拒绝
 {
   const c = make(5)
   c.length = 3
-  c.rebaseTail(2, [ev(2), ev(3), ev(4)])
-  check('rebase 后新 boundary/tail 可见', [c.length, c[3]?.seq, c[4]?.seq], [5, 3, 4])
+  let error
+  try { c.rebaseTail(2, [ev(2), ev(3), ev(4)]) } catch (e) { error = e }
+  check('截断存在时 rebase 显式拒绝', error?.code, 'SFP-COMPACT-REBASE-TRUNCATED')
 }
 
 // 4) descriptor: 枚举不 readAt，但 get() 能拿到值
