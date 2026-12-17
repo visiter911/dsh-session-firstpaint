@@ -6,8 +6,19 @@
  * 走**真实入口** installQueryFastPath({sessionQuery, persistence, ...}) 覆盖 queryProto.readSession，
  * 不是 mock：sessionQuery 是带 readSession 原型的真实引擎形状对象。
  *
- * 用法：node --expose-gc tools/probe-memory-share.mjs <N> [sessions]
- * 需 --expose-gc（readSession 回填后要能真 GC 才有稳态读数）。
+ * 用法：
+ *
+ *     $env:FP_ROOT=<plugin root>; $env:DSH_HOST_MODULES=<rc host>
+ *     node --expose-gc tools/probe-memory-share.mjs [N] [sessions] [label]
+ *
+ *   N        每条会话的事件数（默认 2000）
+ *   sessions 会话数（默认 8；cap=8，>8 用于验证淘汰生效）
+ *   label    输出标签（默认 "N<N>-S<sessions>"）
+ *
+ * 示例（用户实测口径）：
+ *     node --expose-gc tools/probe-memory-share.mjs 400 4
+ *
+ * 必须带 --expose-gc：readSession 回填后要能真 GC 才有稳态读数（否则读数含未回收垃圾）。
  */
 import { pathToFileURL } from 'node:url'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -23,9 +34,18 @@ const gc = () => { for (let i = 0; i < GC; i += 1) globalThis.gc() }
 const heap = () => process.memoryUsage().heapUsed
 const measure = () => { gc(); return heap() }
 
-const N = Number(process.argv[2])
-const SESSIONS = Number(process.argv[3])
-const label = process.argv[4]
+/** 正整数参数：缺省/非法 → fallback（此前缺省会变成 NaN，静默跑出无意义读数）。 */
+const positiveInt = (raw, fallback) => {
+  const n = Number(raw)
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback
+}
+const N = positiveInt(process.argv[2], 2000)
+const SESSIONS = positiveInt(process.argv[3], 8)
+const label = process.argv[4] ?? ('N' + N + '-S' + SESSIONS)
+if (typeof globalThis.gc !== 'function') {
+  console.error('probe-memory-share: 需要 --expose-gc（否则 heapUsed 含未回收垃圾，读数无意义）')
+  process.exit(2)
+}
 
 // ---------- 宿主 ----------
 const cordis = await import(u(HOST + '/cordis/lib/index.js'))

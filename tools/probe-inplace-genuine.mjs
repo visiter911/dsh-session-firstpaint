@@ -6,7 +6,11 @@ import { markSkeleton } from '../lib/slim-events.js'
 const w=readFileSync(new URL('../lib/windowed-log.js',import.meta.url),'utf8')
 let failures=0; const check=(n,a,e)=>{const ok=JSON.stringify(a)===JSON.stringify(e);if(!ok)failures++;console.log((ok?'PASS ':'FAIL ')+n+(ok?'':' expected='+JSON.stringify(e)+' actual='+JSON.stringify(a)))}
 check('switch validates every target event',/for \(let seq = 0; seq < target\.length; seq \+= 1\)[\s\S]{0,400}isGenuineEvent\(event, record\)/.test(w),true)
-check('unresolved events are explicitly marked skeleton',/markSkeleton\(shell,[\s\S]{0,200}target\[seq\] = shell/.test(w),true)
+// **窗口放宽（2026-12-18）**：a45c48e/281d558 在 markSkeleton(shell,…) 与 target[seq]=shell
+// 之间插入了 clone-safe 的 data.__sfpShell 标记块（约 498 字符），旧的 {0,200} 窗口不再命中。
+// 这不是代码缺陷，是 static regex 过时；这里放宽窗口并同时校验 clone-safe 标记存在。
+check('unresolved events are explicitly marked skeleton',/markSkeleton\(shell,[\s\S]{0,800}target\[seq\] = shell/.test(w),true)
+check('unresolved events carry clone-safe data.__sfpShell',/[\s\S]{0,800}SHELL_MARKER_FIELD\]: true[\s\S]{0,200}target\[seq\] = shell/.test(w),true)
 check('unresolved counted',w.includes('compactInPlaceUnresolved'),true)
 check('sm.log uses previous session.log identity',/smNow\.log === previousLog/.test(w),true)
 check('prefixLength reset after reorder',/record\.prefixLength = 0/.test(w),true)
