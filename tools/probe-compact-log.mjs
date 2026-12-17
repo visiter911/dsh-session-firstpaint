@@ -614,19 +614,23 @@ async function probe(prefix, host, surfaceHost, titleHost) {
   //      ② 孤儿保真：71~184 条「被替换但无 claim 覆盖」的事件保留正文
   //         （否则宿主 `contextPressure.surfaceTokens` 偏小 15%~42%）。
   //    参照点：线上骨架的真 heap 是 277~279 B/ev，88 B/ev 仍省 **3.2×**。
-  const RESIDENT_BASELINE_MB = 8.48
+  // 绝对基线只对**采样会话**有意义：8.48 MB 来自 c6fe563f 100,975 条 / 88 B/ev。
+  // 不同会话正文量差异巨大（087d 22k 条 surfaceMessage 7.62 MB），不能跨会话套绝对值。
+  const RESIDENT_BASELINE_BY_SESSION = new Map([['c6fe563f', 8.48]])
   const RESIDENT_RATCHET = 1.15
-  const RESIDENT_CAP_MB = RESIDENT_BASELINE_MB * RESIDENT_RATCHET
-  check(`绝对常驻 ≤ 基线 ${RESIDENT_BASELINE_MB} MB × ${RESIDENT_RATCHET}（${RESIDENT_CAP_MB.toFixed(2)} MB，量级回退守卫）`, () => {
+  const sampleBaseline = RESIDENT_BASELINE_BY_SESSION.get(prefix)
+  check('绝对常驻（仅采样会话有基线；其它会话 SKIP，不用绝对值跨会话比较）', () => {
     const mb = resident.total / 1048576
-    if (mb > RESIDENT_CAP_MB) {
-      throw new Error(`绝对常驻 ${mb.toFixed(2)} MB > 允许上限 ${RESIDENT_CAP_MB.toFixed(2)} MB`
-        + `（基线 ${RESIDENT_BASELINE_MB} MB × ${RESIDENT_RATCHET}；`
-        + `${total} 条，自报 ${resident.perEvent.toFixed(1)} B/ev 仅参考）。`
-        + ' 若这是有意的重构，请同时更新 RESIDENT_BASELINE_MB 与上方「基线沿革」的理由。')
+    if (sampleBaseline === undefined) {
+      return `SKIP baseline-not-sampled：${prefix} 无同会话基线（自报 ${mb.toFixed(2)} MB / ${total} 条 / ${resident.perEvent.toFixed(1)} B/ev）`
     }
-    return `实测 ${mb.toFixed(2)} MB / 基线 ${RESIDENT_BASELINE_MB} MB / 上限 ${RESIDENT_CAP_MB.toFixed(2)} MB`
-      + `（${total} 条，自报 ${resident.perEvent.toFixed(1)} B/ev 仅参考）`
+    const cap = sampleBaseline * RESIDENT_RATCHET
+    if (mb > cap) {
+      throw new Error(`绝对常驻 ${mb.toFixed(2)} MB > 允许上限 ${cap.toFixed(2)} MB`
+        + `（会话 ${prefix} 基线 ${sampleBaseline} MB × ${RESIDENT_RATCHET}；${total} 条，`
+        + `自报 ${resident.perEvent.toFixed(1)} B/ev）。`)
+    }
+    return `实测 ${mb.toFixed(2)} MB / 会话基线 ${sampleBaseline} MB / 上限 ${cap.toFixed(2)} MB（${total} 条）`
   })
 
   const ok = failures.length === 0
