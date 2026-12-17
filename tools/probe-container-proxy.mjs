@@ -106,7 +106,7 @@ check('includes NaN 不误伤（容器内无 NaN）', container.includes(NaN), f
   c.length = 1
   check('length 截断进 prefix 不抛且长度=1', [c.length, c[0]?.seq, c[1]], [1, 0, undefined])
   c.length = 5
-  check('length 恢复物理长度后前缀可读', [c.length, c[1]?.seq, c[4]?.seq], [5, 1, 4])
+  check('length 恢复物理长度后被截断旧事件不复活', [c.length, c[1], c[4]], [5, undefined, undefined])
   c.length = 2
   check('prefix 截断后末尾追加推进逻辑长度', [Reflect.set(c, '2', ev(2)), c.length, c[2]?.seq], [true, 3, 2])
 }
