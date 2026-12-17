@@ -119,6 +119,7 @@
  */
 
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createHash } from 'node:crypto'
@@ -251,17 +252,35 @@ const FIXED_LETTERS = new Map([
 ])
 
 /** 只扫这些：index.js + lib/*.js，**排除 lib/vendor/**（宿主拷贝）与 *.bak。 */
+/**
+ * 本工具的扫描范围：index.js + lib/*.js。
+ *
+ * 0.3.0 的本地工作树里可能有被 .gitignore 忽略的旧 lib JS（不在任何 clone 里）。
+ * 它们若进入 diag-codes.json，干净 checkout 的 --check 会报 json-orphan。
+ * 规则：只排除 **git 忽略的文件**；git check-ignore 默认不报告 tracked 文件
+ * （即使 path 匹配 ignore pattern），所以已 tracked 文件会保留。
+ */
 function listSources() {
-  const out = [join(ROOT, 'index.js')]
+  const candidates = [join(ROOT, 'index.js')]
   const libDir = join(ROOT, 'lib')
   if (existsSync(libDir)) {
     for (const name of readdirSync(libDir).sort()) {
       if (!name.endsWith('.js')) continue
       if (name.includes('.bak')) continue
-      out.push(join(libDir, name))
+      candidates.push(join(libDir, name))
     }
   }
-  return out.filter((p) => existsSync(p))
+  return candidates.filter((p) => existsSync(p) && !isGitIgnored(relPath(p)))
+}
+
+/** 退出 0=git 忽略；1=未忽略；其它（非 git 环境/错误）按“不排除”保守处理。 */
+function isGitIgnored(rel) {
+  try {
+    execFileSync('git', ['-C', ROOT, 'check-ignore', '-q', '--', rel], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** 按固定表 + 推导算法给每个文件一个标识（冲突时加长/加序号，确定性强）。 */
@@ -1460,6 +1479,7 @@ function usage() {
   node tools/diag-codes.mjs --check --require-reason --require-diag
   node tools/diag-codes.mjs --lookup <码>      码 → 文件:行号 + 函数 + 源码行
   node tools/diag-codes.mjs --list             按文件列出已分配码 + 标识表
+  node tools/diag-codes.mjs --list-sources     打印实际扫描文件（已排除 untracked+ignored）
   node tools/diag-codes.mjs --fill-placeholders [--dry-run]  把占位替换成锚点槽位码（定宽）
   node tools/diag-codes.mjs --refresh-codes [--dry-run]       刷新**消息内已填**的位移码（等长替换，幂等）
   node tools/diag-codes.mjs --selftest         纯内存自测（不写盘）`)
@@ -1485,6 +1505,7 @@ function main(argv) {
       if (code === undefined) { usage(); return 2 }
       return cmdLookup(code)
     }
+    if (has('--list-sources')) { for (const file of listSources()) console.log(relPath(file)); return 0 }
     if (has('--list')) return cmdList()
     if (has('--selftest')) return cmdSelftest()
     usage()
