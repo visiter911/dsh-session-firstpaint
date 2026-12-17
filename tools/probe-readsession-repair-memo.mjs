@@ -21,8 +21,8 @@ const rangeReader = (_session, from, to) => {
   reads += 1
   readRanges.push([from, to])
   const out = []
-  for (let seq = from; seq <= to; seq += 1) {
-    if (seq % 2 === 1) out.push(replacement(seq))
+  for (let seq = from; seq < to; seq += 1) {
+    out.push(replacement(seq))
   }
   return out
 }
@@ -103,6 +103,107 @@ check('append does not re-read already repaired seqs', readRanges.filter(([from,
   check('fresh-array append rereads only new seq', [readRanges.length, readRanges[0]?.[0], readRanges[0]?.[1] >= 5], [1, 5, true])
   check('fresh-array append keeps old repaired prefix', [r2.events[1].data.message.content[0].text, r2.events[3].data.message.content[0].text], ['real-1', 'real-3'])
   stop2()
+}
+
+// 额外：同一数组**原地 push** 增长（宿主热语料形状）。
+{
+  const events3 = [
+    { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+    weak(1),
+    { type: 'step/start', seq: 2, time: 1, data: { turn: 1, step: 1 } },
+    weak(3),
+    { type: 'turn/end', seq: 4, time: 1, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  const loaded3 = { header: { id: 's-same-array' }, inheritedEventCount: 0, events: events3, snapshot: () => events3 }
+  class Corpus3 { async load() { return loaded3 } }
+  class Query3 { constructor() { this._ctx = { sessions: { get: () => undefined } }; this._corpus = new Corpus3() } async readSession() { return { original: true } } }
+  const q3 = new Query3()
+  const stop3 = installQueryFastPath({ sessionQuery: q3, persistence: {}, rangeReader, snapshotSessionEvent: (event) => event, diag: () => {} })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const s1 = await q3.readSession('s-same-array')
+  check('same-array first repairs', s1.events[1].data.message.content[0].text, 'real-1')
+  events3.push(weak(5))
+  reads = 0; readRanges = []
+  const s2 = await q3.readSession('s-same-array')
+  check('same-array in-place append repairs new weak', s2.events[5].data.message.content[0].text, 'real-5')
+  check('same-array in-place append only new seq', [readRanges.length, readRanges[0]?.[0], readRanges[0]?.[1] >= 5], [1, 5, true])
+  check('same-array keeps repaired prefix', [s2.events[1].data.message.content[0].text, s2.events[3].data.message.content[0].text], ['real-1', 'real-3'])
+  check('same-array output is not the live corpus alias', s2.events === events3, false)
+  stop3()
+}
+
+// 额外：多 session 交替、长度持续增长，各自只回填新增 weak。
+{
+  const mk = (id) => {
+    const ev = [
+      { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+      weak(1),
+      { type: 'step/start', seq: 2, time: 1, data: { turn: 1, step: 1 } },
+      weak(3),
+      { type: 'turn/end', seq: 4, time: 1, data: { turn: 1, reason: { kind: 'completed' } } },
+    ]
+    return { id, ev, loaded: { header: { id }, inheritedEventCount: 0, events: ev, snapshot: () => ev } }
+  }
+  const sessions = Array.from({ length: 6 }, (_, i) => mk('s-multi-' + i))
+  class CorpusM { constructor(s) { this.s = s } async load() { return this.s.loaded } }
+  class QueryM { constructor(s) { this.s = s; this._ctx = { sessions: { get: () => undefined } }; this._corpus = new CorpusM(s) } async readSession() { return { original: true } } }
+  const installs = sessions.map((s) => ({ s, q: new QueryM(s) }))
+  const stops = installs.map(({ q }) => installQueryFastPath({ sessionQuery: q, persistence: {}, rangeReader, snapshotSessionEvent: (event) => event, diag: () => {} }))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  for (const { s, q } of installs) await q.readSession(s.id)
+  for (let round = 0; round < 3; round += 1) {
+    for (const { s, q } of installs) {
+      const seq = s.ev.length
+      s.ev.push(weak(seq))
+      reads = 0; readRanges = []
+      const out = await q.readSession(s.id)
+      check('multi-session round=' + round + ' id=' + s.id + ' only new seq', [out.events[seq].data.message.content[0].text, readRanges.length, readRanges[0]?.[0]], ['real-' + seq, 1, seq])
+    }
+  }
+  check('multi-session memo bounded <= 8 by source', /readSessionRepairMemo\.size > 8/.test((await import('node:fs')).readFileSync(new URL('../lib/query-fast.js', import.meta.url), 'utf8')), true)
+  stops.forEach((fn) => fn())
+}
+
+// 额外：并发乱序（旧长度晚到）不得回滚较新的 memo。
+{
+  const ev = [
+    { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+    weak(1),
+    { type: 'step/start', seq: 2, time: 1, data: { turn: 1, step: 1 } },
+    weak(3),
+    { type: 'turn/end', seq: 4, time: 1, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  let calls = 0
+  let releaseA
+  let releaseB
+  const gateA = new Promise((resolve) => { releaseA = resolve })
+  const gateB = new Promise((resolve) => { releaseB = resolve })
+  class CorpusRace {
+    async load() {
+      const index = calls
+      calls += 1
+      const snapshot = ev.slice()
+      if (index === 0) await gateA
+      if (index === 1) await gateB
+      return { header: { id: 's-race' }, inheritedEventCount: 0, events: snapshot, snapshot: () => snapshot }
+    }
+  }
+  class QueryRace { constructor() { this._ctx = { sessions: { get: () => undefined } }; this._corpus = new CorpusRace() } async readSession() { return { original: true } } }
+  const qr = new QueryRace()
+  const stopRace = installQueryFastPath({ sessionQuery: qr, persistence: {}, rangeReader, snapshotSessionEvent: (event) => event, diag: () => {} })
+  const pA = qr.readSession('s-race')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  ev.push(weak(5))
+  const pB = qr.readSession('s-race')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  releaseB()
+  await pB
+  releaseA()
+  await pA
+  reads = 0; readRanges = []
+  const after = await qr.readSession('s-race')
+  check('out-of-order old load does not roll back memo', [after.events[1].data.message.content[0].text, readRanges.length], ['real-1', 0])
+  stopRace()
 }
 
 stop()
