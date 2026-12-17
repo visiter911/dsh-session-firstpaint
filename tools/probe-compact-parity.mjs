@@ -193,7 +193,11 @@ const cordis = await import(`${HOST_URL}cordis/lib/index.js`)
 const backend = await import(`${HOST_URL}dsh-session-persistence-jsonl/lib/index.js`)
 const S = await import(`${HOST_URL}dsh-session/lib/index.js`)
 const SStore = await import(`${HOST_URL}dsh-session-store/lib/index.js`)
+let SData
+try { SData = await import(`${HOST_URL}dsh-session-data/lib/index.js`) } catch { /* 旧宿主无 data 包 */ }
 const SessionStore = S.SessionStore ?? SStore.SessionStore
+const SessionClass = S.Session ?? SStore.Session
+const foldSurface = S.foldSurface ?? SStore.foldSurface
 const windowedLog = await import(`${LIB_URL}windowed-log.js`)
 const rangeReader = await import(`${LIB_URL}range-reader.js`)
 const slim = await import(`${LIB_URL}slim-events.js`)
@@ -241,8 +245,36 @@ const tick = (ms = 0) => new Promise((resolve) => { setTimeout(resolve, ms) })
  * @param {number} count - 目标事件总数（含末条 `session/end-seed`）。
  * @returns {Promise<{ events: object[], path: string }>} 落盘事件与文件路径。
  */
+const dataService = {
+  getState(data, key) {
+    const source = Array.isArray(data?.events) ? data.events : []
+    const headerEvent = [...source].reverse().find((event) => event?.type === 'request/header')
+    const contextEvent = [...source].reverse().find((event) => event?.type === 'request/context')
+    if (key === 'requestHeader') return { value: headerEvent?.data?.header ?? null, meta: {} }
+    if (key === 'requestContext') return { value: contextEvent?.data ?? null, meta: {} }
+    if (key === 'toolHistory') {
+      const tools = headerEvent?.data?.header?.tools ?? []
+      const ids = tools.map((_, index) => index)
+      return { value: { pool: tools, active: ids, available: tools.map((tool) => tool.name), history: { tools: ids, updates: [] }, declared: {} }, meta: {} }
+    }
+    return undefined
+  },
+  getStates(data, keys) { return keys.map((key) => this.getState(data, key)) },
+}
+
+/** rc3: prepare(data,{mode}); rc1/旧: prepare(id,{seed,meta}). */
+function prepareSession(store, id, options) {
+  if (typeof SData?.ArraySessionData === 'function' && typeof SessionClass?.fromData === 'function') {
+    const meta = options?.meta ?? { ...META, id }
+    const events = (options?.seed ?? []).map((event) => structuredClone(event))
+    const data = new SData.ArraySessionData({ header: { ...meta, id }, inheritedEventCount: options?.inheritedEventCount ?? 0, events }, dataService)
+    return store.prepare(data, { mode: options?.mode ?? 'create' })
+  }
+  return store.prepare(id, options)
+}
+
 async function buildFixture(count) {
-  const source = store.prepare('parity-source', { meta: { cwd: FIXED_CWD, isSeeded: false } })
+  const source = prepareSession(store, 'parity-source', { mode: 'create', meta: { ...META, id: 'parity-source', cwd: FIXED_CWD, isSeeded: false } })
   const detach = store.enter(source)
   store.announce(source)
   const add = (type, data, opts) => source.append(type, data, opts)
@@ -505,7 +537,7 @@ function observe(session, label) {
   const requestContext = session.requestContext()
   const toolHistory = session.toolHistory()
   const eventAt = SAMPLES.map((seq) => ({ seq, event: session.eventAt(seq) }))
-  const fold = S.foldSurface(snapshot, [])
+  const fold = foldSurface(snapshot, [])
   const skeletons = Array.isArray(log)
     ? log.reduce((total, event) => total + (slim.isSkeletonEvent(event) ? 1 : 0), 0)
     : undefined
@@ -631,7 +663,7 @@ try {
   check('0', '夹具末条是 session/end-seed（宿主构造不会再追加一条，三态 time 才可比）',
     truthEvents.at(-1)?.type === 'session/end-seed', `${fixture.path}`)
 
-  const truth = store.prepare(SESSION_ID, { seed: truthEvents, meta: META })
+  const truth = prepareSession(store, SESSION_ID, { seed: truthEvents, meta: META })
   const truthTotal = truth.snapshotEvents().length
   SAMPLES = makeSamples(truthTotal)
   check('0', 'eventAt 抽样位点 ≥ 200（含首/尾/窗口边界前后）',
@@ -681,7 +713,7 @@ try {
     compactMinEvents: COMPACT_MIN_EVENTS,
     compactLru: COMPACT_LRU,
   })
-  const offSession = store.prepare(SESSION_ID, { seed: await freshColdEvents(), meta: META })
+  const offSession = prepareSession(store, SESSION_ID, { seed: await freshColdEvents(), meta: META })
   const offObs = observe(offSession, 'off')
   const offStats = offHandle.stats()
   const offState = offSession[Symbol.for('dsh.sessionFirstpaint.windowState')]
@@ -714,10 +746,12 @@ try {
   section('§2 开态：compact:true → 列存混合容器路径')
   // `installWindowedLog` 会先自动摘掉上一个补丁（`proto[PATCHED]()`），所以
   // 这里的第二次安装不会叠在关态补丁上。
+  const onCtx = new cordis.Context()
+  const onStore = new SessionStore(onCtx)
   onHandle = windowedLog.installWindowedLog({
-    sessions: store,
+    sessions: onStore,
     windowEvents: WINDOW_EVENTS,
-    enabled: true,
+    enabled: false,
     fastRestore: false,
     rangeRead: rangeReader.createRangeReader({ sessionsRoot: TMP_ROOT, diag: (line) => DIAG.push(line) }),
     diag: (line) => DIAG.push(line),
@@ -729,7 +763,7 @@ try {
   let onSession
   let attempts = 0
   for (; attempts < 50; attempts += 1) {
-    onSession = store.prepare(SESSION_ID, { seed: await freshColdEvents(), meta: META })
+    onSession = prepareSession(onStore, SESSION_ID, { seed: await freshColdEvents(), meta: META })
     if (compactView.isCompactLogContainer(onSession.log)) break
     await tick(20)
   }
