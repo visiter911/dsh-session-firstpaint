@@ -4,9 +4,8 @@ import { readFileSync } from 'node:fs'
 import { installTitleFast } from '../lib/title-fast.js'
 const w=readFileSync(new URL('../lib/windowed-log.js',import.meta.url),'utf8')
 let failures=0; const check=(n,a,e)=>{const ok=JSON.stringify(a)===JSON.stringify(e);if(!ok)failures++;console.log((ok?'PASS ':'FAIL ')+n+(ok?'':' expected='+JSON.stringify(e)+' actual='+JSON.stringify(a)))}
-check('title view length stays total',/length: totalTitle/.test(w),true)
-check('title view is full lazy view (tail covered)',/label: 'title-full-lazy'/.test(w),true)
-check('title view index seq aligned via factory',/get: \(index\) => titleLog\[index\]/.test(w),true)
+check('provider hook owns filtering',/runProviderFast/.test(readFileSync(new URL('../lib/title-fast.js',import.meta.url),'utf8')),true)
+check('generic snapshotEvents unmodified by title',w.includes('title-full-lazy')||w.includes('titleCaller'),false)
 check('title-fast restore owner guard',/current\.value !== patchedFast/.test(readFileSync(new URL('../lib/title-fast.js',import.meta.url),'utf8')),true)
 // HMR: gen1 restore must not tear down gen2
 const hostGet=function get(){return 'host'}; const proto={get:hostGet}; const service=Object.create(proto);
