@@ -889,6 +889,29 @@ try {
       lazyMismatch.length === 0
         ? `${lazyCount} 条惰性包装全部物化为真身（逐条深相等）`
         : `不一致 ${lazyMismatch.length} 条，前几个 seq=${lazyMismatch.slice(0, 8).join(',')}`)
+    // ---- 2e/2f/2g：getter 缓存/对象同一性、键集合与真身一致（用户任务 1/2）----
+    let firstLazy
+    for (let seq = 0; seq < prefixLength; seq += 1) {
+      if (isLazyEvent(onSnap[seq])) { firstLazy = onSnap[seq]; break }
+    }
+    if (firstLazy !== undefined) {
+      const statsBefore = onHandle.stats().compactLazyMaterializations
+      const data1 = firstLazy.data
+      const data2 = firstLazy.data
+      const real1 = forceReal(firstLazy)
+      const real2 = forceReal(firstLazy)
+      const statsAfter = onHandle.stats().compactLazyMaterializations
+      check('2', '2e 同一惰性事件重复读 data/物化不重复跑列存，且对象同一（2c 已首物化）', statsAfter - statsBefore === 0 && data1 === data2 && real1 === real2,
+        `delta=${statsAfter - statsBefore} dataSame=${data1 === data2} realSame=${real1 === real2}`)
+      const real = forceReal(firstLazy)
+      check('2', '2f 惰性包装键集合/顺序与真身一致（含 sourceEventSeqs 存在性）',
+        same(Object.keys(firstLazy), Object.keys(real))
+          && ('sourceEventSeqs' in firstLazy) === ('sourceEventSeqs' in real),
+        `lazyKeys=${JSON.stringify(Object.keys(firstLazy))} realKeys=${JSON.stringify(Object.keys(real))}`)
+      check('2', '2g JSON.stringify(惰性包装) == JSON.stringify(真身)',
+        JSON.stringify(firstLazy) === JSON.stringify(real),
+        `lazy=${String(JSON.stringify(firstLazy)).slice(0, 80)} real=${String(JSON.stringify(real)).slice(0, 80)}`)
+    }
 
     // ---- 硬判据 (c)：关态已经等于真身的位点，开态也必须等于真身（开态不得比关态更损）----
     const violations = []
