@@ -21,5 +21,30 @@ let rangeCode; try { CompactLog.fromEvents(Array.from({length:70},(_,i)=>mk(i,{t
 check('infinite replace range explicit fail', rangeCode, 'SFP-COMPACT-REPLACE-RANGE-INVALID')
 let typeErr; try { log.typeAt('0') } catch(e){ typeErr=e.name }
 check('typeAt string rejected', typeErr, 'RangeError')
+// __proto__ own property survives (cold full path / cloneRaw)
+const protoEvent = mk(0)
+protoEvent.data = JSON.parse('{"__proto__":{"polluted":true},"safe":1}')
+const protoLog = CompactLog.fromEvents([protoEvent])
+const protoOut = protoLog.materialize(0).data
+check('__proto__ own property preserved', Object.hasOwn(protoOut,'__proto__'), true)
+check('__proto__ does not pollute Object.prototype', ({}).polluted, undefined)
+// intern collision: [undefined] vs [null] must not share/lose values
+const internEvents = [
+  mk(0,{type:'session/title',data:{title:'a',tools:[undefined]}}),
+  mk(1,{type:'session/title',data:{title:'b',tools:[null]}}),
+]
+const internLog = CompactLog.fromEvents(internEvents)
+check('intern does not alias [undefined] with [null]', [internLog.materialize(0).data.tools[0], internLog.materialize(1).data.tools[0]], [undefined,null])
+// lastSeqOfType high-frequency fallback after rare index
+const many = Array.from({length:100},(_,i)=>mk(i,{type:'tool/call'}))
+for(let i=100;i<105;i++) many.push(mk(i,{type:'session/title',data:{title:'t'+i}}))
+const rareLog = CompactLog.fromEvents(many); rareLog.buildRareIndex(64)
+check('lastSeqOfType high-frequency fallback', rareLog.lastSeqOfType('tool/call'), 99)
+check('isPlaceholderSeqOf released store fail-closed', (await import('../lib/compact-log.js')).isPlaceholderSeqOf(undefined, 0), true)
+const v = log.asView()
+check('at(-0.5) native semantics', v.at(-0.5) === v.at(0), true)
+check('at(0.5) native semantics', v.at(0.5) === v.at(0), true)
+check('at("1") native semantics', v.at('1') === v.at(1), true)
+check('JSON.stringify(view) not empty', JSON.parse(JSON.stringify(v)).length, base.length)
 console.log(failures===0?'ALL PASS':failures+' FAIL')
 process.exitCode = failures===0?0:1

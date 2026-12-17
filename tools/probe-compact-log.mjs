@@ -389,8 +389,12 @@ async function probe(prefix, host, surfaceHost, titleHost) {
     const spread = { ...view }
     if (spread.length !== undefined) throw new Error('展开不该带出 length')
     if (view.length !== total) throw new Error('直接读 length 不对')
+    // 数据修复后 `toJSON()` 按数组序列化（不再静默变成 `{}`）。
     const json = JSON.stringify(view)
-    if (json !== '{}') throw new Error(`JSON.stringify 返回 ${String(json).slice(0, 120)}`)
+    const parsed = JSON.parse(json)
+    if (!Array.isArray(parsed) || parsed.length !== total) {
+      throw new Error(`JSON.stringify 应序列化为 ${total} 条数组，实际 ${String(json).slice(0, 120)}`)
+    }
     const descriptor = Object.getOwnPropertyDescriptor(view, 'length')
     if (descriptor?.value !== total) throw new Error('length 描述符不对')
     if (Object.getOwnPropertyDescriptor(view, '0') !== undefined) throw new Error('数字键不该有描述符')
