@@ -77,6 +77,34 @@ check('append invalidates memo and repairs new weak', [reads > readsBeforeAppend
 if (readRanges.filter(([from, to]) => from <= 3 && to >= 3).length > 0) console.log('DEBUG_RANGES ' + JSON.stringify(readRanges))
 check('append does not re-read already repaired seqs', readRanges.filter(([from, to]) => from <= 3 && to >= 3).length, 0)
 
+// 额外：每次 load 返回**新数组**、长度增长、旧 weak seq 不变（真实热语料形状）。
+{
+  const events2 = [
+    { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+    weak(1),
+    { type: 'step/start', seq: 2, time: 1, data: { turn: 1, step: 1 } },
+    weak(3),
+    { type: 'turn/end', seq: 4, time: 1, data: { turn: 1, reason: { kind: 'completed' } } },
+  ]
+  let current2 = events2
+  const loaded2 = () => ({ header: { id: 's-fresh-array' }, inheritedEventCount: 0, events: current2.slice(), snapshot: () => current2 })
+  class Corpus2 { async load() { return loaded2() } }
+  class Query2 { constructor() { this._ctx = { sessions: { get: () => undefined } }; this._corpus = new Corpus2() } async readSession() { return { original: true } } }
+  const q2 = new Query2()
+  const stop2 = installQueryFastPath({ sessionQuery: q2, persistence: {}, rangeReader, snapshotSessionEvent: (event) => event, diag: () => {} })
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  const r1 = await q2.readSession('s-fresh-array')
+  check('fresh-array first repairs', [reads > 0, r1.events[1].data.message.content[0].text], [true, 'real-1'])
+  // append：新数组、长度 +1、旧 weak seq 1/3 原样保留
+  current2 = current2.concat([weak(5)])
+  reads = 0; readRanges = []
+  const r2 = await q2.readSession('s-fresh-array')
+  check('fresh-array append repairs new weak', [r2.events[5].data.message.content[0].text, reads > 0], ['real-5', true])
+  check('fresh-array append rereads only new seq', [readRanges.length, readRanges[0]?.[0], readRanges[0]?.[1] >= 5], [1, 5, true])
+  check('fresh-array append keeps old repaired prefix', [r2.events[1].data.message.content[0].text, r2.events[3].data.message.content[0].text], ['real-1', 'real-3'])
+  stop2()
+}
+
 stop()
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
 if (process.env.SFP_PROBE_NO_EXIT !== '1') process.exit(failures === 0 ? 0 : 1)
