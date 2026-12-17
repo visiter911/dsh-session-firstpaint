@@ -34,17 +34,11 @@ const BODY = 'X'.repeat(3000)
 /** 把 zstd 会话文件解成明文行。 */
 function readLines(path) {
   const buffer = readFileSync(path)
-  const rr = (globalThis.__rrScan ??= undefined)
   const parts = []
-  let offset = 0
-  while (offset < buffer.length - 4) {
-    const magic = buffer.readUInt32LE(offset)
-    if (magic !== 0xFD2FB528) { offset += 1; continue }
-    try {
-      const text = zstdDecompressSync(buffer.subarray(offset)).toString('utf8')
-      parts.push(text)
-      break
-    } catch { offset += 1 }
+  // 逐帧解压（多帧会话文件；旧实现只解第一帧，A8/A9b 假红）
+  const frames = globalThis.__FP_SCAN_FRAMES(buffer)
+  for (const frame of frames) {
+    try { parts.push(zstdDecompressSync(buffer.subarray(frame.start, frame.end)).toString('utf8')) } catch { /* torn frame */ }
   }
   const all = parts.join('').split('\n').filter((line) => line.trim() !== '')
   return { header: all[0] ?? '', events: all.slice(1) }
@@ -59,6 +53,7 @@ async function main() {
   const D = await import(u('dsh-session-data/lib/index.js'))
   const backend = await import(u('dsh-session-persistence-jsonl/lib/index.js'))
   const rrMod = await import(l('lib/range-reader.js'))
+  globalThis.__FP_SCAN_FRAMES = rrMod.scanZstdFrames
   const W = await import(l('lib/windowed-log.js'))
   const CV = await import(l('lib/compact-view.js'))
   const WG = await import(l('lib/write-guard.js'))
@@ -73,7 +68,8 @@ async function main() {
     const out = []
     for (let i = 0; i < 120; i += 1) {
       out.push({
-        type: 'user/message', seq: i, time: 1000 + (120 - i), surfaceOp: 'append',
+        type: 'user/message', seq: i, time: 1000 + (120 - i),
+        ...(process.env.FP_NO_SURFACE === '1' ? {} : { surfaceOp: 'append' }),
         data: { id: 'm' + i, role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: BODY + '#' + i }] },
       })
     }
@@ -159,6 +155,8 @@ async function main() {
       if (t.length >= 3002 && t.startsWith(BODY)) exact += 1
     }
     check('A5 120 条正文在 target 里完整', exact, 120)
+    const targetSeqBad = env.session.log.filter((e, index) => e?.seq !== index).length
+    check('A5b target 每格 seq===下标（重绑正确）', targetSeqBad, 0)
     check('A6 target 无空正文 message', emptyMsg, 0)
 
     // ---- 真实 installWriteGuard + 真 jsonl 落盘 ----
@@ -191,6 +189,10 @@ async function main() {
     check('A8 磁盘上 120 条正文逐字节正确', diskExact, 120)
     check('A9 磁盘上无空正文 message（不落空）', diskEmptyMsg, 0)
     check('A9b 磁盘上 message 条数与 target 一致（无重复/无缺失）', diskMessages, 120)
+    const parsedDisk = diskLines.map((line) => { try { return JSON.parse(line) } catch { return undefined } }).filter(Boolean)
+    const diskSeqBad = parsedDisk.filter((e, index) => e?.seq !== index).length
+    const uniqueSeqs = new Set(parsedDisk.map((e) => e?.seq)).size
+    check('A9c 磁盘 seq 稠密且唯一（无重复/无错位）', [diskSeqBad, uniqueSeqs], [0, parsedDisk.length])
     check('A10 守卫未报拒批码', /SFP-WRITEGUARD-REFUSE|BODY[-_]UNREPAIRABLE/u.test(env.diags.join('\n')), false)
     stopGuard(); env.handle.stop()
   }

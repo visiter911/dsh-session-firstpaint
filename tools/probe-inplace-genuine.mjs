@@ -6,7 +6,10 @@ import { markSkeleton } from '../lib/slim-events.js'
 const w=readFileSync(new URL('../lib/windowed-log.js',import.meta.url),'utf8')
 let failures=0; const check=(n,a,e)=>{const ok=JSON.stringify(a)===JSON.stringify(e);if(!ok)failures++;console.log((ok?'PASS ':'FAIL ')+n+(ok?'':' expected='+JSON.stringify(e)+' actual='+JSON.stringify(a)))}
 check('switch validates every target event',/for \(let seq = 0; seq < target\.length; seq \+= 1\)[\s\S]{0,400}isGenuineEvent\(event, record\)/.test(w),true)
-check('unresolved events are explicitly marked skeleton',/markSkeleton\(shell,[\s\S]{0,200}target\[seq\] = shell/.test(w),true)
+check('unresolved events are explicitly marked skeleton',/target\[seq\] = markUnresolvedShell/.test(w) && /function markUnresolvedShell/.test(w),true)
+check('unresolved marker is clone-safe __sfpShell',/SHELL_MARKER_FIELD[\s\S]{0,200}markedData/.test(w),true)
+check('resolved real is re-bound to new seq',/target\[seq\] = rebindEventSeq\(real, seq\)/.test(w),true)
+check('unmoved lossy prefix resolves by current seq',/seq < oldPrefixLength[\s\S]{0,300}compactRealEventOf/.test(w),true)
 check('unresolved counted',w.includes('compactInPlaceUnresolved'),true)
 check('sm.log uses previous session.log identity',/smNow\.log === previousLog/.test(w),true)
 check('prefixLength reset after reorder',/record\.prefixLength = 0/.test(w),true)
