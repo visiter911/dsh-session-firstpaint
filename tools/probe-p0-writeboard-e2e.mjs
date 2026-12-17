@@ -31,20 +31,27 @@ const check = (label, actual, expected) => {
 
 const BODY = 'X'.repeat(3000)
 
-/** 把 zstd 会话文件解成明文行。 */
-function readLines(path) {
+/**
+ * 把 zstd 会话文件解成明文行 —— **必须逐帧解析**。
+ *
+ * 会话文件是**多帧** zstd（每次 flush/append 一帧）。旧实现从第一个 magic 起点
+ * `zstdDecompressSync(buffer.subarray(offset))` 后 `break`，只会解出**第一帧**
+ * （通常只有 header 行），后续事件行全部丢失 ⇒ A8/A9b/C2 在多帧写入时假失败。
+ * 这里用 `lib/range-reader.js` 的 `scanZstdFrames` 拿到全部帧区间后逐帧解压拼接
+ * （与 `probe-compact-writeback.mjs` 的做法一致）。
+ *
+ * @param {string} path - 会话文件路径。
+ * @returns {{ header: string, events: string[] }} 明文首行与其余事件行。
+ */
+function readLines(path, scanFrames) {
   const buffer = readFileSync(path)
-  const rr = (globalThis.__rrScan ??= undefined)
   const parts = []
-  let offset = 0
-  while (offset < buffer.length - 4) {
-    const magic = buffer.readUInt32LE(offset)
-    if (magic !== 0xFD2FB528) { offset += 1; continue }
+  for (const frame of scanFrames(buffer)) {
     try {
-      const text = zstdDecompressSync(buffer.subarray(offset)).toString('utf8')
-      parts.push(text)
-      break
-    } catch { offset += 1 }
+      parts.push(zstdDecompressSync(buffer.subarray(frame.start, frame.end)).toString('utf8'))
+    } catch {
+      /* 撕裂尾帧：忽略（与宿主一致） */
+    }
   }
   const all = parts.join('').split('\n').filter((line) => line.trim() !== '')
   return { header: all[0] ?? '', events: all.slice(1) }
@@ -59,6 +66,8 @@ async function main() {
   const D = await import(u('dsh-session-data/lib/index.js'))
   const backend = await import(u('dsh-session-persistence-jsonl/lib/index.js'))
   const rrMod = await import(l('lib/range-reader.js'))
+  // 多帧扫描器（与 probe-compact-writeback 同源）：会话文件是多帧 zstd。
+  const scanFrames = rrMod.scanZstdFrames
   const W = await import(l('lib/windowed-log.js'))
   const CV = await import(l('lib/compact-view.js'))
   const WG = await import(l('lib/write-guard.js'))
@@ -176,7 +185,7 @@ async function main() {
     check('A7 persistBatch(materialize 整份 target) 未抛', writeErr, undefined)
 
     const path = join(DIR, '--C-tmp--', writeId, 'session.v4.jsonl.zstd')
-    const { events: diskLines } = readLines(path)
+    const { events: diskLines } = readLines(path, scanFrames)
     const want = new Set(Array.from({ length: 120 }, (_, i) => BODY + '#' + i))
     let diskExact = 0; let diskEmptyMsg = 0; let diskMessages = 0
     for (const line of diskLines) {
@@ -234,7 +243,7 @@ async function main() {
     const path = join(DIR, '--C-tmp--', env.sid, 'session.v4.jsonl.zstd')
     let diskEmptyMsg = 0; let diskLines = []
     try {
-      const { events } = readLines(path)
+      const { events } = readLines(path, scanFrames)
       diskLines = events
       for (const line of diskLines) {
         let e
@@ -271,7 +280,7 @@ async function main() {
     } catch (e) { appendErr = String(e?.code ?? e?.message).slice(0, 120) }
     check('C1 append 入口未抛', appendErr, undefined)
     const path = join(DIR, '--C-tmp--', env.sid, 'session.v4.jsonl.zstd')
-    const { events } = readLines(path)
+    const { events } = readLines(path, scanFrames)
     let lateOk = false
     for (const line of events) {
       let e; try { e = JSON.parse(line) } catch { continue }
