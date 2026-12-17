@@ -267,6 +267,12 @@ async function liveShellCacheVendored() {
  * - isMaterialized=false：用本次全量内存事件写 v6 首份缓存（不读源前缀）；
  * - 否则：updateShellCacheAppend 只处理 append 后缀（不读前缀）。
  */
+export function shouldScheduleLiveShellCacheRefresh({ isMaterialized, postcheck }) {
+  // 增量 append 只读磁盘 suffix，不依赖内存 fixed：postcheck 超时/跳过也必须更新。
+  if (isMaterialized === false) return postcheck?.ok === true && postcheck?.confirmed === true
+  return true
+}
+
 export function scheduleLiveShellCacheRefresh({ store, header, events, isMaterialized, diag: diagFn }) {
   const sessionId = header?.id
   if (typeof sessionId !== 'string' || sessionId === '' || !Array.isArray(events) || events.length === 0) return
@@ -5144,7 +5150,7 @@ export function apply(ctx, config) {
           : { ok: true }
         // 实时壳缓存：只有**写后自检确认磁盘与本批一致**（confirmed=true）才更新 sidecar；
         // postcheck 失败或跳过（large-batch/timeout/no-path…）绝不推进缓存。
-        if (typeof header?.id === 'string' && postcheck?.ok === true && postcheck?.confirmed === true) {
+        if (typeof header?.id === 'string' && shouldScheduleLiveShellCacheRefresh({ isMaterialized, postcheck })) {
           try { scheduleLiveShellCacheRefresh({ store: this, header, events: fixed, isMaterialized, diag }) } catch { /* fail-open */ }
         }
         // W3（2026-12-13 裁决）：本次写盘自检通过 → 清除该会话的失败记录（生命周期闭环）。
@@ -5162,7 +5168,7 @@ export function apply(ctx, config) {
           ? await postcheckOf(this, meta.id, fixed)
           : { ok: true }
         // 实时壳缓存：首写同样只在 postcheck **确认**后才写（大批判通常跳过自检 → 不写）。
-        if (typeof meta?.id === 'string' && postcheck?.ok === true && postcheck?.confirmed === true) {
+        if (typeof meta?.id === 'string' && shouldScheduleLiveShellCacheRefresh({ isMaterialized: false, postcheck })) {
           try { scheduleLiveShellCacheRefresh({ store: this, header: meta, events: fixed, isMaterialized: false, diag }) } catch { /* fail-open */ }
         }
         // W3（2026-12-13 裁决）：同 persistBatch —— 自检通过即清除失败记录。

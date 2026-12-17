@@ -51,8 +51,14 @@ try {
 if (!vendored) { console.log('ALL SKIP (vendored unavailable)'); process.exitCode = 2; }
 else {
   check('vendored exports live writer', [typeof vendored.writeShellCacheFull, typeof vendored.updateShellCacheAppend], ['function','function'])
-  check('static gate: both write paths require confirmed postcheck', gateCount >= 2, true)
+  const indexSrc2 = readFileSync(new URL('../index.js', import.meta.url), 'utf8')
+  check('static gate: helper used by both write paths', (indexSrc2.split('shouldScheduleLiveShellCacheRefresh({').length - 1) >= 2, true)
   check('static gate: no unconditional schedule remains', unconditional, false)
+  const { shouldScheduleLiveShellCacheRefresh } = await import(new URL('../index.js', import.meta.url).href)
+  check('gate: append allowed on postcheck timeout/skip', shouldScheduleLiveShellCacheRefresh({ isMaterialized: true, postcheck: { ok: true, confirmed: false } }), true)
+  check('gate: append allowed on postcheck failure (disk suffix only)', shouldScheduleLiveShellCacheRefresh({ isMaterialized: true, postcheck: { ok: false, reason: 'timeout' } }), true)
+  check('gate: first full write requires confirmed', shouldScheduleLiveShellCacheRefresh({ isMaterialized: false, postcheck: { ok: true, confirmed: false } }), false)
+  check('gate: first full write confirmed allowed', shouldScheduleLiveShellCacheRefresh({ isMaterialized: false, postcheck: { ok: true, confirmed: true } }), true)
   const vendorSrc = readFileSync(new URL('../lib/vendor/persistence-jsonl.js', import.meta.url), 'utf8')
   // 增量函数体内不得 readFile(cachePath) 全量读旧 payload / 不得出现 materializeDataShellRange
   check('static: append uses header range + tail anchor only', /readFileRange\(cachePath, 0,/.test(vendorSrc), true)
@@ -69,6 +75,22 @@ else {
   const tailBuf = buf1.subarray(12).length ? null : null; void tailBuf
   const tailHash0 = createHash('sha1').update(readFileSync(file).subarray(fileSize0-4096)).digest('hex')
   check('v7 tail anchor', head1.tailHash, tailHash0)
+  // 1b) 多帧 body：writeFull 的 [0,N] 帧表假设只对“header+单 body 帧”成立；
+  // 多帧时缓存帧表与真实文件不一致，冷开必须安全重建而不是错命中。
+  {
+    const dirM = join(dir, 'multi-frame')
+    mkdirSync(dirM, { recursive: true })
+    const fileM = join(dirM, 'session.v4.jsonl.zstd')
+    const half = Math.floor(events.length / 2)
+    writeFileSync(fileM, Buffer.concat([frame([header]), frame(events.slice(0, half)), frame(events.slice(half))]))
+    const fullM = await vendored.writeShellCacheFull({ filePath: fileM, sessionHeader: header, events, sourceId: 'probe-live' })
+    check('multi-frame full write ok', fullM?.ok, true)
+    const inspectM = await vendored.inspectShellCache(fileM)
+    check('multi-frame: memory-assumed frame table is 2, file has 3', [inspectM?.frameCount, 3], [2, 3])
+    const hitM = await vendored.decodeShellForOpen(fileM, { sourceId: 'probe-live' })
+    check('multi-frame: cold open does not wrong-hit', hitM?.stats?.cache?.hit, false)
+    check('multi-frame: cold open rebuild reason present', typeof hitM?.stats?.cache?.rebuildReason, 'string')
+  }
   // 2) append 后实时增量：只新增 segment，旧 payload 字节复用
   const appended = Array.from({ length: 30 }, (_, i) => mkEvent(events.length + i))
   appendFileSync(file, frame(appended))
