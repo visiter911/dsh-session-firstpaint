@@ -5,6 +5,8 @@ let failures=0; const check=(n,a,e)=>{const ok=JSON.stringify(a)===JSON.stringif
 check('self-complete probe uses child file',/probeSelf = rangeRead\(\{ id \}, 0,/.test(w),true)
 check('self-complete bypasses parent lookup',/parentId = selfComplete \? id/.test(w),true)
 check('self-complete bypasses fail-closed',/parentId === id && !selfComplete/.test(w),true)
-check('parent-file checks inherited boundary',/endProbe = rangeRead\(\{ id: candidate \}, inheritedCount - 1/.test(w),true)
-check('parent-file compares boundary type/time',/seedEnd\.type !== endEvent\.type \|\| seedEnd\.time !== endEvent\.time/.test(w),true)
+check('shared helper checks inherited boundary',/matchesInheritedBoundary = \(candidate\)/.test(w) && /rangeRead\(\{ id: candidate \}, inheritedCount - 1/.test(w),true)
+check('boundary compares type/time',/seedEnd\.type !== endEvent\.type \|\| seedEnd\.time !== endEvent\.time/.test(w),true)
+check('boundary requires content proof',/isDeepStrictEqual\(seedEnd\.data, endEvent\.data\)/.test(w),true)
+check('sessions candidate uses shared helper',/matchesInheritedBoundary\(liveId\)/.test(w),true)
 console.log(failures===0?'ALL PASS':failures+' FAIL'); process.exitCode=failures===0?0:1

@@ -137,13 +137,26 @@ async function main() {
   {
     const env2 = await makeEnv()
     const LONELY_ID = 'i20-b-child'
-    const bg = await env2.persistence.create({ ...headerBase, id: 'i20-b-decoy' }, { inheritedEventCount: 0 })
-    // 诱饵：seq0 存在但边界（inheritedCount-1）type/time 完全不同
-    const decoy = []
-    for (let i = 0; i < 8; i += 1) decoy.push({ type: 'command/run', seq: i, time: 777000 + i, data: { commandId: 'x' + i } })
+    // 诱饵 U：与 seed 同 type/time（同 timeBase），但正文是 U-BODY；且**作为 live 会话**进入 sessions.list。
+    const decoyFork = D.buildForkCreation(parentData, 'i20-b-decoy', { at: AT, meta: { cwd: 'C:/tmp' } })
+    const decoyInherited = decoyFork.options.inheritedEventCount
+    const decoy = decoyFork.options.seed.map((event) => {
+      const copy = structuredClone(event)
+      if (copy.data?.content) copy.data.content = [{ type: 'text', text: 'U-0-BODY' }]
+      if (copy.data?.message?.content) copy.data.message.content = [{ type: 'text', text: 'U-0-BODY' }]
+      return copy
+    })
+    const bg = await env2.persistence.create({ ...headerBase, id: 'i20-b-decoy', isSeeded: true }, { inheritedEventCount: decoyInherited })
     await bg.append(decoy)
     await bg.flush()
     await bg.close()
+    const coldDecoy = await env2.persistence.open('i20-b-decoy', 'read')
+    const decoyDisk = (await coldDecoy.read(0, undefined)).events
+    await coldDecoy.close()
+    const decoyData = new D.ArraySessionData({ header: { ...headerBase, id: 'i20-b-decoy', isSeeded: true }, events: decoyDisk.map((e) => ({ ...e })), inheritedEventCount: decoyInherited }, env2.sctx.get('sessionData'))
+    const decoySession = env2.store.prepare(decoyData, { mode: 'restore' })
+    env2.store.enter(decoySession)
+    env2.store.announce(decoySession)
 
     let err
     try {
