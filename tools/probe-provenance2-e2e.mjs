@@ -178,6 +178,32 @@ async function main() {
     env.handle.stop()
   }
 
+  // ============ P1-d 正例：at=0（inheritedCount=1，无可比前缀样本）真父仍可认 ============
+  {
+    const env = await makeEnv()
+    const P4 = 'p1d-parent'
+    const C4 = 'p1d-child'
+    const pEvents = mkEvents('ATZERO', 2)
+    const h = await env.persistence.create({ ...headerBase, id: P4 }, { inheritedEventCount: 0 })
+    await h.append(pEvents); await h.flush(); await h.close()
+    const pc = await env.persistence.open(P4, 'read')
+    const pd = (await pc.read(0, undefined)).events
+    await pc.close()
+    const pSess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: P4 }, events: pd.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+    env.store.enter(pSess); env.store.announce(pSess)
+    const pData = new D.ArraySessionData({ header: { ...headerBase, id: P4 }, events: pd.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const fork = D.buildForkCreation(pData, C4, { at: 0, meta: { cwd: 'C:/tmp' } })
+    const ih = fork.options.inheritedEventCount
+    check('P1-d0 at=0 inheritedCount=1', ih, 1)
+    let err; let child
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C4, isSeeded: true }, events: fork.options.seed.map((e) => ({ ...e })), inheritedEventCount: ih }, env.sctx.get('sessionData'))
+      child = env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-d 真父 at=0 仍可认（boundary-only）', err, undefined)
+    env.handle.stop()
+  }
+
   // ============ P3：自足整份写成功后的账本/Set 清理 ============
   {
     const env = await makeEnv()

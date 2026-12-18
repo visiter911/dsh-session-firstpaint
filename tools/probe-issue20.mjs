@@ -6,7 +6,8 @@ check('self-complete probe uses child file',/probeSelf = rangeRead\(\{ id \}, 0,
 check('self-complete bypasses parent lookup',/parentId = selfComplete \? id/.test(w),true)
 check('self-complete bypasses fail-closed',/parentId === id && !selfComplete/.test(w),true)
 check('shared helper checks inherited boundary',/matchesInheritedBoundary = \(candidate\)/.test(w) && /rangeRead\(\{ id: candidate \}, inheritedCount - 1/.test(w),true)
-check('boundary compares type/time',/seedEnd\.type !== endEvent\.type \|\| seedEnd\.time !== endEvent\.time/.test(w),true)
-check('boundary requires content proof',/isDeepStrictEqual\(seedEnd\.data, endEvent\.data\)/.test(w),true)
+check('boundary uses sameEvent type/time/data',/sameEvent = \(a, b\)[\s\S]{0,300}isDeepStrictEqual\(a\.data, b\.data\)/.test(w),true)
+check('boundary call uses sameEvent',/sameEvent\(seedEnd, endEvent\)/.test(w),true)
+check('structural events not excluded by payload',/hasRealPayload\(event\) === true/.test(w),false)
 check('sessions candidate uses shared helper',/matchesInheritedBoundary\(liveId\)/.test(w),true)
 console.log(failures===0?'ALL PASS':failures+' FAIL'); process.exitCode=failures===0?0:1
