@@ -136,8 +136,8 @@
       "sha256": "a346240c62aa26cc42a3d8a9920f15afb86aad17c2e8c23be8399bf674d432b2"
     },
     "lib/write-guard.js": {
-      "bytes": 204080,
-      "sha256": "a6f19c5cf64822b79e3b37336e41475fe62e874ba5e960a9417e0ed980266594"
+      "bytes": 204097,
+      "sha256": "03205a33026b11c91e2200a4dbd79dd30e4f86bdcc94e5115189f0f5aa420c52"
     }
   },
   "codes": {
@@ -1962,9 +1962,9 @@
       "callee": "diag",
       "source": "diag(`FRAMESPLIT-ARMED eventsPerFrame=${limit}`) //#FSP:021F7"
     },
-    "G07CC1": {
+    "G07CD2": {
       "file": "lib/write-guard.js",
-      "byteOffset": 31937,
+      "byteOffset": 31954,
       "line": 709,
       "slotLine": 709,
       "column": 5,
@@ -1972,11 +1972,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-FAIL",
-      "source": "diag('SFP-WRITEGUARD-DETACH-FAIL reason=no-disposer（旧标记缺少 dispose，无法摘除旧闭包）') //#FSP:07CC1"
+      "source": "diag('SFP-WRITEGUARD-DETACH-FAIL reason=no-disposer（旧标记缺少 dispose，无法摘除旧闭包）') //#FSP:07CD2"
     },
-    "G07D86": {
+    "G07D97": {
       "file": "lib/write-guard.js",
-      "byteOffset": 32134,
+      "byteOffset": 32151,
       "line": 715,
       "slotLine": 715,
       "column": 5,
@@ -1984,11 +1984,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACHED",
-      "source": "diag('SFP-WRITEGUARD-DETACHED reason=dedupe-reinstall') //#FSP:07D86"
+      "source": "diag('SFP-WRITEGUARD-DETACHED reason=dedupe-reinstall') //#FSP:07D97"
     },
-    "G07E11": {
+    "G07E22": {
       "file": "lib/write-guard.js",
-      "byteOffset": 32273,
+      "byteOffset": 32290,
       "line": 719,
       "slotLine": 719,
       "column": 5,
@@ -1996,230 +1996,230 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-FAIL",
-      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=disposer-throw detail=${detailOf(error)}`) //#FSP:07E11"
+      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=disposer-throw detail=${detailOf(error)}`) //#FSP:07E22"
     },
-    "G0A5B4": {
+    "G0A5C5": {
       "file": "lib/write-guard.js",
-      "byteOffset": 42420,
+      "byteOffset": 42437,
       "line": 931,
       "slotLine": 931,
       "column": 7,
       "function": "resolveRangeReader",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0A5B4"
+      "source": "diag( //#FSP:0A5C5"
     },
-    "G0A763": {
+    "G0A774": {
       "file": "lib/write-guard.js",
-      "byteOffset": 42851,
+      "byteOffset": 42868,
       "line": 941,
       "slotLine": 941,
       "column": 5,
       "function": "resolveRangeReader",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:0A763"
+      "source": "diag( //#FSP:0A774"
     },
-    "G0BAF0": {
+    "G0BB01": {
       "file": "lib/write-guard.js",
-      "byteOffset": 47856,
+      "byteOffset": 47873,
       "line": 1039,
       "slotLine": 1039,
       "column": 5,
       "function": "installWriteGuard",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WRITEGUARD-SKIP persistBatch-not-found') //#FSP:0BAF0"
+      "source": "diag('WRITEGUARD-SKIP persistBatch-not-found') //#FSP:0BB01"
     },
-    "G10137": {
+    "G10148": {
       "file": "lib/write-guard.js",
-      "byteOffset": 65847,
+      "byteOffset": 65864,
       "line": 1365,
       "slotLine": 1365,
       "column": 9,
       "function": "needsRepair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:10137"
+      "source": "diag( //#FSP:10148"
     },
-    "G108C5": {
+    "G108D6": {
       "file": "lib/write-guard.js",
-      "byteOffset": 67781,
+      "byteOffset": 67798,
       "line": 1399,
       "slotLine": 1399,
       "column": 9,
       "function": "needsRepair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:108C5"
+      "source": "diag( //#FSP:108D6"
     },
-    "G10FA6": {
+    "G10FB7": {
       "file": "lib/write-guard.js",
-      "byteOffset": 69542,
+      "byteOffset": 69559,
       "line": 1425,
       "slotLine": 1425,
       "column": 9,
       "function": "needsRepair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:10FA6"
+      "source": "diag( //#FSP:10FB7"
     },
-    "G1149A": {
+    "G114AB": {
       "file": "lib/write-guard.js",
-      "byteOffset": 70810,
+      "byteOffset": 70827,
       "line": 1444,
       "slotLine": 1444,
       "column": 9,
       "function": "needsRepair",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1149A"
+      "source": "diag( //#FSP:114AB"
     },
-    "G16880": {
+    "G16891": {
       "file": "lib/write-guard.js",
-      "byteOffset": 92288,
+      "byteOffset": 92305,
       "line": 1808,
       "slotLine": 1808,
       "column": 5,
       "function": "noteUnknownTypeWrite",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16880"
+      "source": "diag( //#FSP:16891"
     },
-    "G16CD2": {
+    "G16CE3": {
       "file": "lib/write-guard.js",
-      "byteOffset": 93394,
+      "byteOffset": 93411,
       "line": 1831,
       "slotLine": 1831,
       "column": 9,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:16CD2"
+      "source": "diag( //#FSP:16CE3"
     },
-    "G17912": {
+    "G17923": {
       "file": "lib/write-guard.js",
-      "byteOffset": 96530,
+      "byteOffset": 96547,
       "line": 1878,
       "slotLine": 1878,
       "column": 7,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:17912"
+      "source": "diag( //#FSP:17923"
     },
-    "G17E58": {
+    "G17E69": {
       "file": "lib/write-guard.js",
-      "byteOffset": 97880,
+      "byteOffset": 97897,
       "line": 1901,
       "slotLine": 1901,
       "column": 11,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:17E58"
+      "source": "diag( //#FSP:17E69"
     },
-    "G1816E": {
+    "G1817F": {
       "file": "lib/write-guard.js",
-      "byteOffset": 98670,
+      "byteOffset": 98687,
       "line": 1918,
       "slotLine": 1918,
       "column": 11,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1816E"
+      "source": "diag( //#FSP:1817F"
     },
-    "G18906": {
+    "G18917": {
       "file": "lib/write-guard.js",
-      "byteOffset": 100614,
+      "byteOffset": 100631,
       "line": 1947,
       "slotLine": 1947,
       "column": 9,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:18906"
+      "source": "diag( //#FSP:18917"
     },
-    "G195C2": {
+    "G195D3": {
       "file": "lib/write-guard.js",
-      "byteOffset": 103874,
+      "byteOffset": 103891,
       "line": 1993,
       "slotLine": 1993,
       "column": 5,
       "function": "hitStillEmpty",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:195C2"
+      "source": "diag( //#FSP:195D3"
     },
-    "G1A230": {
+    "G1A241": {
       "file": "lib/write-guard.js",
-      "byteOffset": 107056,
+      "byteOffset": 107073,
       "line": 2056,
       "slotLine": 2056,
       "column": 9,
       "function": "repairTierOf",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1A230"
+      "source": "diag( //#FSP:1A241"
     },
-    "G1AE37": {
+    "G1AE48": {
       "file": "lib/write-guard.js",
-      "byteOffset": 110135,
+      "byteOffset": 110152,
       "line": 2105,
       "slotLine": 2105,
       "column": 5,
       "function": "refuseWeakBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1AE37"
+      "source": "diag( //#FSP:1AE48"
     },
-    "G1AF84": {
+    "G1AF95": {
       "file": "lib/write-guard.js",
-      "byteOffset": 110468,
+      "byteOffset": 110485,
       "line": 2112,
       "slotLine": 2112,
       "column": 5,
       "function": "refuseWeakBatch",
       "kind": "throw",
-      "source": "throw new Error( //#FSP:1AF84"
+      "source": "throw new Error( //#FSP:1AF95"
     },
-    "G1B1F4": {
+    "G1B205": {
       "file": "lib/write-guard.js",
-      "byteOffset": 111092,
+      "byteOffset": 111109,
       "line": 2125,
       "slotLine": 2125,
       "column": 5,
       "function": "noteRangeNoMeta",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1B1F4"
+      "source": "diag( //#FSP:1B205"
     },
-    "G1BC67": {
+    "G1BC78": {
       "file": "lib/write-guard.js",
-      "byteOffset": 113767,
+      "byteOffset": 113784,
       "line": 2170,
       "slotLine": 2170,
       "column": 9,
       "function": "probeBeyond",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1BC67"
+      "source": "diag( //#FSP:1BC78"
     },
-    "G1C119": {
+    "G1C12A": {
       "file": "lib/write-guard.js",
-      "byteOffset": 114969,
+      "byteOffset": 114986,
       "line": 2187,
       "slotLine": 2187,
       "column": 7,
       "function": "probeBeyond",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1C119"
+      "source": "diag( //#FSP:1C12A"
     },
-    "G1D2B3": {
+    "G1D2C4": {
       "file": "lib/write-guard.js",
-      "byteOffset": 119475,
+      "byteOffset": 119492,
       "line": 2266,
       "slotLine": 2266,
       "column": 7,
@@ -2227,11 +2227,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-RETRY-READ-FAIL",
-      "source": "diag('SFP-WRITEGUARD-RETRY-READ-FAIL id=' + String(sessionId).slice(0, 16) //#FSP:1D2B3"
+      "source": "diag('SFP-WRITEGUARD-RETRY-READ-FAIL id=' + String(sessionId).slice(0, 16) //#FSP:1D2C4"
     },
-    "G1D736": {
+    "G1D747": {
       "file": "lib/write-guard.js",
-      "byteOffset": 120630,
+      "byteOffset": 120647,
       "line": 2283,
       "slotLine": 2283,
       "column": 7,
@@ -2239,11 +2239,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-RETRY-READ-UNVERIFIED",
-      "source": "diag('SFP-WRITEGUARD-RETRY-READ-UNVERIFIED id=' + String(sessionId).slice(0, 16) //#FSP:1D736"
+      "source": "diag('SFP-WRITEGUARD-RETRY-READ-UNVERIFIED id=' + String(sessionId).slice(0, 16) //#FSP:1D747"
     },
-    "G1DC19": {
+    "G1DC2A": {
       "file": "lib/write-guard.js",
-      "byteOffset": 121881,
+      "byteOffset": 121898,
       "line": 2301,
       "slotLine": 2301,
       "column": 7,
@@ -2251,313 +2251,313 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-RETRY-READ-TRUNCATED",
-      "source": "diag('SFP-WRITEGUARD-RETRY-READ-TRUNCATED id=' + String(sessionId).slice(0, 16) //#FSP:1DC19"
+      "source": "diag('SFP-WRITEGUARD-RETRY-READ-TRUNCATED id=' + String(sessionId).slice(0, 16) //#FSP:1DC2A"
     },
-    "G1F787": {
+    "G1F798": {
       "file": "lib/write-guard.js",
-      "byteOffset": 128903,
+      "byteOffset": 128920,
       "line": 2420,
       "slotLine": 2420,
       "column": 11,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1F787"
+      "source": "diag( //#FSP:1F798"
     },
-    "G1F99D": {
+    "G1F9AE": {
       "file": "lib/write-guard.js",
-      "byteOffset": 129437,
+      "byteOffset": 129454,
       "line": 2431,
       "slotLine": 2431,
       "column": 9,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1F99D"
+      "source": "diag( //#FSP:1F9AE"
     },
-    "G1FC68": {
+    "G1FC79": {
       "file": "lib/write-guard.js",
-      "byteOffset": 130152,
+      "byteOffset": 130169,
       "line": 2441,
       "slotLine": 2441,
       "column": 11,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:1FC68"
+      "source": "diag( //#FSP:1FC79"
     },
-    "G20EC4": {
+    "G20ED5": {
       "file": "lib/write-guard.js",
-      "byteOffset": 134852,
+      "byteOffset": 134869,
       "line": 2525,
       "slotLine": 2525,
       "column": 7,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:20EC4"
+      "source": "diag( //#FSP:20ED5"
     },
-    "G212C9": {
+    "G212DA": {
       "file": "lib/write-guard.js",
-      "byteOffset": 135881,
+      "byteOffset": 135898,
       "line": 2541,
       "slotLine": 2541,
       "column": 7,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:212C9"
+      "source": "diag( //#FSP:212DA"
     },
-    "G221F1": {
+    "G22202": {
       "file": "lib/write-guard.js",
-      "byteOffset": 139761,
+      "byteOffset": 139778,
       "line": 2599,
       "slotLine": 2599,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:221F1"
+      "source": "diag( //#FSP:22202"
     },
-    "G229E7": {
+    "G229F8": {
       "file": "lib/write-guard.js",
-      "byteOffset": 141799,
+      "byteOffset": 141816,
       "line": 2641,
       "slotLine": 2641,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEGUARD-READ-FAIL id=${String(source).slice(0, 16)} [${from},${to}) ${String(error)}`) //#FSP:229E7"
+      "source": "diag(`WRITEGUARD-READ-FAIL id=${String(source).slice(0, 16)} [${from},${to}) ${String(error)}`) //#FSP:229F8"
     },
-    "G22B08": {
+    "G22B19": {
       "file": "lib/write-guard.js",
-      "byteOffset": 142088,
+      "byteOffset": 142105,
       "line": 2647,
       "slotLine": 2647,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEGUARD-READ-EMPTY id=${String(source).slice(0, 16)} [${from},${to}) 需 ${to - from} 条`) //#FSP:22B08"
+      "source": "diag(`WRITEGUARD-READ-EMPTY id=${String(source).slice(0, 16)} [${from},${to}) 需 ${to - from} 条`) //#FSP:22B19"
     },
-    "G22E20": {
+    "G22E31": {
       "file": "lib/write-guard.js",
-      "byteOffset": 142880,
+      "byteOffset": 142897,
       "line": 2662,
       "slotLine": 2662,
       "column": 11,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:22E20"
+      "source": "diag( //#FSP:22E31"
     },
-    "G233DD": {
+    "G233EE": {
       "file": "lib/write-guard.js",
-      "byteOffset": 144349,
+      "byteOffset": 144366,
       "line": 2686,
       "slotLine": 2686,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(notFlushedCode) //#FSP:233DD"
+      "source": "diag(notFlushedCode) //#FSP:233EE"
     },
-    "G234CC": {
+    "G234DD": {
       "file": "lib/write-guard.js",
-      "byteOffset": 144588,
+      "byteOffset": 144605,
       "line": 2690,
       "slotLine": 2690,
       "column": 13,
       "function": "repairBatch",
       "kind": "throw",
-      "source": "throw notFlushedError //#FSP:234CC"
+      "source": "throw notFlushedError //#FSP:234DD"
     },
-    "G23834": {
+    "G23845": {
       "file": "lib/write-guard.js",
-      "byteOffset": 145460,
+      "byteOffset": 145477,
       "line": 2703,
       "slotLine": 2703,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(inheritedCode) //#FSP:23834"
+      "source": "diag(inheritedCode) //#FSP:23845"
     },
-    "G23931": {
+    "G23942": {
       "file": "lib/write-guard.js",
-      "byteOffset": 145713,
+      "byteOffset": 145730,
       "line": 2707,
       "slotLine": 2707,
       "column": 13,
       "function": "repairBatch",
       "kind": "throw",
-      "source": "throw inheritedError //#FSP:23931"
+      "source": "throw inheritedError //#FSP:23942"
     },
-    "G24258": {
+    "G24269": {
       "file": "lib/write-guard.js",
-      "byteOffset": 148056,
+      "byteOffset": 148073,
       "line": 2737,
       "slotLine": 2737,
       "column": 15,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:24258"
+      "source": "diag( //#FSP:24269"
     },
-    "G245B8": {
+    "G245C9": {
       "file": "lib/write-guard.js",
-      "byteOffset": 148920,
+      "byteOffset": 148937,
       "line": 2750,
       "slotLine": 2750,
       "column": 13,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:245B8"
+      "source": "diag( //#FSP:245C9"
     },
-    "G24E36": {
+    "G24E47": {
       "file": "lib/write-guard.js",
-      "byteOffset": 151094,
+      "byteOffset": 151111,
       "line": 2794,
       "slotLine": 2794,
       "column": 9,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:24E36"
+      "source": "diag( //#FSP:24E47"
     },
-    "G252BA": {
+    "G252CB": {
       "file": "lib/write-guard.js",
-      "byteOffset": 152250,
+      "byteOffset": 152267,
       "line": 2822,
       "slotLine": 2822,
       "column": 7,
       "function": "repairBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:252BA"
+      "source": "diag( //#FSP:252CB"
     },
-    "G25991": {
+    "G259A2": {
       "file": "lib/write-guard.js",
-      "byteOffset": 154001,
+      "byteOffset": 154018,
       "line": 2860,
       "slotLine": 2860,
       "column": 5,
       "function": "noteWriteRejectDetail",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:25991"
+      "source": "diag( //#FSP:259A2"
     },
-    "G2655A": {
+    "G2656B": {
       "file": "lib/write-guard.js",
-      "byteOffset": 157018,
+      "byteOffset": 157035,
       "line": 2917,
       "slotLine": 2917,
       "column": 5,
       "function": "refuseBatch",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2655A"
+      "source": "diag( //#FSP:2656B"
     },
-    "G26A4F": {
+    "G26A60": {
       "file": "lib/write-guard.js",
-      "byteOffset": 158287,
+      "byteOffset": 158304,
       "line": 2943,
       "slotLine": 2943,
       "column": 5,
       "function": "refuseBatch",
       "kind": "throw",
-      "source": "throw error //#FSP:26A4F"
+      "source": "throw error //#FSP:26A60"
     },
-    "G28231": {
+    "G28242": {
       "file": "lib/write-guard.js",
-      "byteOffset": 164401,
+      "byteOffset": 164418,
       "line": 3068,
       "slotLine": 3068,
       "column": 5,
       "function": "refuseInvalidatedChain",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:28231"
+      "source": "diag( //#FSP:28242"
     },
-    "G2851F": {
+    "G28530": {
       "file": "lib/write-guard.js",
-      "byteOffset": 165151,
+      "byteOffset": 165168,
       "line": 3081,
       "slotLine": 3081,
       "column": 5,
       "function": "refuseInvalidatedChain",
       "kind": "throw",
-      "source": "throw blocked //#FSP:2851F"
+      "source": "throw blocked //#FSP:28530"
     },
-    "G29E9A": {
+    "G29EAB": {
       "file": "lib/write-guard.js",
-      "byteOffset": 171674,
+      "byteOffset": 171691,
       "line": 3181,
       "slotLine": 3181,
       "column": 11,
       "function": "runOnWriteChain",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:29E9A"
+      "source": "diag( //#FSP:29EAB"
     },
-    "G2A7A9": {
+    "G2A7BA": {
       "file": "lib/write-guard.js",
-      "byteOffset": 173993,
+      "byteOffset": 174010,
       "line": 3221,
       "slotLine": 3221,
       "column": 15,
       "function": "runOnWriteChain",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2A7A9"
+      "source": "diag( //#FSP:2A7BA"
     },
-    "G2A95F": {
+    "G2A970": {
       "file": "lib/write-guard.js",
-      "byteOffset": 174431,
+      "byteOffset": 174448,
       "line": 3230,
       "slotLine": 3230,
       "column": 11,
       "function": "runOnWriteChain",
       "kind": "throw",
-      "source": "throw error //#FSP:2A95F"
+      "source": "throw error //#FSP:2A970"
     },
-    "G2AD04": {
+    "G2AD15": {
       "file": "lib/write-guard.js",
-      "byteOffset": 175364,
+      "byteOffset": 175381,
       "line": 3249,
       "slotLine": 3249,
       "column": 9,
       "function": "runOnWriteChain",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2AD04"
+      "source": "diag( //#FSP:2AD15"
     },
-    "G2BCDD": {
+    "G2BCEE": {
       "file": "lib/write-guard.js",
-      "byteOffset": 179421,
+      "byteOffset": 179438,
       "line": 3310,
       "slotLine": 3310,
       "column": 43,
       "function": "writeOnce",
       "kind": "throw",
-      "source": "if (!retriable || attempt >= 2) throw error //#FSP:2BCDD"
+      "source": "if (!retriable || attempt >= 2) throw error //#FSP:2BCEE"
     },
-    "G2BD2C": {
+    "G2BD3D": {
       "file": "lib/write-guard.js",
-      "byteOffset": 179500,
+      "byteOffset": 179517,
       "line": 3312,
       "slotLine": 3312,
       "column": 11,
       "function": "writeOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2BD2C"
+      "source": "diag( //#FSP:2BD3D"
     },
-    "G2C177": {
+    "G2C188": {
       "file": "lib/write-guard.js",
-      "byteOffset": 180599,
+      "byteOffset": 180616,
       "line": 3329,
       "slotLine": 3329,
       "column": 9,
@@ -2565,76 +2565,76 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-RETRY-COMMITTED",
-      "source": "diag('SFP-WRITEGUARD-RETRY-COMMITTED id=' + String(id).slice(0, 16) //#FSP:2C177"
+      "source": "diag('SFP-WRITEGUARD-RETRY-COMMITTED id=' + String(id).slice(0, 16) //#FSP:2C188"
     },
-    "G2C655": {
+    "G2C666": {
       "file": "lib/write-guard.js",
-      "byteOffset": 181845,
+      "byteOffset": 181862,
       "line": 3348,
       "slotLine": 3348,
       "column": 9,
       "function": "writeOnce",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(code + ' id=' + String(id).slice(0, 16) + ' verdict=' + lateVerdict //#FSP:2C655"
+      "source": "diag(code + ' id=' + String(id).slice(0, 16) + ' verdict=' + lateVerdict //#FSP:2C666"
     },
-    "G2C8C8": {
+    "G2C8D9": {
       "file": "lib/write-guard.js",
-      "byteOffset": 182472,
+      "byteOffset": 182489,
       "line": 3356,
       "slotLine": 3356,
       "column": 9,
       "function": "writeOnce",
       "kind": "throw",
-      "source": "throw error //#FSP:2C8C8"
+      "source": "throw error //#FSP:2C8D9"
     },
-    "G2E22A": {
+    "G2E23B": {
       "file": "lib/write-guard.js",
-      "byteOffset": 188970,
+      "byteOffset": 188987,
       "line": 3479,
       "slotLine": 3479,
       "column": 5,
       "function": "materialize",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag(`WRITEGUARD-INSTALL-FAIL reason=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 160)}`) //#FSP:2E22A"
+      "source": "diag(`WRITEGUARD-INSTALL-FAIL reason=${String(error?.message ?? error).replace(/\\s+/gu, ' ').slice(0, 160)}`) //#FSP:2E23B"
     },
-    "G2E881": {
+    "G2E892": {
       "file": "lib/write-guard.js",
-      "byteOffset": 190593,
+      "byteOffset": 190610,
       "line": 3504,
       "slotLine": 3504,
       "column": 7,
       "function": "materialize",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:2E881"
+      "source": "diag( //#FSP:2E892"
     },
-    "G30218": {
+    "G30229": {
       "file": "lib/write-guard.js",
-      "byteOffset": 197144,
+      "byteOffset": 197161,
       "line": 3617,
       "slotLine": 3617,
       "column": 3,
       "function": "materialize",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WRITEGUARD-ARMED persistBatch/materialize（拒绝把空正文写盘）') //#FSP:30218"
+      "source": "diag('WRITEGUARD-ARMED persistBatch/materialize（拒绝把空正文写盘）') //#FSP:30229"
     },
-    "G30F17": {
+    "G30F28": {
       "file": "lib/write-guard.js",
-      "byteOffset": 200471,
+      "byteOffset": 200488,
       "line": 3667,
       "slotLine": 3667,
       "column": 11,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:30F17"
+      "source": "diag( //#FSP:30F28"
     },
-    "G31097": {
+    "G310A8": {
       "file": "lib/write-guard.js",
-      "byteOffset": 200855,
+      "byteOffset": 200872,
       "line": 3674,
       "slotLine": 3674,
       "column": 11,
@@ -2642,11 +2642,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-SKIP",
-      "source": "diag('SFP-WRITEGUARD-DETACH-SKIP reason=persistBatch-replaced') //#FSP:31097"
+      "source": "diag('SFP-WRITEGUARD-DETACH-SKIP reason=persistBatch-replaced') //#FSP:310A8"
     },
-    "G31258": {
+    "G31269": {
       "file": "lib/write-guard.js",
-      "byteOffset": 201304,
+      "byteOffset": 201321,
       "line": 3687,
       "slotLine": 3687,
       "column": 11,
@@ -2654,11 +2654,11 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-SKIP",
-      "source": "diag('SFP-WRITEGUARD-DETACH-SKIP reason=materialize-replaced') //#FSP:31258"
+      "source": "diag('SFP-WRITEGUARD-DETACH-SKIP reason=materialize-replaced') //#FSP:31269"
     },
-    "G313CB": {
+    "G313DC": {
       "file": "lib/write-guard.js",
-      "byteOffset": 201675,
+      "byteOffset": 201692,
       "line": 3699,
       "slotLine": 3699,
       "column": 7,
@@ -2666,22 +2666,22 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-FAIL",
-      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=restore-throw detail=${detailOf(error)}`) //#FSP:313CB"
+      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=restore-throw detail=${detailOf(error)}`) //#FSP:313DC"
     },
-    "G319E0": {
+    "G319F1": {
       "file": "lib/write-guard.js",
-      "byteOffset": 203232,
+      "byteOffset": 203249,
       "line": 3720,
       "slotLine": 3720,
       "column": 11,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag( //#FSP:319E0"
+      "source": "diag( //#FSP:319F1"
     },
-    "G31C65": {
+    "G31C76": {
       "file": "lib/write-guard.js",
-      "byteOffset": 203877,
+      "byteOffset": 203894,
       "line": 3735,
       "slotLine": 3735,
       "column": 7,
@@ -2689,18 +2689,18 @@
       "kind": "diag",
       "callee": "diag",
       "reason": "SFP-WRITEGUARD-DETACH-FAIL",
-      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=marker-restore-throw detail=${detailOf(error)}`) //#FSP:31C65"
+      "source": "diag(`SFP-WRITEGUARD-DETACH-FAIL reason=marker-restore-throw detail=${detailOf(error)}`) //#FSP:31C76"
     },
-    "G31CD5": {
+    "G31CE6": {
       "file": "lib/write-guard.js",
-      "byteOffset": 203989,
+      "byteOffset": 204006,
       "line": 3737,
       "slotLine": 3737,
       "column": 5,
       "function": "stop",
       "kind": "diag",
       "callee": "diag",
-      "source": "diag('WRITEGUARD stopped') //#FSP:31CD5"
+      "source": "diag('WRITEGUARD stopped') //#FSP:31CE6"
     },
     "H03957": {
       "file": "lib/history-cap.js",
