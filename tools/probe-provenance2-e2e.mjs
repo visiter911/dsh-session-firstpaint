@@ -91,7 +91,9 @@ async function main() {
     const U_ID = 'p1-unrelated'
     const C_ID = 'p1-child'
     const pEvents = mkEvents('PARENT', 2)            // 10 条
-    const uEvents = mkEvents('UNRELATED', 6, 500000)  // 30 条；**不同 time 基准** ⇒ 边界必然不匹配
+    // 同生成器、同 timeBase：at=4 时边界 seq4=turn/end 的 type/time/data 与 seed 完全相同；
+    // 只能靠继承前缀多点采样（seq2 user/message 正文不同）区分。
+    const uEvents = mkEvents('UNRELATED', 6, 1000)  // 30 条；同 time 基准
     for (const [id, evs] of [[P_ID, pEvents], [U_ID, uEvents]]) {
       const h = await env.persistence.create({ ...headerBase, id }, { inheritedEventCount: 0 })
       await h.append(evs); await h.flush(); await h.close()
@@ -109,7 +111,7 @@ async function main() {
     const pDisk = (await pCold.read(0, undefined)).events
     await pCold.close()
     const pData = new D.ArraySessionData({ header: { ...headerBase, id: P_ID }, events: pDisk.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
-    const fork = D.buildForkCreation(pData, C_ID, { at: 9, meta: { cwd: 'C:/tmp' } })
+    const fork = D.buildForkCreation(pData, C_ID, { at: 4, meta: { cwd: 'C:/tmp' } })
     const ih = fork.options.inheritedEventCount
     const seed = fork.options.seed
     let err; let child
