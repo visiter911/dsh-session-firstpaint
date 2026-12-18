@@ -52,6 +52,16 @@ async function appendGuardedDirect(env, id, event) {
   finally { stop() }
 }
 
+async function appendGuardedOld(env, id, event) {
+  const diagLines = []
+  const stop = installWriteGuard({ persistence: env.persistence, sessionsRoot: env.root, sessionOf: () => undefined, diag: (line) => diagLines.push(String(line)) })
+  try {
+    await env.persistence.persistBatch(header(id), [event], true, 0)
+    return { threw: undefined, diagLines }
+  } catch (error) { return { threw: error, diagLines } }
+  finally { stop() }
+}
+
 const ptc = (seq, content) => ({ type: 'tool/ptc-dispatch', seq, time: 1000 + seq, data: { isError: false, content } })
 const text = (value) => [{ type: 'text', text: value }]
 
@@ -78,6 +88,18 @@ for (const [label, content] of [['CRLF', text('\r\n')], ['空格', text('  ')], 
   const { markSkeleton } = await import('../lib/slim-events.js')
   const result = await appendGuarded(env, 's-i19-old', markSkeleton(ptc(0, text(''))))
   check('旧 seq 骨架被回盘/拒绝而非当新事件', result.threw !== undefined || result.diagLines.some((line) => line.includes('REPAIRED')), true)
+}
+
+// 旧 seq 无标记空白克隆壳：必须回盘或拒绝，不能被 weak-only pass 写坏。
+for (const [label, content] of [['空串', text('')], ['CRLF', text('\r\n')], ['空格', text('  ')], ['空数组', []]]) {
+  const env = await makeEnv('old-' + label)
+  await writePrior(env, 's-i19-old2', [
+    { type: 'turn/start', seq: 0, time: 1, data: { turn: 1 } },
+    { type: 'turn/end', seq: 1, time: 2, data: { turn: 1, reason: { kind: 'completed' } } },
+  ])
+  const result = await appendGuardedOld(env, 's-i19-old2', ptc(0, content))
+  const weakPass = result.diagLines.some((line) => line.includes('WEAK-ONLY-PASS') || line.includes('WEAK-REPAIR-PASSED'))
+  check(`旧 seq 无标记空白克隆 ${label} 不被 weak-only pass`, [weakPass, result.threw !== undefined || result.diagLines.some((line) => line.includes('REPAIRED'))], [false, true])
 }
 
 for (const dir of dirs) { try { rmSync(dir, { recursive: true, force: true }) } catch {} }
