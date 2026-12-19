@@ -40,6 +40,7 @@ async function main() {
   const backend = await import(u('dsh-session-persistence-jsonl/lib/index.js'))
   const rrMod = await import(l('lib/range-reader.js'))
   const W = await import(l('lib/windowed-log.js'))
+  const SE = await import(l('lib/slim-events.js'))
 
   const DIR = mkdtempSync(join(tmpdir(), 'pv2-'))
   const headerBase = { version: 4, createdAt: 1, cwd: 'C:/tmp', isSeeded: false, delegationDepth: 0 }
@@ -210,6 +211,67 @@ async function main() {
     check('P1-e 确定性取一个（P 或兄弟，不串 U）', ['p1-parent', 'p1e-sib'].includes(eParent), true)
     rows.push('#INFO P1-e err=' + String(err) + ' parent=' + String(eParent))
     rows.push('#INFO P1-e diags=' + JSON.stringify(env.diags.filter((d) => /INHERITED|PARENT|PREFIX/u.test(String(d))).map((d) => String(d).slice(0, 120))))
+    env.handle.stop()
+  }
+
+  // ============ P1-e2 中间前缀不同：多候选都过边界/采样也必须 fail-closed ============
+  {
+    const env = await makeEnv()
+    const C6 = 'p1e2-child'
+    const pEvents6 = mkEvents('MIDPARENT', 2)
+    const ph6 = await env.persistence.create({ ...headerBase, id: 'p1e2-parent' }, { inheritedEventCount: 0 })
+    await ph6.append(pEvents6); await ph6.flush(); await ph6.close()
+    const modified = pEvents6.map((event, seq) => seq === 7 ? { ...event, data: { ...event.data, id: 'MID-DIFFERENT', content: [{ type: 'text', text: 'MID-DIFFERENT' }] } } : event)
+    const pData6 = new D.ArraySessionData({ header: { ...headerBase, id: 'p1e2-parent' }, events: pEvents6.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const fork6 = D.buildForkCreation(pData6, C6, { at: 9, meta: { cwd: 'C:/tmp' } })
+    for (const sibId of ['p1e2-sib-a', 'p1e2-sib-b']) {
+      const h = await env.persistence.create({ ...headerBase, id: sibId }, { inheritedEventCount: 0 })
+      await h.append(modified.map((e) => ({ ...e }))); await h.flush(); await h.close()
+      const cold = await env.persistence.open(sibId, 'read')
+      const disk = (await cold.read(0, undefined)).events
+      await cold.close()
+      const sess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: sibId }, events: disk.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+      env.store.enter(sess); env.store.announce(sess)
+    }
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C6, isSeeded: true }, events: fork6.options.seed.map((e) => ({ ...e })), inheritedEventCount: fork6.options.inheritedEventCount }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-e2 中间前缀不同 → fail-closed', err !== undefined && /inherited-source-unknown/u.test(err), true)
+    rows.push('#INFO P1-e2 err=' + String(err))
+    env.handle.stop()
+  }
+
+  // ============ P1-e3 候选前缀不可比：多候选时 fail-closed ============
+  {
+    const env = await makeEnv()
+    const C7 = 'p1e3-child'
+    const pEvents7 = mkEvents('UNCOMPARABLE', 2)
+    const ph7 = await env.persistence.create({ ...headerBase, id: 'p1e3-parent' }, { inheritedEventCount: 0 })
+    await ph7.append(pEvents7); await ph7.flush(); await ph7.close()
+    const pData7 = new D.ArraySessionData({ header: { ...headerBase, id: 'p1e3-parent' }, events: pEvents7.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const fork7 = D.buildForkCreation(pData7, C7, { at: 9, meta: { cwd: 'C:/tmp' } })
+    const ih7 = fork7.options.inheritedEventCount
+    for (const [sibId, skeletonize] of [['p1e3-sib-ok', false], ['p1e3-sib-skel', true]]) {
+      const h = await env.persistence.create({ ...headerBase, id: sibId }, { inheritedEventCount: 0 })
+      await h.append(pEvents7.map((e) => ({ ...e }))); await h.flush(); await h.close()
+      const cold = await env.persistence.open(sibId, 'read')
+      const disk = (await cold.read(0, undefined)).events
+      await cold.close()
+      const sess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: sibId }, events: disk.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+      if (skeletonize) {
+        for (let seq = 0; seq < ih7 - 1; seq += 1) SE.markSkeleton(sess.log[seq])
+      }
+      env.store.enter(sess); env.store.announce(sess)
+    }
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C7, isSeeded: true }, events: fork7.options.seed.map((e) => ({ ...e })), inheritedEventCount: ih7 }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-e3 候选前缀不可比 → fail-closed', err !== undefined && /inherited-source-unknown/u.test(err), true)
+    rows.push('#INFO P1-e3 err=' + String(err))
     env.handle.stop()
   }
 
