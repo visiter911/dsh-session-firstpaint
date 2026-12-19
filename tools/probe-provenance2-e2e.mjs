@@ -45,7 +45,7 @@ async function main() {
   const DIR = mkdtempSync(join(tmpdir(), 'pv2-'))
   const headerBase = { version: 4, createdAt: 1, cwd: 'C:/tmp', isSeeded: false, delegationDepth: 0 }
 
-  async function makeEnv() {
+  async function makeEnv(wrapRangeRead) {
     const ctx = new cordis.Context()
     await backend.apply(ctx, { root: DIR, listConcurrency: 2 })
     const persistence = ctx.get('sessionPersistence')
@@ -53,7 +53,8 @@ async function main() {
     new D.SessionDataService(sctx)
     const store = new ST.SessionStore(sctx)
     await tick(50)
-    const rangeRead = rrMod.createRangeReader({ sessionsRoot: DIR, diag: () => {} })
+    const rawRangeRead = rrMod.createRangeReader({ sessionsRoot: DIR, diag: () => {} })
+    const rangeRead = typeof wrapRangeRead === 'function' ? wrapRangeRead(rawRangeRead) : rawRangeRead
     const diags = []
     const handle = W.installWindowedLog({
       sessions: store, windowEvents: 50, enabled: false, fastRestore: false,
@@ -270,8 +271,95 @@ async function main() {
       const data = new D.ArraySessionData({ header: { ...headerBase, id: C7, isSeeded: true }, events: fork7.options.seed.map((e) => ({ ...e })), inheritedEventCount: ih7 }, env.sctx.get('sessionData'))
       env.store.prepare(data, { mode: 'create' })
     } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
-    check('P1-e3 候选前缀不可比 → fail-closed', err !== undefined && /inherited-source-unknown/u.test(err), true)
+    check('P1-e3 matching + unknown 共存 → 选 matching（不整条拒绝）', err, undefined)
     rows.push('#INFO P1-e3 err=' + String(err))
+    env.handle.stop()
+  }
+
+  // ============ P1-e4 两个候选 live 骨架且磁盘全前缀读不到 → fail-closed ============
+  {
+    const env = await makeEnv((raw) => (session, from, to, opt) => (to - from > 4 ? undefined : raw(session, from, to, opt)))
+    const C8 = 'p1e4-child'
+    const pEvents8 = mkEvents('SKELETONONLY', 2)
+    const ph8 = await env.persistence.create({ ...headerBase, id: 'p1e4-parent' }, { inheritedEventCount: 0 })
+    await ph8.append(pEvents8); await ph8.flush(); await ph8.close()
+    const pData8 = new D.ArraySessionData({ header: { ...headerBase, id: 'p1e4-parent' }, events: pEvents8.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const fork8 = D.buildForkCreation(pData8, C8, { at: 9, meta: { cwd: 'C:/tmp' } })
+    const ih8 = fork8.options.inheritedEventCount
+    for (const sibId of ['p1e4-sib-a', 'p1e4-sib-b']) {
+      const h = await env.persistence.create({ ...headerBase, id: sibId }, { inheritedEventCount: 0 })
+      await h.append(pEvents8.map((e) => ({ ...e }))); await h.flush(); await h.close()
+      const cold = await env.persistence.open(sibId, 'read')
+      const disk = (await cold.read(0, undefined)).events
+      await cold.close()
+      const sess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: sibId }, events: disk.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+      for (let seq = 0; seq < ih8 - 1; seq += 1) SE.markSkeleton(sess.log[seq])
+      env.store.enter(sess); env.store.announce(sess)
+    }
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C8, isSeeded: true }, events: fork8.options.seed.map((e) => ({ ...e })), inheritedEventCount: ih8 }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-e4 全骨架且磁盘前缀读不到 → fail-closed', err !== undefined && /inherited-source-unknown/u.test(err), true)
+    rows.push('#INFO P1-e4 err=' + String(err))
+    env.handle.stop()
+  }
+
+  // ============ P1-e5 两个候选 live 都骨架化、磁盘真身完整 → 仍认父成功 ============
+  {
+    const env = await makeEnv()
+    const C9 = 'p1e5-child'
+    const pEvents9 = mkEvents('BOTHSKEL', 2)
+    const ph9 = await env.persistence.create({ ...headerBase, id: 'p1e5-parent' }, { inheritedEventCount: 0 })
+    await ph9.append(pEvents9); await ph9.flush(); await ph9.close()
+    const pData9 = new D.ArraySessionData({ header: { ...headerBase, id: 'p1e5-parent' }, events: pEvents9.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const fork9 = D.buildForkCreation(pData9, C9, { at: 9, meta: { cwd: 'C:/tmp' } })
+    const ih9 = fork9.options.inheritedEventCount
+    for (const sibId of ['p1e5-sib-a', 'p1e5-sib-b']) {
+      const h = await env.persistence.create({ ...headerBase, id: sibId }, { inheritedEventCount: 0 })
+      await h.append(pEvents9.map((e) => ({ ...e }))); await h.flush(); await h.close()
+      const cold = await env.persistence.open(sibId, 'read')
+      const disk = (await cold.read(0, undefined)).events
+      await cold.close()
+      const sess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: sibId }, events: disk.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+      for (let seq = 0; seq < ih9 - 1; seq += 1) SE.markSkeleton(sess.log[seq])
+      env.store.enter(sess); env.store.announce(sess)
+    }
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C9, isSeeded: true }, events: fork9.options.seed.map((e) => ({ ...e })), inheritedEventCount: ih9 }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-e5 P/S live 全骨架但磁盘真身完整 → 认父成功', err, undefined)
+    rows.push('#INFO P1-e5 err=' + String(err))
+    env.handle.stop()
+  }
+
+  // ============ P1-single 唯一 live 诱饵与 seed 只差未采样中间 seq → fail-closed ============
+  {
+    const env = await makeEnv()
+    const CS = 'p1single-child'
+    const pEventsS = mkEvents('SINGLETRUE', 2)
+    const phS = await env.persistence.create({ ...headerBase, id: 'p1single-parent' }, { inheritedEventCount: 0 })
+    await phS.append(pEventsS); await phS.flush(); await phS.close()
+    const decoy = pEventsS.map((event, seq) => seq === 7 ? { ...event, data: { ...event.data, id: 'DECOY-MID', content: [{ type: 'text', text: 'DECOY-MID' }] } } : event)
+    const dh = await env.persistence.create({ ...headerBase, id: 'p1single-decoy' }, { inheritedEventCount: 0 })
+    await dh.append(decoy.map((e) => ({ ...e }))); await dh.flush(); await dh.close()
+    const coldD = await env.persistence.open('p1single-decoy', 'read')
+    const diskD = (await coldD.read(0, undefined)).events
+    await coldD.close()
+    const dsess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: 'p1single-decoy' }, events: diskD.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData')), { mode: 'restore' })
+    env.store.enter(dsess); env.store.announce(dsess)
+    const pDataS = new D.ArraySessionData({ header: { ...headerBase, id: 'p1single-parent' }, events: pEventsS.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const forkS = D.buildForkCreation(pDataS, CS, { at: 9, meta: { cwd: 'C:/tmp' } })
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: CS, isSeeded: true }, events: forkS.options.seed.map((e) => ({ ...e })), inheritedEventCount: forkS.options.inheritedEventCount }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-single 唯一诱饵中间前缀不同 → fail-closed', err !== undefined && /inherited-source-unknown/u.test(err), true)
+    rows.push('#INFO P1-single err=' + String(err))
     env.handle.stop()
   }
 
