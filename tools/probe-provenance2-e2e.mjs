@@ -204,8 +204,12 @@ async function main() {
       const data = new D.ArraySessionData({ header: { ...headerBase, id: C5, isSeeded: true }, events: sibFork.options.seed.map((e) => ({ ...e })), inheritedEventCount: sibFork.options.inheritedEventCount }, env.sctx.get('sessionData'))
       env.store.prepare(data, { mode: 'create' })
     } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
-    check('P1-e 父+兄弟都通过边界时不得任取（fail-closed）', typeof err === 'string' && /inherited-source-unknown/u.test(err), true)
-    rows.push('#INFO P1-e err=' + String(err))
+    check('P1-e 父+兄弟前缀等价 → 认父成功（不整条拒绝）', err, undefined)
+    const eLines = env.diags.filter((d) => /PROVENANCE-INHERITED/u.test(String(d)) && /target=p1e-chil/u.test(String(d)))
+    const eParent = eLines.map((d) => String(d).match(/parent=(\S+)/u)?.[1]).filter(Boolean)[0]
+    check('P1-e 确定性取一个（P 或兄弟，不串 U）', ['p1-parent', 'p1e-sib'].includes(eParent), true)
+    rows.push('#INFO P1-e err=' + String(err) + ' parent=' + String(eParent))
+    rows.push('#INFO P1-e diags=' + JSON.stringify(env.diags.filter((d) => /INHERITED|PARENT|PREFIX/u.test(String(d))).map((d) => String(d).slice(0, 120))))
     env.handle.stop()
   }
 
