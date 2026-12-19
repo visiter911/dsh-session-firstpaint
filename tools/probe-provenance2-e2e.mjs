@@ -178,6 +178,37 @@ async function main() {
     env.handle.stop()
   }
 
+  // ============ P1-e 父+兄弟共享继承前缀：多个通过边界时不得任取 ============
+  {
+    const env = await makeEnv()
+    const SIB = 'p1e-sib'
+    const C5 = 'p1e-child'
+    // sibling 由同一父在 AT 处 fork，继承前缀完全相同
+    const parentColdE = await env.persistence.open('p1-parent', 'read')
+    const parentEventsE = (await parentColdE.read(0, undefined)).events
+    await parentColdE.close()
+    const parentDataE = new D.ArraySessionData({ header: { ...headerBase, id: 'p1-parent' }, events: parentEventsE.map((e) => ({ ...e })), inheritedEventCount: 0 }, env.sctx.get('sessionData'))
+    const sibFork = D.buildForkCreation(parentDataE, SIB, { at: 9, meta: { cwd: 'C:/tmp' } })
+    const sh = await env.persistence.create({ ...headerBase, id: SIB, isSeeded: true }, { inheritedEventCount: sibFork.options.inheritedEventCount })
+    await sh.append(sibFork.options.seed.map((e) => ({ ...e }))); await sh.flush(); await sh.close()
+    // 父 P 与兄弟 S 都作为 live 会话进入 sessions.list
+    for (const [pid, inherited] of [['p1-parent', 0], [SIB, sibFork.options.inheritedEventCount]]) {
+      const coldS = await env.persistence.open(pid, 'read')
+      const diskS = (await coldS.read(0, undefined)).events
+      await coldS.close()
+      const sess = env.store.prepare(new D.ArraySessionData({ header: { ...headerBase, id: pid, isSeeded: inherited > 0 }, events: diskS.map((e) => ({ ...e })), inheritedEventCount: inherited }, env.sctx.get('sessionData')), { mode: 'restore' })
+      env.store.enter(sess); env.store.announce(sess)
+    }
+    let err
+    try {
+      const data = new D.ArraySessionData({ header: { ...headerBase, id: C5, isSeeded: true }, events: sibFork.options.seed.map((e) => ({ ...e })), inheritedEventCount: sibFork.options.inheritedEventCount }, env.sctx.get('sessionData'))
+      env.store.prepare(data, { mode: 'create' })
+    } catch (e) { err = String(e?.message ?? e).slice(0, 140) }
+    check('P1-e 父+兄弟都通过边界时不得任取（fail-closed）', typeof err === 'string' && /inherited-source-unknown/u.test(err), true)
+    rows.push('#INFO P1-e err=' + String(err))
+    env.handle.stop()
+  }
+
   // ============ P1-d 正例：at=0（inheritedCount=1，无可比前缀样本）真父仍可认 ============
   {
     const env = await makeEnv()
