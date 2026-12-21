@@ -89,7 +89,13 @@ async function testSyncBlockDuringWrite() {
   check(outcome === "RESOLVED", "A1 写最终成功（未被误判超时）", outcome);
   check(timeouts === 0, "A2 未记超时", "writeChainTimeouts delta=" + timeouts);
   const forgiven = (after.writeChainStaleSettleForgiven ?? 0) - (before.writeChainStaleSettleForgiven ?? 0);
-  check(forgiven >= 1, "A2b 记录了「已结算但投递推迟」的宽恕", "writeChainStaleSettleForgiven delta=" + forgiven);
+  // 剩余边界（2026-12-21 用户裁决）：正常收口场景**不应**再记宽恕。
+  // 本场景里写已在阻塞期间结算，`Promise.race` 由 `settledWork` 正常收口（A1 = 写成功返回），
+  // 看门狗从未判超时。按新语义 `raceClosed` 在 race 收口处置位，已排队的 `decide` 一律让路，
+  // 既不多计 `writeChainStaleSettleForgiven`，也不多打 `SFP-WRITE-CHAIN-STALE-SETTLE`。
+  // 旧期望（delta >= 1）来自上一版把判据错挂在 `settledWork.then` 上的实现，已过时；
+  // 「race 尚未返回、`decide` 先发现已结算仍计数」那一支由 probe-stale-settle-race 的 C 覆盖。
+  check(forgiven === 0, "A2b 正常 race 收口场景不记宽恕（迟到的 decide 让路）", "writeChainStaleSettleForgiven delta=" + forgiven);
   let next = "PENDING";
   const nextPromise = p.persistBatch({ id }, []).then(
     () => { next = "RESOLVED"; },
@@ -146,7 +152,11 @@ async function testCounterWiring() {
   check(sourceOk.init && sourceOk.summary && sourceOk.reset && sourceOk.gate,
     "C0c 四要素接线齐全（初始 stats / 汇总行 / reset / 汇总触发条件）", JSON.stringify(sourceOk));
 
-  // ---- 阶段 2：真正触发一次宽恕，验证累加与写成功 ----
+  // ---- 阶段 2：正常收口场景（写成功、未被判超时）⇒ 宽恕**不**累加 ----
+  //
+  // 与 A 段同一场景：写盘 I/O 在同步阻塞期间完成，race 由 settledWork 正常收口，
+  // `decide` 属于迟到判决 ⇒ 必须让路（delta = 0）。旧期望（forgiven >= 1）已过时；
+  // 真正的 stale-settle 计数（race 未返回、decide 先发现已结算）见 probe-stale-settle-race 的 C 段。
   let outcome = "PENDING";
   const writePromise = p.persistBatch({ id }, []).then(
     () => { outcome = "RESOLVED"; },
@@ -159,7 +169,7 @@ async function testCounterWiring() {
   const after = writeGuardStats() ?? {};
   const forgiven = after.writeChainStaleSettleForgiven ?? 0;
   check(outcome === "RESOLVED", "C1 宽恕场景下写成功", outcome);
-  check(forgiven >= 1, "C2 宽恕计数已累加", "forgiven=" + forgiven);
+  check(forgiven === 0, "C2 正常收口场景宽恕计数不累加（delta=0）", "forgiven=" + forgiven);
   check((after.writeChainTimeouts ?? 0) === 0, "C2b 宽恕不算超时（两者互斥）", "timeouts=" + after.writeChainTimeouts);
   stop();
 
