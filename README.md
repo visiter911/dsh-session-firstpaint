@@ -3,7 +3,7 @@
 DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：不改宿主任何包文件，卸载即还原。
 内存收益的口径与限度见 **3.1**：真实大会话上首屏峰值仍然很高，别按「几十 MB」理解。
 
-当前版本 **0.6.0**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
+当前版本 **0.6.1**（`package.json`）。本文按**当前机制**写；历史版本叙述留在
 [CHANGELOG.md](CHANGELOG.md)，决策依据在 [DECISIONS.md](DECISIONS.md)。
 
 > **先读这三个数字**（都来自本仓库实测，出处见各节）：
@@ -286,6 +286,7 @@ DSH 会话读写的加速与内存瘦身补丁。**纯运行时原型补丁**：
 | `compactEnabled` | **true** | 未配置（= true） | 列式紧凑日志开关（`index.js` `resolveCompactEnabled`）。**默认开**；`compactEnabled:false` 或 `DSH_FIRSTPAINT_COMPACT=0` 可关。环境变量 `DSH_FIRSTPAINT_COMPACT=1` 是 fallback；`compactEnabled: false` 显式压掉环境变量。**默认开**；title provider 已走 title-minimal 视图（087d 仅 1,379 条），但其他消费者仍可能整段快照。 |
 | `compactMinEvents` | **3000** | 未配置 | 低于该事件数不建列存（`index.js:488-494`，照抄窗口化的 `MIN_EVENTS` 门槛） |
 | `compactLru` | **2000** | 未配置 | 列存事件 LRU 容量（`index.js:506-512`；对齐 `compact-log.js` 的 `DEFAULT_LRU_CAPACITY`，宿主 `surface.js:609` 的同 seq 同对象规则需要它） |
+| `canarySessionIds` | **不限制**（未配置/空数组） | 未配置（= 不限制） | 单会话灰度名单（`index.js` `resolveCanarySessionIds`）。**非空时只有命中的会话**才允许尝试优化通道（window / packed / compact），其余会话走原始完整读路径、数据不变；缺省/空/非法值 = 所有会话都允许（行为同 0.6.0）。匹配：完整 id 精确相等，项以 `*` 结尾才按前缀匹配（`"session-"` 这类半截前缀仍按精确）。只限制「谁允许尝试」，不改 allowlist 内部优先级：0.3.0 下仍是 window 优先于 compact，单会话测列存仍需 `windowEnabled:false`。拒绝计数 `stats.canaryDenied`、原因码 `canary-not-allowlisted`；`WINDOW-ARMED` 仅在灰度生效时追加 `canary=Nexact+Mprefix` |
 | `sessionsRoot` | `<DSH_HOME>/sessions` | 未配置 | 写盘防护与区间读取定位会话文件用；**不传会退化**（`index.js:147`、`:1197`） |
 | `profileThresholdMs` | **200** | 未配置 | 冷读分段计时阈值（`profile.js:29`） |
 | `stallThresholdMs` | **120** | 未配置 | 卡顿上报阈值（`gc-watch.js:26`） |

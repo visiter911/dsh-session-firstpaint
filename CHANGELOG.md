@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.6.1 (2026-12-21)
+
+**发布树**：main `08d8342`（区间 `v0.6.0`（`1474274`）→ `08d8342`）。本节只记 0.6.1 的发布级变化与证据边界；旧版本叙述不改。
+
+**证据等级（严格区分，本版沿用 0.6.0 的定义）**：
+- **真机已验证** = 真实 DSH 桌面进程 + 真实会话副本上的结果；
+- **宿主模块离线验证** = 在 Node 进程里加载拆包后的宿主模块 + 真实 Session/SessionData/数据结构，但不是 DSH 桌面进程；
+- **离线 probe 通过** = 本仓库探针全绿，**不构成真机验收**；
+- **未验证** = 没有对应证据。
+
+### 主要变化
+
+| # | 变化 | 证据等级 |
+|---|---|---|
+| 1 | **写链看门狗误杀修复**：写盘 I/O 已完成、但结果投递被同轮的长同步工作推迟时，5 s 看门狗会在定时器回调里直接 invalidate 并拒绝后续写。现在在 `work` 上挂 `workSettlement`（then 同步记录 fulfilled/rejected），看门狗到点后先经 `setImmediate` 让出一轮再判，并给 `WRITE_CHAIN_SETTLE_TURNS`（16）轮预算；**已结算 ⇒ 不 invalidate、不 reject**，只记 `writeChainStaleSettleForgiven` + 一条 diag。5 s 阈值未改，真挂死仍 fail-closed。 | 离线 probe 通过（`probe-writechain-syncblock` 旧码红/新码绿；`probe-readsession-syncblock` 佐证根因）；0.6.1 当前树**未**做完整真机回归 |
+| 2 | **宽恕计数接线与边界竞态**：`writeChainStaleSettleForgiven` 的初始 stats / 周期汇总行 / 窗口 reset / 汇总触发条件四处补全（原先只在触发点懒初始化 → 外部读到 `undefined`、汇总行不输出、跨窗口累积、只发生宽恕的窗口整窗静默）。另修 `raceClosed` 判据：只在 `Promise.race` 收口处（try/finally）置位，`decide` 入口先判它让路，避免写恰在 5 s 边界结算时多计宽恕、多打码；**不**挂在 `settledWork.then` 上（那会误拦 race 尚未返回时本该计数的真 stale-settle）。 | 离线 probe 通过（`probe-writechain-syncblock` C 组、`probe-stale-settle-race` A/B/C/D） |
+| 3 | **`readSession` body repair 分帧让出事件循环**：shell 回填原先在一次调用里同步跑完所有区间读与逐事件装配，实测单次 `readSession` 被拉到约 5.6 s，期间事件循环完全停摆（这是上条误杀的直接成因）。现在每一次全长遍历都分帧、帧间 `setImmediate` 让出（分块 2000 条/块、逐事件阶段 256 条/帧），实测最差定时器延迟从「整段无 tick」降到约 15 ms 量级。契约不变：读顺序 / 读面 / 区间规划 / 候选集合 / 装配结果均不变，未新增全前缀读或顺序扫；`readSession` 本来就是 async。 | 离线 probe 通过（`probe-readsession-yield` 旧码 ticks=0 红 → 新码全绿，含与真实写重叠的端到端组） |
+| 4 | **`canarySessionIds` 单会话灰度**：新增配置键。**缺省 / 空数组 / 非法值 = 不限制**（所有会话都允许尝试优化通道，行为与 0.6.0 一致；`WINDOW-ARMED` 行在未配时逐字节不变）。非空时**只有命中的会话**才允许尝试 window / packed / compact，其余会话在三个入口都被拒、走原始完整读路径，`session.log` 原样、读面数据逐条不变。匹配：完整 id 精确相等，仅以 `*` 结尾的项按前缀（半截前缀仍按精确）。拒绝一次性记账（`stats.canaryDenied`、`SFP-CANARY-DENY`、原因码 `canary-not-allowlisted`）。 | 离线 probe 通过（`probe-canary-sessions`：legacy 形状 + **真 `ArraySessionData` + 真 `SessionStore.prepare` 的 0.3.0 形状**，window/packed/compact 单开与全开 × allowed/denied） |
+| 5 | **灰度在 0.3.0 SessionData 路径上的闸门修复（P0）**：窗口化预检 `windowPrecheck030` 原先没有查灰度，`tryWindow` 自身也不判灰度——被拒会话在 `__sfpShape==='sessionData'`、`enabled:true` 时照样窗口化。现在预检条件显式并入灰度判定，并在 `tryWindow` 入口再加一道兜底（放在 `windowChecked` 计数之前，未来任何调用点都绕不过）。同时修预检的**重复拒绝记账**（P2）：预检改用无副作用纯匹配（不接受临时对象参与去重），计数/日志只在针对真实 session 的正式判定里做 —— 一次 prepare 恰一次拒绝、一行码、一条原因码。 | 离线 probe 通过（先红 10 条 → 修后全绿 110；denied：`applied=none`、骨架 0、无窗口状态、数据逐条一致、`canaryDenied=1`、码 1 行） |
+| 6 | **issue #19：合法空载荷 ptc 新事件不再被写守卫误杀**：`emptyPtcContent` 保持**严格 `trim()` 口径**——空串 / `\r\n` / 纯空白的 text 块仍算「被清空」，落在**旧 seq 复制件**上时照样进强档回盘、拿不到真身就拒整批（已入盘的无标记空白壳**绝不会**被当成真身放过）。放行只针对**新事件**：当强档命中的唯一证据是「形状」（进程内标记 / 合成 id / 活骨架 / 列存前缀占位都不存在，即 `isShapeOnlyRepair`）时，该事件与**尾部弱档**事件一样交给 beyond-tail 判定——宿主 ptc 的合法空输出（`''` / 空白 / 空数组）本来就不在盘上，可证明「盘上没有更早的真身」才 `SFP-WRITE-NEW-EVENT-ALLOWED` 放行；hole / 索引截断 / 读失败一律仍 fail-closed 拒整批。**已入盘的空白 ptc 壳仍然按键强判**。 | 离线 probe 通过（`probe-writeguard-issue19`） |
+| 7 | **issue #20 / provenance：父会话身份用「boundary + 多点继承前缀证明」确定，不再靠采样/长度猜**：候选必须先过 boundary（seq/type/time，结构事件按 `data` 深比而非 `hasRealPayload`，且必须是非骨架/非瘦身/非最小化真身），**再逐个与 seed 的完整继承前缀逐 seq 比较**（磁盘真身优先，磁盘该 seq 缺失/骨架/壳时才用 live 的可比真身补充；索引不对齐的够长数组不能当前缀）。**单候选与多候选走同一套完整前缀证明**：`matching` 唯一 ⇒ 直接采用；多个候选**逐条前缀全同** ⇒ 视为等价，确定性取「最长活日志」并计 `inheritedSourceAmbiguous`（不因歧义让整条 fork 失败）；只有「无 matching 且存在不可比」或「前缀不一致」才 fail-closed 拒建。冷开的**自包含**子会话（自身文件已有完整前缀）不再要求活父来源；**self-complete 冷子**允许合法自来源、`ledger-self` 只在非 self-complete 时拒绝。新增计数 `inheritedSourceByParentFile / inheritedSourceAmbiguous / inheritedSourceUnknown`。 | 离线/宿主模块离线 e2e 通过（`probe-issue20-e2e` A/B 先红后绿含活诱饵场景、`probe-ledger-self-e2e`、`probe-provenance2-e2e`、`probe-byseq-session`）；**不是**真机进程 |
+| 8 | **写守卫跨会话 by-seq 来源回退移除**：按 seq 指向其它会话的兜底来源不再被采用（会跨会话误判真身），改为 fail-closed。 | 离线 probe 通过（`probe-byseq-session`） |
+
+### 0.6.1 验证边界（必须一起读）
+
+- 本发布树**没有在真实 DSH 桌面进程内运行过**，也没有做过整体真机回归。可用证据只有：离线 `test.mjs`（全通过、跳过 2 项）与各 probe；以及部分用例在**宿主模块离线进程**（拆包宿主模块 + 真实 Session/SessionData/真实数据结构）里的 e2e，两者都**不等于**真机验收。
+- **真实 DSH 崩溃 / 强杀后的重复尾部场景，未隔离复现，也就未据此证明修复有效**。写链看门狗的修复证据是「合成的同步阻塞 + 真实写链」探针，不能外推成「线上那次事故已确认归零」。
+- 写链看门狗 / 宽恕计数 / `readSession` 分帧三处的阈值与时序行为只在 Node 进程里量过；真实桌面进程的 GC、宿主调度与 I/O 时序可能不同。
+- `canarySessionIds` 的默认值（不配置 = 不限制）在真实进程里未回归；它**没有**被写入任何随包发布的配置，用户当前运行环境也**未**启用灰度（单会话测列存仍需自行把 `windowEnabled` 置 false）。
+- 0.3.0 `SessionData` 形状的灰度闸门有探针覆盖（真 `ArraySessionData` + 真 `SessionStore.prepare`），但仍是 Node 进程内的构造，不是桌面进程的真实会话打开路径。
+
+### 已知残余（不要当成已修）
+
+- **重复尾部/崩溃场景**：无隔离复现证据；处理仍是「写链 fail-closed + 宽恕计数约占位」，不是根因消除。
+- **列存单会话灰度未配置**：`canarySessionIds` 是提供的开关而非默认策略；默认仍是所有会话都参与优化。0.3.0 下 window 优先于 compact，想在**单个会话**上观察列存，仍需 `windowEnabled:false` 并自行维护名单。
+- **等价候选判定**：「多个等价父候选」现在确定性取最长活日志，这是可解释的折中，不是唯一真父证明；跨进程/轮转后的历史样本仍可能不可比。
+- **`readSession` 分帧的粒度是常量**（每帧 256/2000 条），超大单条事件或极慢宿主回调下仍可能超过帧预算；未做单帧耗时上限自适应。
+- **0.6.0 遗留缺口未在 0.6.1 内闭合**：表外类型空正文经由写守卫 fail-closed 兜底、`compact-container` accessor 描述符读取、容器无洞/no-op 取舍等，与 0.6.0 已知残余一致，本版未改。
+
+### 回归
+
+- `node --check`（`index.js` / `lib/*.js` 相关改动文件）通过；`test.mjs` 全部通过（跳过 2 项）。
+- 探针：`probe-writechain-syncblock`、`probe-stale-settle-race`、`probe-readsession-yield`、`probe-canary-sessions`、`probe-writeguard-issue19`、`probe-issue20(-e2e)`、`probe-ledger-self-e2e`、`probe-provenance2-e2e`、`probe-byseq-session` 全 PASS（细节见各探针自身输出）。
 ## 0.6.0 (2026-12-18)
 
 **发布树**：main `2668e5b`。本节只记 v0.5.9 以来的发布级变化与证据边界；旧版本历史不改。
