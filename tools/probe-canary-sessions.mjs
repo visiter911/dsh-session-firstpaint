@@ -168,11 +168,15 @@ class MemStore {
  * 首个会话会拿到 `COMPACT-SKIP reason=modules-not-ready`（生产里不会发生——装载先于任何
  * 会话 prepare）。所以探针**先装、等模块落地、再开会话**，测的才是装好之后的判定。
  */
-function install({ canarySessionIds, windowEnabled = true, packedShell = false, compact = false, events }) {
+function install({ canarySessionIds, windowEnabled = true, packedShell = false, compact = false, events, storeShape = 'legacy' }) {
   // 列存通道受环境变量门控（`installWindowedLog` 的 compact 参数为真 + env !== '0'）。
   if (compact && process.env.DSH_FIRSTPAINT_COMPACT === undefined) process.env.DSH_FIRSTPAINT_COMPACT = '1'
   const lines = []
-  const store = new MemStore()
+  // 0.3.0 形状用真 SessionStore 的类（`prepare(SessionData, options)`）；legacy 形状用最小 MemStore。
+  // `storeShape` 由调用方（open / openSessionData）决定，install 只管装。
+  const store = storeShape === 'sessionData'
+    ? new SessionDataStore(sessionData.ArraySessionData, dataService)
+    : new MemStore()
   const handle = installWindowedLog({
     sessions: store,
     hostSymbols,
@@ -206,6 +210,72 @@ async function open(options) {
   }
   const session = openSession({ store: installed.store, id: options.id, events: options.events, writable: options.writable })
   return { handle: installed.handle, lines: installed.lines, store: installed.store, session }
+}
+
+/**
+ * 0.3.0 形状的 `SessionStore`：`prepare(SessionData, options)`，用真宿主 `SessionStore` 的类实现。
+ *
+ * 宿主 0.3.0 的 `prepare` 第一参是 SessionData（`__sfpShape === 'sessionData'`），插件按这个形状
+ * 走 `windowPrecheck030` 分支 —— 缺陷 1 就在这里。这里的实现与 test.mjs 的 `InvariantStore` 同一套：
+ * 真 `ArraySessionData` + 最小 dataService，再 `Session.fromData`。
+ */
+class SessionDataStore {
+  constructor(ctor, dataService) {
+    this.ctor = ctor
+    this.dataService = dataService
+  }
+  prepare(data, options = {}) {
+    const meta = options?.meta ?? (typeof data?.header === 'object' ? data.header : {})
+    try {
+      const session = S.Session.fromData(data, { mode: options?.mode ?? 'resume', projections })
+      if (typeof session.header === 'object' && session.header !== null) return session
+      session.header = meta
+      return session
+    } catch (error) {
+      throw new Error(`probe SessionDataStore.prepare 失败：${String(error?.message ?? error)}`)
+    }
+  }
+}
+
+/** 0.3.0 的 dataService：只有 request/header 与 context 两条真读（其余给空态）。 */
+const dataService = {
+  getState(data, key) {
+    const source = Array.isArray(data?.events) ? data.events : []
+    const headerEvent = [...source].reverse().find((event) => event?.type === 'request/header')
+    const contextEvent = [...source].reverse().find((event) => event?.type === 'request/context')
+    if (key === 'requestHeader') return { value: headerEvent?.data?.header ?? null, meta: {} }
+    if (key === 'requestContext') return { value: contextEvent?.data ?? null, meta: {} }
+    if (key === 'toolHistory') {
+      const tools = headerEvent?.data?.header?.tools ?? []
+      const ids = tools.map((_, index) => index)
+      return { value: { pool: tools, active: ids, available: tools.map((tool) => tool.name), history: { tools: ids, updates: [] }, declared: {} }, meta: {} }
+    }
+    return undefined
+  },
+  getStates(data, keys) { return keys.map((key) => this.getState(data, key)) },
+}
+
+/**
+ * 0.3.0 形状：装一次窗口化 → 等列存模块 → `prepare(ArraySessionData, { mode: 'resume' })`。
+ * 与 {@link open} 的差别只有「第一参是 SessionData、走宿主 0.3.0 形状」。
+ */
+async function openSessionData(options) {
+  const installed = install({ ...options, storeShape: 'sessionData' })
+  const deadline = Date.now() + 5000
+  while (options.compact === true
+    && !installed.lines.some((entry) => entry.startsWith('COMPACT modules loaded'))
+    && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  const header = { version: 4, id: options.id, createdAt: 1, cwd: 'C:\\x', isSeeded: false }
+  const data = new sessionData.ArraySessionData({
+    header,
+    inheritedEventCount: 0,
+    writable: options.writable === true,
+    events: options.events.map((event) => structuredClone(event)),
+  }, dataService)
+  const session = installed.store.prepare(data, { mode: options.writable === true ? 'write' : 'resume' })
+  return { handle: installed.handle, lines: installed.lines, store: installed.store, session, data }
 }
 
 /** 本次打开实际走过的通道（从 `WINDOW-CHANNELS` 汇总行里取）。 */
@@ -366,6 +436,55 @@ async function main() {
     check(`7. canary=${label}：${OTHER} 仍 compact（行为不变）`, appliedOf(r).applied, 'compact')
     check(`7. canary=${label}：canaryDenied=0`, r.handle.stats().canaryDenied, 0)
     r.handle.stop()
+  }
+
+  // ---- 8. 0.3.0 SessionData 形状（真 ArraySessionData + 真 SessionStore.prepare） ----
+  //
+  // 缺陷 1（P0）：`windowPrecheck030` 曾经**没有**含 canaryPreview，`tryWindow` 自身也不判 canary，
+  // 于是 SessionData 形状下被拒会话照样走 `window-030-precheck` 窗口化。8a/8b 的 denied 用例就是
+  // 这条缺陷的红灯：`applied=window` + 骨架 > 0 即为红。
+  // 缺陷 2（P2）：预检曾用 `canaryAllows({ id })` 传**临时对象**，WeakSet 去重按引用不命中真会话 →
+  // 正式判定再 deny 一次 → `canaryDenied=2`、`SFP-CANARY-DENY` 两行。8c/8d 断言「恰 1 / 恰 1 行」。
+  if (sessionData === undefined || typeof sessionData.ArraySessionData !== 'function') {
+    console.log('  - 8. 跳过：宿主快照无 dsh-session-data（ArraySessionData 不可用）')
+  } else {
+    for (const [label, opts] of [
+      ['window 单开', { windowEnabled: true }],
+      ['packed 单开（写会话）', { windowEnabled: false, packedShell: true, writable: true }],
+      ['compact 单开（只读会话）', { windowEnabled: false, compact: true }],
+      ['三条全开（写会话）', { windowEnabled: true, packedShell: true, compact: true, writable: true }],
+    ]) {
+      // 8a. denied：不在名单 → 不 windowed、applied=none、canaryDenied 恰 1、SFP-CANARY-DENY 恰 1 行。
+      {
+        const r = await openSessionData({ canarySessionIds: [ALLOWED], id: OTHER, events: BIG, ...opts })
+        const { applied, line } = appliedOf(r)
+        check(`8a. [${label}] denied：无骨架（未 windowed）`, skeletonCount(r.session), 0)
+        check(`8a. [${label}] denied：未建立窗口状态 STATE`, r.session[STATE], undefined)
+        check(`8a. [${label}] denied：applied 不是 window/compact/packed`, ['window', 'compact', 'packed'].includes(applied), false)
+        check(`8a. [${label}] denied：canaryDenied 恰为 1`, r.handle.stats().canaryDenied, 1)
+        check(`8a. [${label}] denied：SFP-CANARY-DENY 恰 1 行`,
+          r.lines.filter((entry) => entry.startsWith('SFP-CANARY-DENY')).length, 1)
+        check(`8a. [${label}] denied：数据逐条不变`, sameData(r.session, BIG), true)
+        if (verbose) console.log(`     ${line}`)
+        r.handle.stop()
+      }
+      // 8b. allowed：在名单 → 通道照常（window 单开 = window；写会话全开 = window 优先）。
+      {
+        const r = await openSessionData({ canarySessionIds: [ALLOWED], id: ALLOWED, events: BIG, ...opts })
+        const { applied, line } = appliedOf(r)
+        check(`8b. [${label}] allowed：canaryDenied=0`, r.handle.stats().canaryDenied, 0)
+        check(`8b. [${label}] allowed：SFP-CANARY-DENY 0 行`,
+          r.lines.filter((entry) => entry.startsWith('SFP-CANARY-DENY')).length, 0)
+        if (opts.windowEnabled === true) {
+          check(`8b. [${label}] allowed：applied=window`, applied, 'window')
+          check(`8b. [${label}] allowed：产生骨架（真的窗口化了）`, skeletonCount(r.session) > 0, true)
+        } else {
+          check(`8b. [${label}] allowed：applied !== none`, applied === 'none', false)
+        }
+        if (verbose) console.log(`     ${line}`)
+        r.handle.stop()
+      }
+    }
   }
 
   console.log(`\n${failures === 0 ? 'PASS' : 'FAIL'} canary gate：绿 ${passes} / 红 ${failures}`)
