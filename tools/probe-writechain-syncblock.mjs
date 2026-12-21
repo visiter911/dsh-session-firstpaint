@@ -11,7 +11,23 @@
  *
  * 运行：node tools/probe-writechain-syncblock.mjs
  */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { installWriteGuard, resetWriteChain, writeGuardStats } from "../lib/write-guard.js";
+
+const WRITE_GUARD_SRC = fileURLToPath(new URL("../lib/write-guard.js", import.meta.url));
+
+/** 断言计数接线四要素在源码里齐备（60s 汇总周期不适合在 probe 里真等）。 */
+function checkCounterWiringInSource() {
+  const src = readFileSync(WRITE_GUARD_SRC, "utf8");
+  const FIELD = "writeChainStaleSettleForgiven";
+  return {
+    init: new RegExp(FIELD + ": 0,").test(src),
+    summary: new RegExp("` writeChainStaleSettleForgiven=\\$\\{stats\\.writeChainStaleSettleForgiven\\}").test(src),
+    reset: new RegExp("stats\\." + FIELD + " = 0").test(src),
+    gate: new RegExp("\\|\\| stats\\." + FIELD + " > 0").test(src),
+  };
+}
 
 let failed = 0;
 const check = (ok, name, detail) => {
@@ -65,6 +81,11 @@ async function testSyncBlockDuringWrite() {
   await sleep(50);
   const after = writeGuardStats() ?? {};
   const timeouts = (after.writeChainTimeouts ?? 0) - (before.writeChainTimeouts ?? 0);
+  // 计数接线：初始 stats 里必须**已存在**该字段（而不是首次 ++ 时懒初始化）。
+  const hasForgiven = Object.prototype.hasOwnProperty.call(before, "writeChainStaleSettleForgiven");
+  check(hasForgiven && before.writeChainStaleSettleForgiven === 0,
+    "A0w 初始 stats 含 writeChainStaleSettleForgiven=0（不是懒初始化）",
+    "present=" + hasForgiven + " value=" + before.writeChainStaleSettleForgiven);
   check(outcome === "RESOLVED", "A1 写最终成功（未被误判超时）", outcome);
   check(timeouts === 0, "A2 未记超时", "writeChainTimeouts delta=" + timeouts);
   const forgiven = (after.writeChainStaleSettleForgiven ?? 0) - (before.writeChainStaleSettleForgiven ?? 0);
@@ -101,8 +122,61 @@ async function testRealHangStillFails() {
   stop();
 }
 
+// ==================== C. 计数接线：初始声明 / 汇总行 / reset 清零 ====================
+async function testCounterWiring() {
+  const id = "counter-wire";
+  resetWriteChain(id);
+  // 顺序无关设计：**先**在未触发任何宽恕时断言接线，**再**触发宽恕并验证累加。
+  const p = new (class {
+    async persistBatch() {
+      await sleep(100);
+      await new Promise((resolve) => setImmediate(resolve));
+      return undefined;
+    }
+    async materialize() { return undefined; }
+  })();
+  const stop = installWriteGuard({ persistence: p, sessionsRoot: "", diag: () => {} });
+
+  // ---- 阶段 1：宽恕尚未发生，纯静态接线 ----
+  const fresh = writeGuardStats() ?? {};
+  const hasKey = Object.prototype.hasOwnProperty.call(fresh, "writeChainStaleSettleForgiven");
+  check(hasKey, "C0a 初始 stats 含该字段（非懒初始化）", "hasOwnProperty=" + hasKey);
+  check(hasKey && fresh.writeChainStaleSettleForgiven === 0, "C0b 初始值为 0", "value=" + fresh.writeChainStaleSettleForgiven);
+  const sourceOk = checkCounterWiringInSource();
+  check(sourceOk.init && sourceOk.summary && sourceOk.reset && sourceOk.gate,
+    "C0c 四要素接线齐全（初始 stats / 汇总行 / reset / 汇总触发条件）", JSON.stringify(sourceOk));
+
+  // ---- 阶段 2：真正触发一次宽恕，验证累加与写成功 ----
+  let outcome = "PENDING";
+  const writePromise = p.persistBatch({ id }, []).then(
+    () => { outcome = "RESOLVED"; },
+    (error) => { outcome = "REJECTED:" + (error && error.code ? error.code : "?"); },
+  );
+  await sleep(2);
+  blockEventLoop(5200);
+  await within(writePromise, 3000);
+  await sleep(50);
+  const after = writeGuardStats() ?? {};
+  const forgiven = after.writeChainStaleSettleForgiven ?? 0;
+  check(outcome === "RESOLVED", "C1 宽恕场景下写成功", outcome);
+  check(forgiven >= 1, "C2 宽恕计数已累加", "forgiven=" + forgiven);
+  check((after.writeChainTimeouts ?? 0) === 0, "C2b 宽恕不算超时（两者互斥）", "timeouts=" + after.writeChainTimeouts);
+  stop();
+
+  // ---- 阶段 3：新窗口（重新安装）计数归零 ----
+  const p2 = new (class {
+    async persistBatch() { return undefined; }
+    async materialize() { return undefined; }
+  })();
+  const stop2 = installWriteGuard({ persistence: p2, sessionsRoot: "", diag: () => {} });
+  const next = writeGuardStats() ?? {};
+  check(next.writeChainStaleSettleForgiven === 0, "C3 新窗口计数从 0 起", "value=" + next.writeChainStaleSettleForgiven);
+  stop2();
+}
+
 await testSyncBlockDuringWrite();
 await testRealHangStillFails();
+await testCounterWiring();
 
 console.log("RESULT " + (failed === 0 ? "ALL PASS" : failed + " FAILED"));
 process.exitCode = failed === 0 ? 0 : 1;
