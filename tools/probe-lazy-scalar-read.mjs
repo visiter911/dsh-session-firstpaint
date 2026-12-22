@@ -78,5 +78,40 @@ function makeShell(ev, payloadKeys) {
   check('D4 失败计数为 1（payload 尝试一次）', calls, 1)
 }
 
+// ---- E. 已知限制（残留 1）：首轮枚举/克隆只覆盖壳 + 已知 payload/extra 键；壳外顶层字段要等物化后才补齐 ----
+{
+  const ev = { type: 'tool/result', seq: 5, time: 105, surfaceOp: 'append', data: { turn: 1, step: 1, message: { id: 'r5', role: 'tool', source: { kind: 'tool', callId: 'c4' }, content: [{ type: 'text', text: 'RESULT' }], toolCallId: 'c4' }, callId: 'c4', toolCallId: 'c4', isError: true, durationMs: 33 } }
+  const { shell } = makeShell(ev, new Set(['message', 'callId', 'toolCallId']))
+  const fresh = () => { let calls = 0; return { lazy: withLazyContractPayload(shell, () => { calls += 1; return structuredClone(ev) }, new Set(['message', 'callId', 'toolCallId'])), calls: () => calls } }
+  const s1 = fresh(); const spreadObj = { ...s1.lazy.data }
+  check('E1 首次 spread 触发 payload 物化（calls>0）', s1.calls() > 0, true)
+  check('E2 首次 spread 漏掉壳外顶层字段 isError/durationMs（已知限制）', ['isError' in spreadObj, 'durationMs' in spreadObj], [false, false])
+  check('E3 spread 后视图已补齐（后续 keys 含壳外字段）', ['isError', 'durationMs'].every((k) => Object.keys(s1.lazy.data).includes(k)), true)
+  const s2 = fresh(); const jsonStr = JSON.stringify(s2.lazy.data)
+  check('E4 首次 JSON.stringify 同样漏掉壳外字段（已知限制）', ['isError', 'durationMs'].every((k) => !jsonStr.includes('"' + k + '"')), true)
+  const s3 = fresh(); const cloned = structuredClone(s3.lazy.data)
+  check('E5 首次 structuredClone 同样漏掉壳外字段（已知限制）', ['isError' in cloned, 'durationMs' in cloned], [false, false])
+  const s4 = fresh(); void s4.lazy.data.message
+  check('E6 先读 payload 再 Object.keys → 含壳外字段', ['isError', 'durationMs'].every((k) => Object.keys(s4.lazy.data).includes(k)), true)
+}
+
+// ---- F. 残留 2：物化后壳归一化过的嵌套字段（turn/end.reason）用真身刷新 ----
+{
+  const longMsg = 'boom-' + 'x'.repeat(120)
+  const ev = { type: 'turn/end', seq: 6, time: 106, data: { turn: 1, reason: { kind: 'error', error: { name: 'E', code: 'X', message: longMsg } } } }
+  // turn/end 没有 payload accessor：用 payloadKeys=['turn'] 模拟「该事件被物化」的触发，
+  // 验证 completeLazyData 对壳归一化标量（reason）的刷新。
+  const { shell } = makeShell(ev, new Set(['turn']))
+  let calls = 0
+  const lazy = withLazyContractPayload(shell, () => { calls += 1; return structuredClone(ev) }, new Set(['turn']))
+  const before = lazy.data.reason
+  check('F1 壳上 reason 是归一化后的对象（无 name、message 被截断/丢失）', [before.error.name, String(before.error.message ?? '').length < longMsg.length], [undefined, true])
+  check('F2 物化前读 reason 零物化', calls, 0)
+  void lazy.data.turn
+  check('F3 物化后 reason 用真身刷新（error.name 恢复、message 完整）', [lazy.data.reason.error.name, lazy.data.reason.error.message === longMsg], ['E', true])
+  check('F4 刷新后与真身一致', JSON.stringify(lazy.data.reason), JSON.stringify(ev.data.reason))
+  check('F5 只物化一次', calls, 1)
+}
+
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
 process.exit(failures === 0 ? 0 : 1)
