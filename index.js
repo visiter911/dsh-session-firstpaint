@@ -910,22 +910,10 @@ function registerDataClassesOnce(diagFn) {
       + ' at=index.js:registerDataClassesOnce（插件侧无注册入口 → 数据面补丁 fail-open）');
     return false;
   }
-  const anchors = [];
-  if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
-    // 0.3.0 打包形态：宿主在 app.asar 内（裸 <resources>/app/dsh/node_modules 已不存在）。
-    anchors.push(process.resourcesPath + '/app.asar/dsh/package.json');
-    // 未打包形态（部分部署 / 开发态）。
-    anchors.push(process.resourcesPath + '/app/dsh/package.json');
-  }
-  // `resourcesPath` 是 Electron 专有字段；纯 Node（离线自测/非 Electron 部署）下为空，
-  // 这里补一条 execPath 推导，保证两条通道都有机会命中（取不到仍然只留码）。
-  try {
-    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '');
-    anchors.push(exeDir + '/resources/app.asar/dsh/package.json');
-    anchors.push(exeDir + '/resources/app/dsh/package.json');
-  } catch {
-    // execPath 不可用：只剩 resourcesPath 那批候选。
-  }
+  // 与 probeHostSymbols030 共用同一套宿主根候选（app.asar / execPath / argv /
+  // DSH_INSTALL_DIR / 离线测试覆盖）—— 之前这里只认 resourcesPath + execPath，
+  // 纯 Node 离线进程一个都不中 → 数据面补丁整条 fail-open。
+  const anchors = hostDshRootCandidates().map((root) => root + '/package.json');
   for (const anchor of anchors) {
     let mod;
     try {
@@ -1397,7 +1385,7 @@ async function sampleForStall(stallMs) {
  * @param {string} line - 诊断正文（不带时间戳）。
  * @returns {void}
  */
-function diag(line) { //#FSP:1028D
+function diag(line) { //#FSP:10059
   // 观测自身的输出不进轨迹，否则会把自己淹没。
   if (!line.startsWith('STALL ') && !line.startsWith('GC ')) {
     const space = line.indexOf(' ')
@@ -1444,7 +1432,7 @@ function diag(line) { //#FSP:1028D
  * @returns {void}
  */
 export function diagProbe(line) {
-  diag(String(line)) //#FSP:109EB
+  diag(String(line)) //#FSP:107B7
 }
 
 /**
@@ -1526,7 +1514,7 @@ function startLagMonitor(sessionId) {
     }
     if (now - startedAt >= LAG_WINDOW_MS) {
       stopLagMonitor()
-      diag( //#FSP:113BA
+      diag( //#FSP:11186
         `LAG ${sessionId} samples=${samples} max=${maxLag}ms`
         + ` over50=${overThreshold} over200=${over200}`
         + ` worst=${worst.map(item => `+${item.at}:${item.lag}`).join(',') || 'none'}`,
@@ -1619,12 +1607,12 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
     stat = await ctx.sessionPersistence.stat(sessionId)
   } catch (error) {
     log(`stat 失败，退回原实现：${String(error)}`)
-    diag(`MISS stat-failed ${sessionId} ${String(error)}`) //#FSP:1215E
+    diag(`MISS stat-failed ${sessionId} ${String(error)}`) //#FSP:11F2A
     return undefined
   }
   const statMs = Date.now() - tStat
   if (stat === undefined) {
-    diag(`MISS no-stat ${sessionId}`) //#FSP:121FF
+    diag(`MISS no-stat ${sessionId}`) //#FSP:11FCB
     return undefined
   }
   // 只处理当前格式代的 zstd 产物；历史代与未压缩布局都退回。
@@ -1687,7 +1675,7 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
     if (verdict.ok !== true) {
       // 不可交付：丢掉这条缓存（它既不能交付也不能留着占预算），走下面的现场尾部读。
       prefetch.drop(location.path)
-      diag( //#FSP:13255
+      diag( //#FSP:13021
         `HIT-CACHED-REJECT ${sessionId} reason=${verdict.reason}`
         + ` records=${cached.records?.length ?? '?'} cursor=${String(cached.cursor)}`
         + ` at=index.js:tryTailFirst`,
@@ -1701,14 +1689,14 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
       }
       const totalMs = Date.now() - tStat
       log(`首屏命中预缓存：${cached.records.length} 条事件，cursor=${cached.cursor}，用时 ${totalMs} ms`)
-      diag( //#FSP:1354C
+      diag( //#FSP:13318
         `HIT-CACHED ${sessionId} stat=${statMs}ms total=${totalMs}ms`
         + ` records=${cached.records.length} cursor=${cached.cursor}`
         + ` proj=${cached.projections === undefined ? 'no' : 'yes'}`,
       )
       return cached
     } else {
-      diag( //#FSP:13660
+      diag( //#FSP:1342C
         `HIT-CACHED-UNALIGNED ${sessionId} first=${firstType}`
         + ` records=${cached.records.length}`,
       )
@@ -1732,13 +1720,13 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
   } catch (error) {
     if (signal?.aborted === true) return undefined
     log(`尾部读取失败，退回原实现：${String(error)}`)
-    diag(`MISS read-failed ${sessionId} ${String(error)}`) //#FSP:13991
+    diag(`MISS read-failed ${sessionId} ${String(error)}`) //#FSP:1375D
     return undefined
   }
   const readMs = Date.now() - tRead
   if (tail === undefined) {
     log('尾部解析未得到连续窗口，退回原实现')
-    diag(`MISS tail-failed ${sessionId}`) //#FSP:13A71
+    diag(`MISS tail-failed ${sessionId}`) //#FSP:1383D
     return undefined
   }
   // ---- 前缀完整性门（2026-12-13）：中段片不得当 opening 交付 ----
@@ -1771,7 +1759,7 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
   if (!prefixOk && !alignedDelivery) {
     const partialFrom = typeof tail.partialFrom === 'number' ? tail.partialFrom : firstSeq
     log(`尾部窗口既非完整前缀、也非整轮窗口（partialFrom=${String(partialFrom)}），退回原实现`)
-    diag( //#FSP:143D9
+    diag( //#FSP:141A5
       `MISS tail-partial ${sessionId} partialFrom=${String(partialFrom ?? '?')}`
       + ` cursor=${String(tail.cursor)} events=${tail.events.length}`
       + ` at=index.js:tryTailFirst`,
@@ -1809,7 +1797,7 @@ export async function tryTailFirst(ctx, sessionId, log, config, prefetch, signal
     ...projections === undefined ? {} : { projections },
   }
   log(`首屏命中：${tail.events.length} 条事件（${tail.messages} 条消息 / ${tail.turns} 轮），cursor=${tail.cursor}，解码 ${tail.decodedFrames}/${tail.frames} 帧，只读 ${(tail.bytesRead / 1048576).toFixed(2)} MB，用时 ${totalMs} ms`)
-  diag( //#FSP:14C41
+  diag( //#FSP:14A0D
     `HIT ${sessionId} bytesRead=${(tail.bytesRead / 1048576).toFixed(2)}MB`
     + ` window=${(tail.windowBytes / 1048576).toFixed(2)}MB fromStart=${tail.fromFileStart}`
     + ` stat=${statMs}ms read=${readMs}ms total=${totalMs}ms`
@@ -1912,24 +1900,94 @@ function resolveCompactLru(config) {
  *
  * @returns {{source: string, store: object} | undefined} 命中结果（取不到时为 undefined，由调用方 fail-closed）。
  */
-function probeHostSymbols030() {
-  try {
-    const resources = typeof process.resourcesPath === 'string' ? process.resourcesPath : undefined
-    if (typeof resources !== 'string' || resources === '') return undefined
-    const req = createRequire(resources + '/app.asar/dsh/package.json')
-    const mod = req('@deepseek-ai/dsh-session-store')
-    if (mod === null || mod === undefined) return undefined
-    const names = ['foldSurface', 'pluginRecordOf', 'appendPluginRecord']
-    const hits = {}
-    for (const name of names) {
-      if (typeof mod[name] === 'function') hits[name] = mod[name]
+export function probeHostSymbols030() {
+  // 多候选根：resourcesPath 不是唯一来源（0.3.0 真机为 app.asar；纯 Node 离线测试
+  // 没有 resourcesPath，只能靠 argv / DSH_INSTALL_DIR / DSH_FIRSTPAINT_HOST_MODULES）。
+  const roots = hostDshRootCandidates()
+  const errors = []
+  for (const root of roots) {
+    try {
+      const req = createRequire(root + '/package.json')
+      const mod = req('@deepseek-ai/dsh-session-store')
+      if (mod === null || mod === undefined) { errors.push('empty-module'); continue }
+      const names = ['foldSurface', 'pluginRecordOf', 'appendPluginRecord']
+      const hits = {}
+      for (const name of names) {
+        if (typeof mod[name] === 'function') hits[name] = mod[name]
+      }
+      if (Object.keys(hits).length === 0) { errors.push('no-symbols'); continue }
+      return { source: 'asar-require', store: hits }
+    } catch (error) {
+      errors.push(String(error?.code ?? '') + ' ' + String(error?.message ?? error).slice(0, 100))
     }
-    if (Object.keys(hits).length === 0) return undefined
-    return { source: 'asar-require', store: hits }
-  } catch (error) {
-    hostSymbolLoadError = String(error?.code ?? '') + ' ' + String(error?.message ?? error).slice(0, 160)
-    return undefined
   }
+  hostSymbolLoadError = errors.length === 0 ? 'no-candidate-root' : errors.slice(0, 3).join(' | ').slice(0, 320)
+  return undefined
+}
+
+/**
+ * 宿主 `dsh` 根目录候选（含 `package.json` 的那一层，可作 createRequire 的 base）。
+ *
+ * 来源（按可靠性）：
+ *   1. `process.resourcesPath`：`<resources>/app.asar/dsh` 与未打包 `<resources>/app/dsh`；
+ *   2. `process.execPath` 推导：`<exeDir>/resources/app.asar/dsh` 等；
+ *   3. `process.argv` 里出现 `.../app.asar/dsh/...` 或 `.../app/dsh/...` 的路径；
+ *   4. `DSH_INSTALL_DIR`（宿主自报的 `.../dsh/node_modules/@deepseek-ai/<pkg>`）；
+ *   5. `DSH_FIRSTPAINT_HOST_MODULES`（离线测试的 @deepseek-ai 目录覆盖）。
+ *
+ * 0.3.0 真机实证：插件 apply 所在进程若没有 `process.resourcesPath`（纯 Node 离线
+ * 进程 / 被 fork 的子进程），旧实现直接 return undefined → SFP-HOSTSYM-UNREACHABLE
+ * 且 detail 为空；窗口化/快路径整条静默失效。这里补全候选并让错误可诊断。
+ *
+ * @returns {string[]} 去重后的 dsh 根目录（无尾斜杠）。
+ */
+export function hostDshRootCandidates() {
+  const roots = []
+  const add = (root) => {
+    if (typeof root !== 'string' || root === '') return
+    const norm = root.replace(/\\/gu, '/').replace(/\/+$/u, '')
+    if (norm === '' || roots.includes(norm)) return
+    roots.push(norm)
+  }
+  try {
+    if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
+      add(process.resourcesPath + '/app.asar/dsh')
+      add(process.resourcesPath + '/app/dsh')
+    }
+  } catch { /* 非 Electron：没有 resourcesPath 字段 */ }
+  try {
+    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
+    add(exeDir + '/resources/app.asar/dsh')
+    add(exeDir + '/resources/app/dsh')
+    add(exeDir + '/app/dsh')
+  } catch { /* execPath 不可用 */ }
+  try {
+    for (const arg of Array.isArray(process.argv) ? process.argv : []) {
+      if (typeof arg !== 'string' || arg === '') continue
+      const norm = arg.replace(/\\/gu, '/')
+      const match = norm.match(/^(.*?[\\/](?:app\.asar|app)[\\/]dsh)(?:[\\/]|$)/u)
+      if (match !== null) add(match[1])
+      const idx = norm.indexOf('/node_modules/@deepseek-ai/')
+      if (idx > 0) add(norm.slice(0, idx))
+    }
+  } catch { /* argv 不可用 */ }
+  try {
+    const install = process.env.DSH_INSTALL_DIR
+    if (typeof install === 'string' && install !== '') {
+      const norm = install.replace(/\\/gu, '/').replace(/\/+$/u, '')
+      const idx = norm.indexOf('/node_modules/')
+      if (idx > 0) add(norm.slice(0, idx))
+    }
+  } catch { /* env 不可用 */ }
+  try {
+    const hostModules = process.env.DSH_FIRSTPAINT_HOST_MODULES
+    if (typeof hostModules === 'string' && hostModules !== '') {
+      const norm = hostModules.replace(/\\/gu, '/').replace(/\/+$/u, '')
+      const idx = norm.indexOf('/node_modules/')
+      if (idx > 0) add(norm.slice(0, idx))
+    }
+  } catch { /* env 不可用 */ }
+  return roots
 }
 function resolveHostModulesRoot() {
   const override = process.env.DSH_FIRSTPAINT_HOST_MODULES
@@ -1942,21 +2000,9 @@ function resolveHostModulesRoot() {
   //   1. `process.resourcesPath`（Electron 官方 API，指向 `<app>/resources`）；
   //   2. `execPath` 推导；
   //   3. `execPath` 同级 `app/dsh`（部分打包形态）。
+  // 统一用 hostDshRootCandidates()（含 app.asar 变体 / argv / DSH_INSTALL_DIR / 测试覆盖）。
   const candidates = []
-  try {
-    if (typeof process.resourcesPath === 'string' && process.resourcesPath !== '') {
-      candidates.push(`${process.resourcesPath}/app/dsh/node_modules/@deepseek-ai`)
-    }
-  } catch {
-    // 非 Electron：没有 resourcesPath 字段，试下一个候选。
-  }
-  try {
-    const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
-    candidates.push(`${exeDir}/resources/app/dsh/node_modules/@deepseek-ai`)
-    candidates.push(`${exeDir}/app/dsh/node_modules/@deepseek-ai`)
-  } catch {
-    // execPath 不可用：只剩 resourcesPath 候选。
-  }
+  for (const root of hostDshRootCandidates()) candidates.push(`${root}/node_modules/@deepseek-ai`)
   for (const candidate of candidates) {
     try {
       if (existsSync(candidate)) return candidate
@@ -2326,7 +2372,7 @@ async function holdOpenUntilClientAborts(signal, cancelSignal, sessionId) {
   burst.supersededHoldTimedOut += 1
   if (!supersededHoldTimeoutLogged) {
     supersededHoldTimeoutLogged = true
-    diag( //#FSP:1A451
+    diag( //#FSP:1AD0A
       `SFP-FOLLOW-SUPERSEDED-HOLD-TIMEOUT id=${String(sessionId)} ms=${HOLD_OPEN_MAX_MS}`
       + ` total=${burst.supersededHoldTimedOut}`
       + ' at=index.js:holdOpenUntilClientAborts（被取代的流待命到硬上限 → 强制 finish，不留永久生成器）',
@@ -2382,7 +2428,7 @@ function flushBurst() {
   const seconds = Math.max(0.001, (Date.now() - burst.windowStart) / 1000)
   const avg = burst.firstMsCount === 0 ? 0 : burst.firstMsSum / burst.firstMsCount
   const last = latestWarmOpen
-  diag( //#FSP:1AC5A
+  diag( //#FSP:1B513
     `WARM-BURST switches=${total} opened=${burst.warmOpen} cancelled=${burst.cancelled}`
     + ` superseded=${burst.supersededRetries}`
     + ` supersededTimeout=${burst.supersededHoldTimedOut}`
@@ -2485,8 +2531,8 @@ function refillSnapshotBodies(frame, sessionId) {
     //     且这个标记会随 snapshot 帧一起交给客户端）。
     const reasonText = String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)
     firstPaintStats.snapshotRefillFailures += 1
-    diag( //#FSP:1BEC5
-      `[I1BEC5]  ${SNAPSHOT_REFILL_FAIL} id=${String(sessionId)} events=${need}`
+    diag( //#FSP:1C77E
+      `[I1C77E]  ${SNAPSHOT_REFILL_FAIL} id=${String(sessionId)} events=${need}`
       + ` reason=${reasonText} at=index.js:refillSnapshotBodies`,
     )
     return { ...frame, refillFailed: true }
@@ -2691,7 +2737,7 @@ function installPatch(ctx, config, prefetch) {
     const tFollow = Date.now()
     if (cold) {
       coldOpen = { at: tFollow, sessionId }
-      diag(`BEGIN ${sessionId} cold=true cap=${cap}`) //#FSP:1E94F
+      diag(`BEGIN ${sessionId} cold=true cap=${cap}`) //#FSP:1F208
       startLagMonitor(sessionId)
     }
 
@@ -2714,11 +2760,11 @@ function installPatch(ctx, config, prefetch) {
         // 输入缺陷（header 缺必填字段）必须**显式冒泡**给客户端，不许被"退回原实现"吞掉：
         // 其余尾部读异常仍按既有语义回落宿主原实现（宿主自己会完整解码，数据完整）。
         if (error?.code === FIRSTPAINT_HEADER_INCOMPLETE) {
-          diag(`MISS tail-threw ${sessionId} ${String(error?.message ?? error)}`) //#FSP:1EF31
-          throw error //#FSP:1EF90
+          diag(`MISS tail-threw ${sessionId} ${String(error?.message ?? error)}`) //#FSP:1F7EA
+          throw error //#FSP:1F849
         }
         log(`尾部读取异常，退回原实现：${String(error)}`)
-        diag(`MISS tail-threw ${sessionId} ${String(error)}`) //#FSP:1F002
+        diag(`MISS tail-threw ${sessionId} ${String(error)}`) //#FSP:1F8BB
         snapshot = undefined
       }
 
@@ -2741,7 +2787,7 @@ function installPatch(ctx, config, prefetch) {
           return true
         } catch (error) {
           log(`启动原实现失败，直接转交：${String(error)}`)
-          diag(`MISS inner-start-failed ${sessionId} ${String(error)}`) //#FSP:1F3B6
+          diag(`MISS inner-start-failed ${sessionId} ${String(error)}`) //#FSP:1FC6F
           inner = undefined
           pending = undefined
           return false
@@ -2750,7 +2796,7 @@ function installPatch(ctx, config, prefetch) {
 
       if (snapshot !== undefined) {
         const tEmit = Date.now()
-        diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`) //#FSP:1F4B2
+        diag(`EMIT ${sessionId} firstpaint=${tEmit - tFollow}ms`) //#FSP:1FD6B
         // 冷会话首帧交出后**仍然**标记 settled，但它 `cold=true`，
         // 驱逐判定里依然会被中断——因为首帧之后还有秒级的完整解码
         // 在抢主线程，那才是必须打断的部分。
@@ -2762,13 +2808,13 @@ function installPatch(ctx, config, prefetch) {
         // 收到并画出这一帧。这一步之后才允许解码开始抢主线程。
         const tFlush = Date.now()
         await new Promise(resolve => setTimeout(resolve, 0))
-        diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`) //#FSP:1F807
+        diag(`FLUSH ${sessionId} flushWait=${Date.now() - tFlush}ms`) //#FSP:200C0
         if (!startInner()) return
         try {
           // #16 首屏状态：快速首屏可能缺 projections.asOfSeq / assistantStream.revision 旧于宿主；
           // 不能永久缺，也不能把宿主 opening 丢成“等价”。先看状态，再按 cursor 补事件。
           const opening = await pending
-          diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:1F9A2
+          diag(`OPENING ${sessionId} resumeWatch=${Date.now() - tEmit}ms afterEmit total=${Date.now() - tFollow}ms cursor=${opening.done === true ? 'done' : opening.value?.cursor}`) //#FSP:2025B
           if (opening.done === true) return
           // ## issue #16 / 2：快速首屏与宿主首屏 cursor 不一致 → 补齐中间事件，**不丢第二份**
           //
@@ -2789,7 +2835,7 @@ function installPatch(ctx, config, prefetch) {
               const resync = refillSnapshotBodies(opening.value, sessionId)
               yield resync
               lastCursor = hostCursor
-              diag( //#FSP:200CD
+              diag( //#FSP:20986
                 `HISTORY-STATE-RESYNC ${sessionId} fastRev=${fastRevision} hostRev=${hostRevision}`
                 + ` fastProj=${snapshot.projections === undefined ? 'no' : 'yes'}`
                 + ` hostProj=${opening.value.projections === undefined ? 'no' : 'yes'}`
@@ -2808,7 +2854,7 @@ function installPatch(ctx, config, prefetch) {
                   yield { type: 'event', event }
                   lastCursor = event.seq
                 }
-                diag( //#FSP:2051C
+                diag( //#FSP:20DD5
                   `HISTORY-CURSOR-GAP ${sessionId} fast=${String(lastCursor - missing.length)}`
                   + ` host=${hostCursor} forwarded=${missing.length} path=entries`
                   + ' at=index.js:follow（按 opening.records 补齐，不丢第二份首屏）',
@@ -2818,13 +2864,13 @@ function installPatch(ctx, config, prefetch) {
                 const resync = refillSnapshotBodies(opening.value, sessionId)
                 yield resync
                 lastCursor = hostCursor
-                diag( //#FSP:20780
+                diag( //#FSP:21039
                   `HISTORY-CURSOR-GAP ${sessionId} fast=${String(snapshot.cursor)} host=${hostCursor}`
                   + ` forwarded=resync path=snapshot at=index.js:follow`,
                 )
               }
             } else if (hostCursor < lastCursor) {
-              diag( //#FSP:208A6
+              diag( //#FSP:2115F
                 `HISTORY-CURSOR-GAP ${sessionId} fast=${lastCursor} host=${hostCursor}`
                 + ' path=host-older at=index.js:follow（保留快速首屏，后续增量按 lastCursor 去重）',
               )
@@ -3103,7 +3149,7 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
       // 旧实现共用一个 `weakShellGuardLogged`，先命中哪个就把另一个的日志**永久吞掉**。
       if (!weakShellInPrefixLogged) {
         weakShellInPrefixLogged = true
-        diag( //#FSP:24111
+        diag( //#FSP:249CA
           `SFP-WRITE-WEAK-SHELL-GUARD id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
           + ` weak=[${weak.slice(0, 4).join(',')}] prefixLength=${hint.prefixLength}`
           + ' at=index.js:isLegitEmptyWithoutShellEvidence（弱证据落在前缀区间 → 仍判壳，不许当合法空正文放行）',
@@ -3117,7 +3163,7 @@ export function isLegitEmptyWithoutShellEvidence(event, sessionId) {
       shellReasonStats.emptyContentRejected += 1
       if (!weakShellNotKnownEmptyLogged) {
         weakShellNotKnownEmptyLogged = true
-        diag( //#FSP:24417
+        diag( //#FSP:24CD0
           `SFP-WRITE-WEAK-NOT-KNOWN-EMPTY id=${String(sessionId).slice(0, 8)} seq=${String(event.seq)}`
           + ` type=${String(event.type)} surface=${String(payloadSurfaceOf(event))}`
           + ' at=index.js:isLegitEmptyWithoutShellEvidence（不在前缀区间但载荷面判不了 → 仍判壳）',
@@ -3192,7 +3238,7 @@ let legitEmptyIndexLogged = false
 function logLegitEmptyIndex(sessionId, seqs) {
   if (legitEmptyIndexLogged || !Array.isArray(seqs) || seqs.length === 0) return
   legitEmptyIndexLogged = true
-  diag( //#FSP:252B2
+  diag( //#FSP:25B6B
     `SFP-WRITE-LEGIT-EMPTY-INDEX id=${String(sessionId).slice(0, 8)}`
     + ` seqs=[${seqs.slice(0, 8).join(',')}] count=${seqs.length}`
     + ' at=index.js:repair（无任何壳证据的合法空正文 → 放行，不拒批）',
@@ -3273,7 +3319,7 @@ const INHERITED_COUNT_INVALID = 'SFP-INDEX-INHERITED-INVALID'
 function normalizedInheritedEventCount(id, value, site) {
   if (value === undefined || value === null) return 0
   if (Number.isSafeInteger(value) && value >= 0) return value
-  throw new Error( //#FSP:26175
+  throw new Error( //#FSP:26A2E
     invalidInputLine(
       INHERITED_COUNT_INVALID, id, site,
       `got=${String(value)} typeof=${typeof value}`
@@ -3421,7 +3467,7 @@ function reportPostcheckFailureOnRead(sessionId) {
   writePathStats.readPostcheckFailedHits = (writePathStats.readPostcheckFailedHits ?? 0) + 1
   if (!readPostcheckFailLogged) {
     readPostcheckFailLogged = true
-    diag( //#FSP:27E21
+    diag( //#FSP:286DA
       `SFP-READ-POSTCHECK-FAILED id=${String(sessionId)}`
       + ` hits=${String(writePathStats.readPostcheckFailedHits)}`
       + ' at=index.js:reportPostcheckFailureOnRead（该会话最近一次写盘后自检报过失败：读面 fail-closed，回盘/重建后再消失）',
@@ -3461,7 +3507,7 @@ function validateFirstPaintHeader(sessionId, header) {
       ),
     )
     error.code = FIRSTPAINT_HEADER_INCOMPLETE
-    throw error //#FSP:28520
+    throw error //#FSP:28DD9
   }
   const hard = []
   const soft = []
@@ -3483,12 +3529,12 @@ function validateFirstPaintHeader(sessionId, header) {
       ),
     )
     error.code = FIRSTPAINT_HEADER_INCOMPLETE
-    throw error //#FSP:288C0
+    throw error //#FSP:29179
   }
   if (soft.length > 0) {
     firstPaintStats.headerDegraded += 1
-    diag( //#FSP:28922
-      `[I28922]  ${FIRSTPAINT_HEADER_DEGRADED} id=${String(sessionId)}`
+    diag( //#FSP:291DB
+      `[I291DB]  ${FIRSTPAINT_HEADER_DEGRADED} id=${String(sessionId)}`
       + ` bad=[${soft.join(',')}] at=index.js:tryTailFirst`,
     )
   }
@@ -3593,7 +3639,7 @@ function shellEventIdOf(event) {
  */
 function noteSuspectShellPayload(event) {
   shellReasonStats.suspectPayload += 1
-  diag(shellReasonLine('SFP-SHELL-PAYLOAD-SUSPECT', shellEventIdOf(event), event?.seq, 'shellReasonOf')) //#FSP:29CF7
+  diag(shellReasonLine('SFP-SHELL-PAYLOAD-SUSPECT', shellEventIdOf(event), event?.seq, 'shellReasonOf')) //#FSP:2A5B0
 }
 
 /**
@@ -3660,8 +3706,8 @@ function shellReasonOf(event) {
   } catch (error) {
     shellReasonStats.evidenceThrew += 1
     if (shellReasonStats.evidenceThrew === 1) {
-      diag( //#FSP:2A98B
-        `[I2A98B]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
+      diag( //#FSP:2B244
+        `[I2B244]  SFP-SHELL-EVIDENCE-THREW id=${String(shellEventIdOf(event))}`
         + ` seq=${String(event?.seq)} type=${String(event?.type)}`
         + ` detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`
         + ' at=index.js:shellReasonOf（证据收集抛错 → 判壳拒写，不冒泡）',
@@ -3700,6 +3746,44 @@ export function findFirstShellInBatch(events) {
  * @param {object} ctx - 插件上下文。
  * @param {object | undefined} config - 插件配置，由 Loader 传入而不是读 ctx.config。
  */
+/**
+ * 等 `sessionQuery` 服务就绪再安装补丁（apply 期拿不到服务时不再永久 SKIP）。
+ *
+ * 背景：插件模块已声明 `export const inject = [... 'sessionQuery' ...]`，正常 Cordis
+ * 装载会等服务就绪才 apply；但嵌入/测试上下文或 loader 不尊重 inject 时，`ctx.sessionQuery`
+ * 可能是 undefined，旧的 `ctx.effect(() => installX({ sessionQuery: ctx.sessionQuery }))`
+ * 只会跑一次 → 打印 SKIP 后**永不重试**（fast-load/query-fast 整条失效，host 的
+ * snapshotLive 逐事件 structuredClone 重新成为热路径）。这里：
+ *   - 服务已就绪 → 与旧行为逐字节一致（直接 ctx.effect）；
+ *   - 未就绪且 ctx.inject 可用 → 订阅服务出现后再装（其 effect 随子 fiber 释放）；
+ *   - 都没有（老 ctx / 测试 mock）→ 仍按旧方式直接安装，保留 SKIP 诊断。
+ *
+ * @param {object} ctx - 插件上下文。
+ * @param {string} label - effect 标签（卸载用）。
+ * @param {(sessionQuery: object | undefined, scope: object) => (() => void) | void} build - 安装函数。
+ */
+export function installWithSessionQuery(ctx, label, build) {
+  const serviceOf = (scope) => {
+    try { return scope?.get?.('sessionQuery') ?? scope?.sessionQuery } catch { return undefined }
+  }
+  const direct = serviceOf(ctx)
+  if (direct !== undefined && direct !== null) {
+    ctx.effect(() => build(direct, ctx), label)
+    return
+  }
+  if (typeof ctx?.inject === 'function') {
+    try {
+      ctx.inject(['sessionQuery'], (injected) => {
+        const svc = serviceOf(injected)
+        if (svc === undefined || svc === null) return
+        injected.effect(() => build(svc, injected), label)
+      })
+      return
+    } catch { /* 老 ctx：退化到下面的直接安装（保留 SKIP 诊断） */ }
+  }
+  ctx.effect(() => build(undefined, ctx), label)
+}
+
 export function apply(ctx, config) {
   // 首屏预缓存：把「未归档普通会话」的尾部窗口在空闲时先算好。
   // 实测 29 个目标、28 个可缓存、总占用 288 KB，冷开省掉 100~1000 ms。
@@ -3734,7 +3818,7 @@ export function apply(ctx, config) {
     const handle = windowedLog
     if (handle === undefined) {
       // 窗口化还没装：标记已禁用，后面那个 effect 会直接跳过安装。
-      diag( //#FSP:2B74A
+      diag( //#FSP:2C755
         `WINDOW-WRITE-GUARD-ABORT reason=${reason}${suffix}`
         + '（窗口化尚未安装：已标记禁用，稍后不会安装；session.log 保持真身）',
       )
@@ -3744,14 +3828,14 @@ export function apply(ctx, config) {
       handle.stop()
     } catch (error) {
       // 连窗口化都停不下来：这是必须立刻处理的故障（骨架可能落盘）。
-      throw new Error( //#FSP:2B8C7
+      throw new Error( //#FSP:2C8D2
         '[session-firstpaint index.js window-skeleton-write-guard] 无法安装写盘守卫'
         + `（reason=${reason}）且无法停用窗口化：${String(error?.message ?? error)}`
         + '；拒绝在「窗口化开着但没有写盘守卫」的状态下继续运行',
       )
     }
     windowedLog = undefined
-    diag( //#FSP:2BA2C
+    diag( //#FSP:2CA37
       `WINDOW-WRITE-GUARD-ABORT reason=${reason}${suffix}`
       + '（已禁用窗口化：session.log 恢复真身，写盘不再需要回补）',
     )
@@ -4038,48 +4122,39 @@ export function apply(ctx, config) {
   )
   // surface 快照计时：这些方法内部逐个 structuredClone 事件，
   // 采样显示累计 3893 ms，是首屏之后卡顿的主要嫌疑。
-  ctx.effect(
-    () => installQueryProbe({
-      sessionQuery: ctx.sessionQuery,
-      diag,
-      thresholdMs: config?.profileThresholdMs,
-    }),
-    'session-firstpaint: query probe',
-  )
+  installWithSessionQuery(ctx, 'session-firstpaint: query probe', (sessionQuery) => installQueryProbe({
+    sessionQuery,
+    diag,
+    thresholdMs: config?.profileThresholdMs,
+  }))
   // 消除 snapshotLive 的全量深拷贝：实测一次 33 MB 会话要克隆 43950 个事件，
   // 花掉 1.4～2.2 秒、多占 418 MB 堆，而这些事件本来就是 deepFreeze 过的不可变值。
-  ctx.effect(
-    () => installFastLoad({
-      sessionQuery: ctx.sessionQuery,
-      persistence: ctx.sessionPersistence,
-      // #12（更正轮）：`makeLoadCallerProbe` 现在返回 **`'signature'`** 而不是恒 `'full'`。
-      //
-      // 上一轮的错误前提：我把 `SessionCorpus.load` 的调用面当成了全部调用面。实际上
-      // `PROFILE-OPEN` 计时的入口是 **`persistence.open(...)`**，消费方集合不同（远端实扫 9 处，
-      // 见 `_review/fp-final-wire2.md` 的调用方表）。其中确证「只要 header」的只有
-      // `dsh-message-feedback` 的前缀持久性核对（只比 header 三字段）。
-      //
-      // 所以接线方式是：**声明 `'signature'`**，由 `lib/fast-load.js` 的
-      // `HEADER_ONLY_SIGNATURES` 白名单在**栈上**核对（文件 + 方法名 + 锚点指纹**三样同时命中**）；
-      // 没命中就拒绝（`headerOnlyDenied`）并完整解码 —— 拿不准一律 `full`。
-      loadCaller: makeLoadCallerProbe({ diag }),
-      diag,
-    }),
-    'session-firstpaint: shared load',
-  )
+  installWithSessionQuery(ctx, 'session-firstpaint: shared load', (sessionQuery, scope) => installFastLoad({
+    sessionQuery,
+    persistence: scope?.sessionPersistence ?? ctx.sessionPersistence,
+    // #12（更正轮）：`makeLoadCallerProbe` 现在返回 **`'signature'`** 而不是恒 `'full'`。
+    //
+    // 上一轮的错误前提：我把 `SessionCorpus.load` 的调用面当成了全部调用面。实际上
+    // `PROFILE-OPEN` 计时的入口是 **`persistence.open(...)`**，消费方集合不同（远端实扫 9 处，
+    // 见 `_review/fp-final-wire2.md` 的调用方表）。其中确证「只要 header」的只有
+    // `dsh-message-feedback` 的前缀持久性核对（只比 header 三字段）。
+    //
+    // 所以接线方式是：**声明 `'signature'`**，由 `lib/fast-load.js` 的
+    // `HEADER_ONLY_SIGNATURES` 白名单在**栈上**核对（文件 + 方法名 + 锚点指纹**三样同时命中**）；
+    // 没命中就拒绝（`headerOnlyDenied`）并完整解码 —— 拿不准一律 `full`。
+    loadCaller: makeLoadCallerProbe({ diag }),
+    diag,
+  }))
   // 消除 sessionQuery 上两处纯浪费：
   // readSession 里被丢弃的 Session.create（3.1 s）与逐事件克隆（2.5 s）；
   // readEvent 每次全量 list 会话（每次 1.3 s，连续 5 次合计 6.5 s）。
-  ctx.effect(
-    () => installQueryFastPath({
-      sessionQuery: ctx.sessionQuery,
-      persistence: ctx.sessionPersistence,
-      // **注入同一个共享读取器**：导出路径的壳正文回盘不再自建第 4 份实例。
-      rangeReader,
-      diag,
-    }),
-    'session-firstpaint: query fast path',
-  )
+  installWithSessionQuery(ctx, 'session-firstpaint: query fast path', (sessionQuery, scope) => installQueryFastPath({
+    sessionQuery,
+    persistence: scope?.sessionPersistence ?? ctx.sessionPersistence,
+    // **注入同一个共享读取器**：导出路径的壳正文回盘不再自建第 4 份实例。
+    rangeReader,
+    diag,
+  }))
   // 常驻卡顿归因：区分「GC 造成」还是「同步代码造成」。
   // CPU 采样改成一次性触发，不再常驻——上一版常驻采样器自激出 3.1 s 周期卡顿，
   // 原因见 lib/sample.js 顶部说明。
@@ -4270,7 +4345,7 @@ export function apply(ctx, config) {
             return true
           }
         })
-        if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`) //#FSP:324FE
+        if (dropped > 0) diag(`PROVENANCE-SWEEP 清掉 ${dropped} 条已卸载会话的 provenance（热重载遗留）`) //#FSP:3351C
       } catch {
         /* 清扫失败不影响启动 */
       }
@@ -4286,7 +4361,7 @@ export function apply(ctx, config) {
         try {
           if (typeof offReadFace === 'function') {
             offReadFace()
-            diag('SFP-READ-POSTCHECK-UNSUBSCRIBED at=index.js:cleanup（session/created 读面钩子已解除）') //#FSP:3280A
+            diag('SFP-READ-POSTCHECK-UNSUBSCRIBED at=index.js:cleanup（session/created 读面钩子已解除）') //#FSP:33828
           }
         } catch {
           /* 撤读面监听失败不影响卸载 */
@@ -4322,9 +4397,9 @@ export function apply(ctx, config) {
   // 只在安装期跑一次；取不到 → SFP-HOSTSYM-UNREACHABLE（不静默）。
   const hostSymbols030 = probeHostSymbols030()
   if (hostSymbols030 !== undefined) {
-    diag('SFP-HOSTSYM-SOURCE=' + hostSymbols030.source + ' hits=' + Object.keys(hostSymbols030.store).join(',') + ' at=index.js:probeHostSymbols030') //#FSP:32F9B
+    diag('SFP-HOSTSYM-SOURCE=' + hostSymbols030.source + ' hits=' + Object.keys(hostSymbols030.store).join(',') + ' at=index.js:probeHostSymbols030') //#FSP:33FB9
   } else {
-    diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:33049
+    diag('SFP-HOSTSYM-UNREACHABLE reason=asar-require-failed detail=' + hostSymbolLoadError + ' at=index.js:probeHostSymbols030') //#FSP:34067
   }
   // 数据面惰性视图补丁（B1，2026-12-14）：**安装期一次**把宿主 `dsh-session-data` 的两个类
   // 注入 `lib/windowed-log.js`。必须**先于** `installWindowedLog` 生效（补丁要在首次 prepare
@@ -4336,7 +4411,7 @@ export function apply(ctx, config) {
       // 写盘守卫装不上时**绝不安装窗口化**：没有守卫就没法把骨架换回真身，
       // 不造骨架是唯一安全的选择（session.log 保持真身，写盘不需要回补）。
       if (windowingDisabled) {
-        diag('WINDOW-SKIP write-guard-unavailable（写盘守卫装不上：不装窗口化，session.log 保持真身）') //#FSP:3336B
+        diag('WINDOW-SKIP write-guard-unavailable（写盘守卫装不上：不装窗口化，session.log 保持真身）') //#FSP:34389
         return () => {}
       }
       const compactEnabled = resolveCompactEnabled(config)
@@ -4385,7 +4460,7 @@ export function apply(ctx, config) {
       if (dataClassesState().registered !== true) registerDataClassesOnce(diag)
       // 单独一行（不改 `INSTALL` 行）：关闭时**不输出**，保证关闭态日志逐字节相同。
       if (compactEnabled) {
-        diag( //#FSP:341D2
+        diag( //#FSP:351F0
           `COMPACT on minEvents=${resolveCompactMinEvents(config)} lru=${resolveCompactLru(config)}`
           + '（列存接管只读会话 log；写时切换回真事件）',
         )
@@ -4424,7 +4499,7 @@ export function apply(ctx, config) {
         // 窗口化没生效（sessions 上找不到 prepare，或已卸载）⇒ 内存 log 里**没有骨架**
         // ⇒ 写盘拿到的必然是真身，没有需要回补的东西。不装守卫就是正确处理
         // （既不直通、也不抛错：这条路径上根本不存在「不完整数据」）。
-        diag( //#FSP:34A8F
+        diag( //#FSP:35AAD
           'WINDOW-WRITE-GUARD-SKIP windowing-inactive'
           + '（窗口化未生效：session.log 只有真身，写盘无需回补）',
         )
@@ -4461,12 +4536,12 @@ export function apply(ctx, config) {
       if (staleOuter !== undefined && typeof staleOuter === 'object') {
         try {
           if (typeof staleOuter.dispose === 'function') staleOuter.dispose()
-          diag( //#FSP:35374
+          diag( //#FSP:36392
             'WINDOW-WRITE-GUARD-STALE-DETACHED'
             + ' at=index.js:window skeleton write guard（原型上已有一层旧的外层包装：先摘掉，不叠层）',
           )
         } catch (error) {
-          diag( //#FSP:35466
+          diag( //#FSP:36484
             'WINDOW-WRITE-GUARD-STALE-DETACH-FAIL'
             + ` reason=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
           )
@@ -4478,7 +4553,7 @@ export function apply(ctx, config) {
         && typeof innerMarker.wrapped === 'function'
         && owner2.persistBatch === innerMarker.wrapped
       if (wrapsInner) {
-        diag( //#FSP:35645
+        diag( //#FSP:36663
           'WINDOW-WRITE-GUARD-CHAINS-INNER'
           + ' at=index.js:window skeleton write guard（本次安装套在内层 write-guard 之外；卸载顺序必须先摘外层）',
         )
@@ -4502,7 +4577,7 @@ export function apply(ctx, config) {
         const suppressed = noIdSuppressed
         noIdSuppressed = 0
         const { emptyMessage, emptyToolCall } = countEmptyPayload(events)
-        diag( //#FSP:35A63
+        diag( //#FSP:36A81
           `WRITEGUARD-NO-ID batch=${Array.isArray(events) ? events.length : -1}`
           + ` emptyMessage=${emptyMessage} emptyToolCall=${emptyToolCall}`
           + (suppressed > 0 ? ` suppressed=${suppressed}` : ''),
@@ -4520,7 +4595,7 @@ export function apply(ctx, config) {
         //    本插件也从不构造无 id 的 header），所以这里允许抛错。
         if (typeof sessionId !== 'string' || sessionId === '') {
           logNoIdThrottled(events)
-          throw new Error( //#FSP:35F1A
+          throw new Error( //#FSP:36F38
             '[session-firstpaint index.js persistBatch/materialize · repair] 批次缺少字符串 header.id'
             + `（batch=${batch}）：无法按会话 id 回补壳事件，拒绝写盘（不回落宿主原实现）`,
           )
@@ -4582,14 +4657,14 @@ export function apply(ctx, config) {
           // 显式失败契约（2026-12-08 / 2026-12-13）：`{ ok:false, reason, id, seqs }`
           // 携带精确原因；没有收据（undefined 等）单列为 `no-receipt`，先落日志再拒绝。
           if (fixed.ok === false) {
-            diag( //#FSP:37266
+            diag( //#FSP:38284
               `WRITEGUARD-REHYDRATE-FAIL id=${sessionId} reason=${String(fixed.reason)}`
               + ` batch=${batch} materialized=${isMaterialized === true}`
               + ` failSeqs=${Array.isArray(fixed.seqs) ? fixed.seqs.length : -1}`
               + '（回补收据 ok:false：拒绝写盘，不回落宿主原实现）',
             )
           } else {
-            diag( //#FSP:373F4
+            diag( //#FSP:38412
               `WRITEGUARD-REHYDRATE-FAIL id=${sessionId} reason=no-receipt`
               + ` receipt=${rawFixed === null ? 'null' : typeof rawFixed} ok=${String(fixed.ok)} batch=${batch}`
               + '（回补没有返回成功收据（undefined/非对象/缺 ok）：按失败拒绝写盘）',
@@ -4649,7 +4724,7 @@ export function apply(ctx, config) {
               structural += 1
             }
           }
-          diag( //#FSP:3838A
+          diag( //#FSP:393A8
             `WRITEGUARD-EMPTY-BODY id=${sessionId} emptyMessage=${emptyMessage}`
             + ` emptyToolCall=${emptyToolCall} emptyLegitOptional=${emptyLegitOptional}`
             + ` structural=${structural} batch=${events.length}`,
@@ -4672,15 +4747,15 @@ export function apply(ctx, config) {
           if (scanLegit.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegit.legitEmptySeqs)
           const remaining = scanLegit.shell
           if (remaining !== undefined) {
-            diag( //#FSP:38A69
+            diag( //#FSP:39A87
               `WRITEGUARD-REJECT id=${sessionId} firstBadSeq=${String(remaining.seq)}`
               + ` firstBadType=${String(remaining.type)} reason=${remaining.reason}`
               + ` batch=${events.length} materialized=${isMaterialized === true}`
               + ` offenders=[${offenders.join(',')}]`
               + '（回补失败：拒绝写盘，不回落宿主原实现）',
             )
-            diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:38C1A
-            throw new Error( //#FSP:38C7F
+            diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:39C38
+            throw new Error( //#FSP:39C9D
               `[session-firstpaint index.js persistBatch/materialize · repair] 回补失败 for session "${sessionId}"`
               + `（reason=${remaining.reason}, seq=${String(remaining.seq)}, batch=${events.length}）：`
               + `拒绝写盘（不回落宿主原实现）；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
@@ -4698,13 +4773,13 @@ export function apply(ctx, config) {
               ? fixed.seqs.slice(0, 8).map((seq) => String(seq)).join(',')
               : 'none'
             const failCount = Array.isArray(fixed.seqs) ? fixed.seqs.length : -1
-            diag( //#FSP:39180
+            diag( //#FSP:3A19E
               `WRITEGUARD-REHYDRATE-FAILED id=${sessionId} reason=${String(fixed.reason)}`
               + ` seqs=[${failSeqs}] seqCount=${failCount}`
               + ` batch=${batch} offenders=[${offenders.join(',')}]`
               + '（回补显式失败收据 ok:false：拒绝写盘，不回落宿主原实现）',
             )
-            throw new Error( //#FSP:392EE
+            throw new Error( //#FSP:3A30C
               `[session-firstpaint index.js persistBatch/materialize · repair] 回补失败（rehydrate-failed）`
               + ` for session "${sessionId}" reason=${String(fixed.reason)}`
               + ` seqs=[${failSeqs}]${failCount > 8 ? '…' : ''}`
@@ -4713,8 +4788,8 @@ export function apply(ctx, config) {
           }
           // 非 `ok:false` 的 `!receiptOk`：没有可用收据（`undefined`/非对象/缺 `ok`/
           // `ok:true` 但既无 `events` 也无 `skipped`）。同样终态拒写，独立文案。
-          diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-RECEIPT', sessionId, undefined, 'repair')) //#FSP:3954D
-          throw new Error( //#FSP:395BC
+          diag(shellReasonLine('SFP-WRITE-REHYDRATE-NO-RECEIPT', sessionId, undefined, 'repair')) //#FSP:3A56B
+          throw new Error( //#FSP:3A5DA
             `[session-firstpaint index.js persistBatch/materialize · repair] 回补没有返回成功收据`
             + `（session "${sessionId}", batch=${batch}, receipt=${rawFixed === null ? 'null' : typeof rawFixed}, ok=${String(fixed.ok)}）：拒绝写盘`,
           )
@@ -4732,14 +4807,14 @@ export function apply(ctx, config) {
         if (scanLegitFixed.legitEmptySeqs.length > 0) logLegitEmptyIndex(sessionId, scanLegitFixed.legitEmptySeqs)
         const remaining = scanLegitFixed.shell
         if (remaining !== undefined) {
-          diag( //#FSP:39B29
+          diag( //#FSP:3AB47
             `WRITEGUARD-REJECT id=${sessionId} firstBadSeq=${String(remaining.seq)}`
             + ` firstBadType=${String(remaining.type)} reason=${remaining.reason}`
             + ` batch=${Array.isArray(candidate) ? candidate.length : -1}`
             + '（回补后整批复检仍含壳，拒绝写盘）',
           )
-          diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:39C8A
-          throw new Error( //#FSP:39CED
+          diag(shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')) //#FSP:3ACA8
+          throw new Error( //#FSP:3AD0B
             `session-firstpaint: refusing to persist shell events for session "${sessionId}"`
             + `（回补后整批复检仍含壳：seq=${String(remaining.seq)} ${remaining.reason}）`
             + `；${shellReasonLine(remaining.reason, sessionId, remaining.seq, 'repair')}`,
@@ -4782,7 +4857,7 @@ export function apply(ctx, config) {
             }
           }
         }
-        diag( //#FSP:3A5BE
+        diag( //#FSP:3B5DC
           `WRITE-PREFLIGHT id=${sessionId} total=${Array.isArray(events) ? events.length : -1}`
           + ` emptyMessage=${emptyMessage} emptyToolCall=${emptyToolCall}`
           + ` samples=[${samples.join(',')}]`,
@@ -4857,7 +4932,7 @@ export function apply(ctx, config) {
         bucket.set(key, count)
         // 首次必打；之后每 100 次重打一行（避免刷屏又不静默）。
         if (count !== 1 && count % POSTCHECK_SKIP_RELOG_EVERY !== 0) return
-        diag( //#FSP:3B796
+        diag( //#FSP:3C7B4
           `WRITEGUARD-POSTCHECK-SKIP id=${sessionId} reason=${key} count=${count}`
           + (detail === undefined ? '' : ` ${detail}`),
         )
@@ -4993,7 +5068,7 @@ export function apply(ctx, config) {
           const seq = events[index]?.seq
           if (typeof prev !== 'number' || typeof seq !== 'number') continue
           if (seq === prev + 1) continue
-          diag( //#FSP:3D6AB
+          diag( //#FSP:3E6C9
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
             + ` reason=seq-gap prev=${prev} tail=${events.length}`,
           )
@@ -5017,12 +5092,12 @@ export function apply(ctx, config) {
             writePathStats.postcheckLegitEmptySkipped = (writePathStats.postcheckLegitEmptySkipped ?? 0) + 1
             continue
           }
-          diag( //#FSP:3DC25
+          diag( //#FSP:3EC43
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${seq}`
             + ` firstBadType=${String(event.type)} reason=${reason}`
             + ` tail=${events.length} written=${written.length}`,
           )
-          diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3DD20
+          diag(shellReasonLine(reason, sessionId, seq, 'postcheckOf')) //#FSP:3ED3E
           // W3 (2026-12-13): 已 sync —— 只出收据（reason=empty-body）。
           writePathStats.postcheckFailures += 1
           notePostcheckFailure(sessionId)
@@ -5050,7 +5125,7 @@ export function apply(ctx, config) {
           if (!found) { missingSeq = seq; break }
         }
         if (missingSeq !== undefined) {
-          diag( //#FSP:3E3D4
+          diag( //#FSP:3F3F2
             `WRITEGUARD-POSTCHECK-FAIL id=${sessionId} firstBadSeq=${missingSeq}`
             + ` reason=seq-missing tail=${events.length} written=${written.length}`,
           )
@@ -5061,7 +5136,7 @@ export function apply(ctx, config) {
         }
         // W5（2026-12-14）：把**跳过**的分原因计数带进这条已在打的汇总行（全零则不加字段）。
         const skipSummary = postcheckSkipLine()
-        diag( //#FSP:3E652
+        diag( //#FSP:3F670
           `WRITEGUARD-POSTCHECK id=${sessionId} tail=${events.length}`
           + ` written=${written.length} ok`
           + (skipSummary === '' ? '' : ` postcheckSkip={${skipSummary}}`),
@@ -5132,10 +5207,10 @@ export function apply(ctx, config) {
         if (!batchHasShellEvents(events)) return events
         if (typeof materializeShellEventsForWrite !== 'function') {
           // seam 缺失：本批已确认含壳；不能伪造，也不能继续交给 repair（可能被放行）。直接 fail-closed。
-          diag('WRITEGUARD-MATERIALIZE-SEAM-MISSING at=index.js:persistBatch/materialize（windowed-log 未导出 materializeShellEventsForWrite）') //#FSP:3F427
+          diag('WRITEGUARD-MATERIALIZE-SEAM-MISSING at=index.js:persistBatch/materialize（windowed-log 未导出 materializeShellEventsForWrite）') //#FSP:40445
           const error = new Error('session-firstpaint: WRITEGUARD-MATERIALIZE-SEAM-MISSING（含壳批次无真身解析器，拒绝写盘）')
           error.code = 'WRITEGUARD-MATERIALIZE-SEAM-MISSING'
-          throw error //#FSP:3F597
+          throw error //#FSP:405B5
         }
         const session = ctx.sessions?.get?.(sessionId)
         const result = materializeShellEventsForWrite(events, (event) => {
@@ -5156,17 +5231,17 @@ export function apply(ctx, config) {
         })
         if (result.rejected > 0) {
           // helper 已保留原壳（不伪造）；这里显式拒绝写盘，绝不把壳交给持久化。
-          diag( //#FSP:3FA40
+          diag( //#FSP:40A5E
             `WRITEGUARD-MATERIALIZE-REJECTED id=${sessionId} rejected=${result.rejected}`
             + ` materialized=${result.materialized}`
             + ' at=index.js:persistBatch/materialize（真身不可用，写前 fail-closed）',
           )
           const error = new Error(`session-firstpaint: WRITEGUARD-MATERIALIZE-REJECTED id=${sessionId} rejected=${result.rejected}（真身不可用，拒绝写盘）`)
           error.code = 'WRITEGUARD-MATERIALIZE-REJECTED'
-          throw error //#FSP:3FC3B
+          throw error //#FSP:40C59
         }
         if (result.materialized > 0) {
-          diag( //#FSP:3FC8F
+          diag( //#FSP:40CAD
             `WRITEGUARD-MATERIALIZED id=${sessionId} count=${result.materialized}`
             + ' at=index.js:persistBatch/materialize（repair 前把壳换成宿主真身）',
           )
@@ -5273,7 +5348,7 @@ export function apply(ctx, config) {
           `defineProperty=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
         )
       }
-      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:415B1
+      diag('WINDOW-WRITE-GUARD-ARMED persistBatch/materialize（拒绝把骨架写盘）') //#FSP:425CF
       /**
        * 外层卸载（#9.2，2026-12-13）。
        *
@@ -5326,7 +5401,7 @@ export function apply(ctx, config) {
           }
         } catch (error) {
           // 还原失败不许抛（ctx cleanup 里抛会把一次正常卸载变成异常），但必须留码。
-          diag( //#FSP:421A8
+          diag( //#FSP:431C6
             'WINDOW-WRITE-GUARD-DETACH-FAIL'
             + ` reason=restore-throw detail=${String(error?.message ?? error).replace(/\s+/gu, ' ').slice(0, 160)}`,
           )
@@ -5342,27 +5417,27 @@ export function apply(ctx, config) {
         }
         // W16：两种形态各有唯一码。`buried` 只打一行可查（正常），`dropped` 必须显眼。
         if (buried > 0) {
-          diag( //#FSP:42471
+          diag( //#FSP:4348F
             `SFP-WINDOW-WRITE-GUARD-DETACH-SKIP skipped=${buried}`
             + ' reason=buried-by-newer-layer at=index.js:outerDispose'
             + '（本层仍在链条里、被更新的外层正常包住：不回写，避免冲掉新层）',
           )
         }
         if (dropped > 0) {
-          diag( //#FSP:425B8
+          diag( //#FSP:435D6
             `SFP-WINDOW-WRITE-GUARD-DETACH-LOST lost=${dropped}`
             + ' reason=not-in-chain at=index.js:outerDispose'
             + '（链条里找不到本层：被替换或摘掉却没再包 —— 写盘守卫在本层到内层之间出现缺口，需排查）',
           )
         }
-        diag('WINDOW-WRITE-GUARD stopped') //#FSP:426FD
+        diag('WINDOW-WRITE-GUARD stopped') //#FSP:4371B
       }
       return outerDispose
     },
     'session-firstpaint: window skeleton write guard',
   )
   // 插件装载/重载时留一条记录，用来确认磁盘上的新代码确实被加载了。
-  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`) //#FSP:427F7
+  diag(`INSTALL maxMessages=${resolveMaxMessages(config)} turnWindow=${resolveTurnWindow(config)} turnMinMessages=${resolveTurnMinMessages(config)} turnMaxTurns=${resolveTurnMax(config)} segmented=yes stallWatch=yes profile=yes memo=${resolveMemoBudget(config) / 1048576}MB historyRewrite=${config?.historyRewrite === true ? 'on' : 'off'} sample=${config?.sample === true ? 'on' : 'off'}`) //#FSP:43815
 }
 
 /** 供离线自测读取的最近一次冷开时间，避免为测试导出内部状态。 */
