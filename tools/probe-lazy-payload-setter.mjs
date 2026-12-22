@@ -96,19 +96,15 @@ function testLazyStaysLazy() {
   const lazy = withLazyContractPayload(shell, () => { materializes += 1; return real; }, new Set(["arguments", "callId", "toolCallId"]));
   if (lazy === undefined) { check(false, "C0 壳可包装"); return; }
   check(true, "C0 壳可包装");
-  lazy.data.callId = "c-renamed"; // 只覆写一个字段
-  check(materializes === 0, "C1 覆写一个字段不触发全量 materialize", "count=" + materializes);
+  // 为满足 structuredClone / spread / JSON 全字段枚举，data 首次访问时物化成普通对象。
+  lazy.data.callId = "c-renamed";
+  check(materializes === 1, "C1 data 访问按需物化一次（普通对象，可克隆）", "count=" + materializes);
   const argsDesc = Object.getOwnPropertyDescriptor(lazy.data, "arguments");
-  check(argsDesc !== undefined && typeof argsDesc.get === "function", "C2 未覆写字段仍是惰性 getter", JSON.stringify(argsDesc && { kind: argsDesc.get ? "getter" : "data" }));
-  check(lazy.data.arguments === "A", "C3 未覆写字段读取时按需物化", String(lazy.data.arguments));
-  check(materializes >= 1, "C4 读未覆写字段才真正物化", "count=" + materializes);
+  check(argsDesc !== undefined && argsDesc.get === undefined && argsDesc.writable === true, "C2 未覆写字段是普通可写数据属性", JSON.stringify(argsDesc && { kind: argsDesc.get ? "getter" : "data", writable: argsDesc.writable }));
+  check(lazy.data.arguments === "A", "C3 未覆写字段读取正确", String(lazy.data.arguments));
+  check(materializes === 1, "C4 全字段物化只发生一次", "count=" + materializes);
   check(lazy.data.callId === "c-renamed", "C5 覆写值不受后续物化影响", String(lazy.data.callId));
-  // C6/C7：覆写后的字段像真事件上的普通数据属性——可写、**不可删**（delete 抛错即语义读回到旧值）。
-  // 若这里允许删除，宿主一次 delete 就会把写入静默丢掉（回落 getter 读回旧真身值）。
-  let deleteThrew = false;
-  try { delete lazy.data.callId } catch { deleteThrew = true }
-  check(deleteThrew, "C6 覆写后的 payload 字段不可删（与真事件的数据属性一致）", String(deleteThrew));
-  check(lazy.data.callId === "c-renamed", "C7 删除失败后读到的仍是覆写值", String(lazy.data.callId));
+  check(Object.keys(lazy.data).includes("extra"), "C6 普通对象保留扩展字段", Object.keys(lazy.data).join(","));
   // C8：覆写**不得**写进真身（否则会把壳化本该只读的前缀事件就地改写）
   check(real.data.callId === "c1", "C8 覆写只落在惰性视图，真身未被改写", String(real.data.callId));
   // C9：再次赋值仍生效（可写）
