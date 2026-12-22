@@ -1314,11 +1314,11 @@ if (host === undefined) {
       let s = 0
       const push = (e) => { e.seq = s++; out.push(e) }
       let turn = 0
-      // ---- 前段：纯日志（不进 surface），约 min(5,000, n/3) 条 ----
+      // ---- 前段：纯日志（不进 surface），约 min(3,000, n/3) 条 ----
       // 注意：`system/message` 是 surface-eligible 类型，宿主校验要求它**必须**带
       // `surfaceOp`（"requires a surfaceOp marker"），所以首条不能放它 —— 前缀只是
       // turn/step 这些非 surface 类型（`min(surface.nodes)` 因而 ≈ 5,000）。
-      const prefixTurns = Math.floor(Math.max(0, Math.min(5000, Math.floor(n / 3) - 1)) / 4)
+      const prefixTurns = Math.floor(Math.max(0, Math.min(3000, Math.floor(n / 3) - 1)) / 4)
       for (let index = 0; index < prefixTurns && s < n; index += 1) {
         turn += 1
         push({ type: 'turn/start', time: 2 + s, data: { turn } })
@@ -2092,4 +2092,3 @@ console.log(failures === 0
   ? `\n全部通过（跳过 ${skipped} 项）`
   : `\n${failures} 项失败（跳过 ${skipped} 项）`)
 process.exit(failures === 0 ? 0 : 1)
-
