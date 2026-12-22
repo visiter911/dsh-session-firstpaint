@@ -95,22 +95,20 @@ function makeShell(ev, payloadKeys) {
   check('E6 先读 payload 再 Object.keys → 含壳外字段', ['isError', 'durationMs'].every((k) => Object.keys(s4.lazy.data).includes(k)), true)
 }
 
-// ---- F. 残留 2：物化后壳归一化过的嵌套字段（turn/end.reason）用真身刷新 ----
+// ---- F. 残留 2（接受为 SOFT 损失）：turn/end 在真实 payload 表里没有条目 → 无 accessor → 永不物化 ----
 {
   const longMsg = 'boom-' + 'x'.repeat(120)
   const ev = { type: 'turn/end', seq: 6, time: 106, data: { turn: 1, reason: { kind: 'error', error: { name: 'E', code: 'X', message: longMsg } } } }
-  // turn/end 没有 payload accessor：用 payloadKeys=['turn'] 模拟「该事件被物化」的触发，
-  // 验证 completeLazyData 对壳归一化标量（reason）的刷新。
-  const { shell } = makeShell(ev, new Set(['turn']))
+  const { shell } = makeShell(ev, new Set())
   let calls = 0
-  const lazy = withLazyContractPayload(shell, () => { calls += 1; return structuredClone(ev) }, new Set(['turn']))
+  // 生产表里 turn/end 没有 payload/extra 键：makePackedLazyEvent / makeWindowLazyEvent 传的就是空集合。
+  const lazy = withLazyContractPayload(shell, () => { calls += 1; return structuredClone(ev) }, new Set())
   const before = lazy.data.reason
   check('F1 壳上 reason 是归一化后的对象（无 name、message 被截断/丢失）', [before.error.name, String(before.error.message ?? '').length < longMsg.length], [undefined, true])
-  check('F2 物化前读 reason 零物化', calls, 0)
-  void lazy.data.turn
-  check('F3 物化后 reason 用真身刷新（error.name 恢复、message 完整）', [lazy.data.reason.error.name, lazy.data.reason.error.message === longMsg], ['E', true])
-  check('F4 刷新后与真身一致', JSON.stringify(lazy.data.reason), JSON.stringify(ev.data.reason))
-  check('F5 只物化一次', calls, 1)
+  check('F2 读 reason 零物化（无 payload accessor 可触发）', [calls, lazy.data.reason === before], [0, true])
+  const cloned = structuredClone(lazy)
+  check('F3 structuredClone 后仍是壳归一化值（SOFT 损失，已接受）', [cloned.data.reason.error.name, cloned.data.reason.error.message === longMsg, calls], [undefined, false, 0])
+  check('F4 没有 accessor 就没有 completeLazyData：键集合仍是壳的键', Object.keys(cloned.data).sort(), Object.keys(shell.data).sort())
 }
 
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
