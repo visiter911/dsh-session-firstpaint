@@ -95,5 +95,32 @@ if (exe !== '' && existsSync(exe)) {
   check('B6 无 inject 的老 ctx 退化为 build(undefined)', seen, undefined)
 }
 
+// ---- C：边缘布局：DSH_FIRSTPAINT_HOST_MODULES 直接指到 @deepseek-ai 目录（无 /node_modules/ 段）----
+{
+  const fsm = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const tmp = fsm.mkdtempSync(path.join(os.tmpdir(), 'sfp-ai-edge-'))
+  const edge = path.join(tmp, '@deepseek-ai')
+  let linked = false
+  try { fsm.symlinkSync(HOST, edge, 'junction'); linked = true } catch { /* 建不了 junction：跳过 */ }
+  if (linked) {
+    const prev = process.env.DSH_FIRSTPAINT_HOST_MODULES
+    process.env.DSH_FIRSTPAINT_HOST_MODULES = edge
+    try {
+      const normTmp = tmp.replace(/\\/gu, '/')
+      check('C1 边缘布局：根候选推导出 @deepseek-ai 的父目录', mod.hostDshRootCandidates().includes(normTmp), true)
+      check('C2 边缘布局：hostModulesDirCandidates 含覆盖目录', mod.hostModulesDirCandidates().includes(edge.replace(/\\/gu, '/')), true)
+      const s = mod.probeHostSymbols030()
+      check('C3 边缘布局：probeHostSymbols030 经绝对路径 require 仍命中', s?.source, 'asar-require')
+    } finally {
+      process.env.DSH_FIRSTPAINT_HOST_MODULES = prev
+      fsm.rmSync(tmp, { recursive: true, force: true })
+    }
+  } else {
+    console.log('SKIP C 边缘布局：无法创建 junction')
+  }
+}
+
 console.log(failures === 0 ? 'ALL PASS' : failures + ' FAIL')
 process.exit(failures === 0 ? 0 : 1)

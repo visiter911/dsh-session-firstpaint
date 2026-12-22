@@ -88,28 +88,29 @@ function testToolResultAssign() {
   check(materializes >= 1 || lazy.data.toolCallId === "c1", "B6 未覆写字段仍能读（必要时按需 materialize）", "count=" + materializes);
 }
 
-// ==================== C. 赋值不应提前物化所有字段（保留按需语义） ====================
+// ==================== C. 标量零物化 + payload 赋值不提前物化 ====================
 function testLazyStaysLazy() {
   const real = { data: { turn: 1, step: 1, callId: "c1", name: "t", arguments: "A", extra: "E" } };
   let materializes = 0;
-  const shell = makeShell(11, "tool/call", { turn: 1, step: 1, callId: "c1", name: "t", arguments: "A", extra: "E" });
+  const shell = makeShell(11, "tool/call", { turn: 1, step: 1, callId: "c1", name: "t", arguments: "A" });
   const lazy = withLazyContractPayload(shell, () => { materializes += 1; return real; }, new Set(["arguments", "callId", "toolCallId"]));
   if (lazy === undefined) { check(false, "C0 壳可包装"); return; }
   check(true, "C0 壳可包装");
-  // 为满足 structuredClone / spread / JSON 全字段枚举，data 首次访问时物化成普通对象。
+  // 壳里已有的标量（turn/step/name）直接可读，不触发物化（P2）
+  check(lazy.data.turn === 1 && lazy.data.step === 1 && lazy.data.name === "t", "C1 壳内标量可读（零物化）", "count=" + materializes);
+  check(materializes === 0, "C2 读壳内标量不 materialize", "count=" + materializes);
   lazy.data.callId = "c-renamed";
-  check(materializes === 1, "C1 data 访问按需物化一次（普通对象，可克隆）", "count=" + materializes);
+  check(materializes === 0, "C3 payload 赋值不提前物化", "count=" + materializes);
+  check(lazy.data.callId === "c-renamed", "C4 覆写值读取不触发物化", String(lazy.data.callId));
   const argsDesc = Object.getOwnPropertyDescriptor(lazy.data, "arguments");
-  check(argsDesc !== undefined && argsDesc.get === undefined && argsDesc.writable === true, "C2 未覆写字段是普通可写数据属性", JSON.stringify(argsDesc && { kind: argsDesc.get ? "getter" : "data", writable: argsDesc.writable }));
-  check(lazy.data.arguments === "A", "C3 未覆写字段读取正确", String(lazy.data.arguments));
-  check(materializes === 1, "C4 全字段物化只发生一次", "count=" + materializes);
-  check(lazy.data.callId === "c-renamed", "C5 覆写值不受后续物化影响", String(lazy.data.callId));
-  check(Object.keys(lazy.data).includes("extra"), "C6 普通对象保留扩展字段", Object.keys(lazy.data).join(","));
-  // C8：覆写**不得**写进真身（否则会把壳化本该只读的前缀事件就地改写）
-  check(real.data.callId === "c1", "C8 覆写只落在惰性视图，真身未被改写", String(real.data.callId));
-  // C9：再次赋值仍生效（可写）
+  check(argsDesc !== undefined && typeof argsDesc.get === "function", "C5 未覆写 payload 字段仍是惰性 accessor", JSON.stringify(argsDesc && { kind: argsDesc.get ? "getter" : "data" }));
+  check(lazy.data.arguments === "A", "C6 未覆写 payload 字段读取正确", String(lazy.data.arguments));
+  check(materializes === 1, "C7 payload 读取只物化一次", "count=" + materializes);
+  check(lazy.data.callId === "c-renamed", "C8 覆写值不受后续物化影响", String(lazy.data.callId));
+  check(Object.keys(lazy.data).includes("extra"), "C9 物化后补齐扩展字段", Object.keys(lazy.data).join(","));
+  check(real.data.callId === "c1", "C10 覆写只落在惰性视图，真身未被改写", String(real.data.callId));
   lazy.data.callId = "c-again";
-  check(lazy.data.callId === "c-again", "C9 覆写值可再次赋值", String(lazy.data.callId));
+  check(lazy.data.callId === "c-again", "C11 覆写值可再次赋值", String(lazy.data.callId));
 }
 
 // ==================== D. 反例基线：getter-only 在严格模式必抛（旧码红） ====================
