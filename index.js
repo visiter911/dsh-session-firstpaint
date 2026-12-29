@@ -1959,8 +1959,8 @@ export function probeHostSymbols030() {
  *
  * 来源（按可靠性）：
  *   1. `process.resourcesPath`：`<resources>/app.asar/dsh` 与未打包 `<resources>/app/dsh`；
- *   2. `process.execPath` 推导：`<exeDir>/resources/app.asar/dsh` 等；
- *   3. `process.argv` 里出现 `.../app.asar/dsh/...` 或 `.../app/dsh/...` 的路径；
+ *   2. 全局 npm 的 `@deepseek-ai/dsh/lib/bin.js` 绝对入口；
+ *   3. `process.execPath` 推导的 `<exeDir>/resources/app.asar/dsh` 等，以及 `process.argv` 中的 Electron 路径；
  *   4. `DSH_INSTALL_DIR`（宿主自报的 `.../dsh/node_modules/@deepseek-ai/<pkg>`）；
  *   5. `DSH_FIRSTPAINT_HOST_MODULES`（离线测试的 @deepseek-ai 目录覆盖）。
  *
@@ -1984,6 +1984,15 @@ export function hostDshRootCandidates() {
       add(process.resourcesPath + '/app/dsh')
     }
   } catch { /* 非 Electron：没有 resourcesPath 字段 */ }
+  // npm 的宿主依赖可能嵌在 dsh 包内。先于 execPath 推导，否则 node 与 npm 同目录时，
+  // createRequire 可能从推导路径向上找到前缀下的另一份依赖。
+  try {
+    const entry = Array.isArray(process.argv) ? process.argv[1] : undefined
+    if (typeof entry === 'string' && /^(?:[A-Za-z]:[\\/]|\/|\\\\)/u.test(entry)) {
+      const norm = entry.replace(/\\/gu, '/')
+      if (norm.endsWith('/node_modules/@deepseek-ai/dsh/lib/bin.js')) add(norm.slice(0, -'/lib/bin.js'.length))
+    }
+  } catch { /* argv 不可用 */ }
   try {
     const exeDir = process.execPath.replace(/[\\/][^\\/]+$/u, '')
     add(exeDir + '/resources/app.asar/dsh')

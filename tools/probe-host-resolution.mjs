@@ -18,11 +18,8 @@ import { existsSync } from 'node:fs'
 
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const HOST = (process.env.DSH_HOST_MODULES ?? 'G:/deepseek harness/.tmp/host-modules-rc3/dsh/node_modules/@deepseek-ai').replace(/\\/gu, '/')
-if (!existsSync(HOST + '/dsh-session-store/package.json')) {
-  console.log('SKIP 找不到宿主模块副本：' + HOST + '（设 DSH_HOST_MODULES=<...>/@deepseek-ai）')
-  process.exit(0)
-}
-process.env.DSH_FIRSTPAINT_HOST_MODULES = HOST
+const hasHost = existsSync(HOST + '/dsh-session-store/package.json')
+if (hasHost) process.env.DSH_FIRSTPAINT_HOST_MODULES = HOST
 
 let failures = 0
 const check = (name, actual, expected) => {
@@ -32,6 +29,33 @@ const check = (name, actual, expected) => {
 }
 
 const mod = await import(pathToFileURL(ROOT + 'index.js').href)
+
+// npm 入口推导不依赖宿主副本。只检查候选，不从样例路径加载任何模块。
+const savedArgv = process.argv
+try {
+  const rootsFor = (...args) => {
+    process.argv = [process.execPath, ...args]
+    return mod.hostDshRootCandidates()
+  }
+  for (const prefix of ['C:/npm prefix', '/opt/npm']) {
+    const pkg = prefix + '/node_modules/@deepseek-ai/dsh'
+    const entry = pkg + '/lib/bin.js'
+    const roots = rootsFor(prefix.startsWith('C:') ? entry.replaceAll('/', '\\') : entry, 'web')
+    check('npm 包根优先于前缀 ' + prefix, roots.filter(r => r === pkg || r === prefix), [pkg, prefix])
+    if (!process.resourcesPath) check('纯 Node 优先于 execPath 推导 ' + prefix, roots[0], pkg)
+    check('非入口文件不补包根 ' + prefix, rootsFor(pkg + '/lib/other.js').includes(pkg), false)
+    check('普通参数不补包根 ' + prefix, rootsFor('other.js', entry).includes(pkg), false)
+  }
+  const relative = 'local/node_modules/@deepseek-ai/dsh'
+  check('相对路径不补包根', rootsFor(relative + '/lib/bin.js').includes(relative), false)
+} finally {
+  process.argv = savedArgv
+}
+
+if (!hasHost) {
+  console.log('SKIP 找不到宿主模块副本：' + HOST + '（设 DSH_HOST_MODULES=<...>/@deepseek-ai）')
+  process.exit(failures === 0 ? 0 : 1)
+}
 
 // ---- A1：纯 Node（无 resourcesPath）也能从 env/argv 推出 dsh 根 ----
 const roots = mod.hostDshRootCandidates()
