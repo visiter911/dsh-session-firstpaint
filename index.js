@@ -4501,6 +4501,7 @@ export function apply(ctx, config) {
         // 未设/其它值按本项；本项未设 config 键时默认开（`!== false`），
         // 与 windowed-log 的「生产入口传 `!== false`（默认开）」契约一致。
         packedShell: config?.packedShell !== false,
+        sessionDataView: config?.sessionDataView,
         compactMinEvents: resolveCompactMinEvents(config),
         compactLru: resolveCompactLru(config),
         // 尾部真身下限（防 surface 过少/为空时退化）：不配也行，代码默认 300。

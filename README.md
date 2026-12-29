@@ -53,6 +53,7 @@
 |---|---|---|
 | `windowEnabled` | **false** | 窗口化开关：旧事件槽位清空、只驻留尾部窗口。默认关（窗口语义影响所有读历史的宿主插件）；`DSH_FIRSTPAINT_WINDOW=1` 可开。 |
 | `windowEvents` | 2000 | 尾部窗口事件数，已降级为**下限保护**；实际保留集按 surface 节点 ∪ 下限 ∪ 活跃尾部。 |
+| `sessionDataView` | 随优化通道开启 | `false` 跳过宿主 `SessionData` 原型的惰性视图补丁，供依赖原生数组的插件使用。窗口化、`compactEnabled` 和 `packedShell` 全关时自动跳过。仅影响数据类的全量快照和委托给它的 `readEvents()`，不改变已窗口化或已装壳实例的专用读口。 |
 | `compactEnabled` | **true** | 列式紧凑日志：旧槽位换成列存。`false` 或 `DSH_FIRSTPAINT_COMPACT=0` 关闭。 |
 | `compactMinEvents` | 3000 | 低于该事件数不建列存（与窗口化的 `MIN_EVENTS` 同门槛）。 |
 | `compactLru` | 2000 | 列存事件 LRU 容量（宿主按 seq 同一性判定需要它）。 |

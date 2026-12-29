@@ -2088,6 +2088,49 @@ console.log('\n兜底阀 memoHeapHighWaterMb（接上并生效）')
   }
 }
 
+// #22：只需宿主数据包，不依赖完整桌面或 prepare 路径。
+{
+  const entry = join(HOST_ROOT, 'dsh-session-data/lib/index.js')
+  const data = existsSync(entry) ? await import(pathToFileURL(entry).href) : undefined
+  if (!data?.ReadonlyArraySessionData || !data?.ArraySessionData) {
+    skip('#22 宿主缺少数组会话数据类')
+  } else {
+    const { installWindowedLog, registerSessionDataClasses } = await import('./lib/windowed-log.js')
+    const events = ['turn/start', 'turn/end'].map((type, seq) => ({ type, seq, time: seq + 1, data: { turn: 1 } }))
+    const log = { header: { id: 'probe', version: 4, createdAt: 1, cwd: '.', isSeeded: false }, inheritedEventCount: 0, events }
+    const readers = [new data.ReadonlyArraySessionData(log, {}), new data.ArraySessionData(log, {}).readonlyView()]
+    class Store { prepare() {} }
+    const verify = async (stage, arrays) => {
+      for (const [i, reader] of readers.entries()) {
+        const full = await reader.readEvents()
+        const range = await reader.readEvents(1, 2)
+        check(`#22 ${stage} ${i === 0 ? 'readonly' : 'readonlyView'}`,
+          [Array.isArray(reader.snapshotEvents()), Array.isArray(full), [...full], Array.isArray(range), range],
+          [arrays, arrays, events, true, events.slice(1)])
+      }
+    }
+    const env = ['DSH_FIRSTPAINT_WINDOW', 'DSH_FIRSTPAINT_PACKED'].map(key => [key, process.env[key]])
+    try {
+      for (const [key] of env) delete process.env[key]
+      registerSessionDataClasses(data)
+      for (const [stage, options, arrays] of [
+        ['全关', { enabled: false, compact: false, packedShell: false }, true],
+        ['仅关数据视图', { compact: true, sessionDataView: false }, true],
+        ['列存开启', { compact: true }, false],
+      ]) {
+        const handle = installWindowedLog({ sessions: new Store(), ...options, diag() {} })
+        try { await verify(stage, arrays) } finally { handle.stop() }
+        await verify(stage + ' stop', true)
+      }
+    } finally {
+      for (const [key, value] of env) {
+        if (value === undefined) delete process.env[key]
+        else process.env[key] = value
+      }
+    }
+  }
+}
+
 console.log(failures === 0
   ? `\n全部通过（跳过 ${skipped} 项）`
   : `\n${failures} 项失败（跳过 ${skipped} 项）`)
